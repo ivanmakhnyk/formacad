@@ -1,0 +1,175 @@
+import { FormaError, Pos } from './errors.js';
+import { Dim } from './lexer.js';
+import { Node, Param } from './parser.js';
+import { suggest } from './difflib.js';
+import { BBox3, bboxOf, I3, Mat3, matDet, makePoly, Poly, Vec3 } from './geometry.js';
+
+export const DIM_EXP: Record<string, number> = { null: 0, len: 1, area: 2, vol: 3 };
+export const EXP_DIM: Dim[] = [null, 'len', 'area', 'vol'];
+export const SUFFIX: Record<string, string> = { len: 'mm', area: 'mm²', vol: 'mm³', angle: 'deg', null: '' };
+
+export const dimExp = (d: Dim) => DIM_EXP[String(d)];
+
+/** A number with a dimension: plain (null), mm, mm², mm³ or degrees. */
+export class Q {
+  constructor(public v: number, public dim: Dim = null) {}
+
+  toString(): string {
+    let s = this.v.toFixed(4);
+    if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
+    if (s === '-0' || s === '') s = '0';
+    return s + SUFFIX[String(this.dim)];
+  }
+}
+
+export class Enum {
+  constructor(public name: string) {}
+  toString(): string {
+    return '.' + this.name;
+  }
+}
+
+export class Closure {
+  constructor(public params: string[], public body: Node[], public env: Env, public pos: Pos) {}
+}
+
+export class Component {
+  constructor(public name: string, public params: Param[], public body: Node[], public env: Env, public pos: Pos) {}
+}
+
+export class FunctionValue extends Component {}
+
+export class Builtin {
+  constructor(public name: string, public fn: (argv: Arg[], clo: Closure | null, pos: Pos) => Value) {}
+}
+
+export class Module {
+  constructor(public name: string, public env: Env, public path: string) {}
+  names(): string[] {
+    return [...this.env.vars.keys()].filter((n) => !n.startsWith(' '));
+  }
+}
+
+export class BBox {
+  constructor(public lo: Vec3, public hi: Vec3) {}
+
+  get(name: string, pos: Pos): Value {
+    const { lo, hi } = this;
+    const props: Record<string, () => Value> = {
+      x: () => new Q(hi[0] - lo[0], 'len'), y: () => new Q(hi[1] - lo[1], 'len'), z: () => new Q(hi[2] - lo[2], 'len'),
+      width: () => new Q(hi[0] - lo[0], 'len'), depth: () => new Q(hi[1] - lo[1], 'len'),
+      height: () => new Q(hi[2] - lo[2], 'len'),
+      minX: () => new Q(lo[0], 'len'), minY: () => new Q(lo[1], 'len'), minZ: () => new Q(lo[2], 'len'),
+      maxX: () => new Q(hi[0], 'len'), maxY: () => new Q(hi[1], 'len'), maxZ: () => new Q(hi[2], 'len'),
+      min: () => lo.map((c) => new Q(c, 'len')), max: () => hi.map((c) => new Q(c, 'len')),
+      center: () => lo.map((a, k) => new Q((a + hi[k]) / 2, 'len')),
+    };
+    if (!(name in props)) throw new FormaError(`bbox has no property '${name}'${suggest(name, Object.keys(props))}`, pos);
+    return props[name]();
+  }
+}
+
+/** A solid (or a flat 2D shape). Rotation/scale act around the shape's own origin; .at() moves that origin. */
+export class Shape {
+  private _w: Poly[] | null = null;
+
+  constructor(public polys: Poly[], public M: Mat3 = I3, public pos: Vec3 = [0, 0, 0],
+              public color: string | null = null, public is2d = false) {}
+
+  derive(opts: { M?: Mat3; pos?: Vec3; color?: string }): Shape {
+    return new Shape(this.polys, opts.M ?? this.M, opts.pos ?? this.pos, opts.color ?? this.color, this.is2d);
+  }
+
+  world(): Poly[] {
+    if (this._w === null) {
+      const M = this.M, [px, py, pz] = this.pos, col = this.color;
+      if (M === I3 && px === 0 && py === 0 && pz === 0 && col === null) {
+        this._w = this.polys;
+      } else {
+        const flip = matDet(M) < 0;
+        const out: Poly[] = [];
+        for (const p of this.polys) {
+          const vs = p.v.map(([x, y, z]) => [
+            M[0][0] * x + M[0][1] * y + M[0][2] * z + px,
+            M[1][0] * x + M[1][1] * y + M[1][2] * z + py,
+            M[2][0] * x + M[2][1] * y + M[2][2] * z + pz,
+          ] as Vec3);
+          if (flip) vs.reverse();
+          const q = makePoly(vs, col !== null ? col : p.c);
+          if (q) out.push(q);
+        }
+        this._w = out;
+      }
+    }
+    return this._w;
+  }
+
+  bbox(): BBox3 | null {
+    return bboxOf(this.world());
+  }
+}
+
+export type Value = Q | boolean | string | Value[] | Shape | Enum | Closure | Component | Builtin | BBox | Module | null;
+export type Arg = [string | null, Value, Pos];
+
+export class Env {
+  vars = new Map<string, Value>();
+  constructor(public parent: Env | null = null) {}
+
+  has(name: string): boolean {
+    for (let e: Env | null = this; e; e = e.parent) if (e.vars.has(name)) return true;
+    return false;
+  }
+
+  lookup(name: string): Value {
+    for (let e: Env | null = this; e; e = e.parent) if (e.vars.has(name)) return e.vars.get(name)!;
+    throw new Error('KeyError: ' + name);
+  }
+
+  names(): Set<string> {
+    const out = new Set<string>();
+    for (let e: Env | null = this; e; e = e.parent) for (const k of e.vars.keys()) out.add(k);
+    return out;
+  }
+
+  define(name: string, val: Value, pos: Pos): void {
+    if (this.vars.has(name)) throw new FormaError(`'${name}' is already defined here; pick another name`, pos);
+    this.vars.set(name, val);
+  }
+}
+
+export function typename(v: Value): string {
+  if (v instanceof Q) {
+    return ({ len: 'a length', area: 'an area', vol: 'a volume', angle: 'an angle', null: 'a number' } as any)[String(v.dim)];
+  }
+  if (typeof v === 'boolean') return 'true/false';
+  if (typeof v === 'string') return 'text';
+  if (Array.isArray(v)) return 'a list';
+  if (v instanceof Shape) return 'a shape';
+  if (v instanceof Enum) return `the option '${v}'`;
+  if (v instanceof Component || v instanceof Builtin || v instanceof Closure) return 'a function';
+  if (v instanceof BBox) return 'a bounding box';
+  if (v instanceof Module) return `the module '${v.name}'`;
+  if (v === null || v === undefined) return 'nothing';
+  return typeof v;
+}
+
+export function show(v: Value): string {
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (Array.isArray(v)) return '[' + v.map(show).join(', ') + ']';
+  if (typeof v === 'string') return v;
+  if (v instanceof Shape) {
+    const bb = v.bbox();
+    if (bb) return `Shape(size: ${[0, 1, 2].map((k) => new Q(bb[1][k] - bb[0][k], 'len')).join(' x ')})`;
+    return 'Shape(empty)';
+  }
+  if (v === null || v === undefined) return 'None';
+  if (v instanceof Q || v instanceof Enum) return v.toString();
+  if (v instanceof Module) return `<module ${v.name}>`;
+  return `<${typename(v)}>`;
+}
+
+export function flattenShapes(v: Value, out: Shape[]): void {
+  if (v instanceof Shape) out.push(v);
+  else if (Array.isArray(v)) for (const x of v) flattenShapes(x, out);
+}

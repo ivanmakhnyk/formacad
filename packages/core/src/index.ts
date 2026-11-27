@@ -1,0 +1,122 @@
+// Public API of the Forma engine.
+//
+//   import { build, MemoryHost } from '@forma/core';
+//   const result = build({ host: new MemoryHost({ '/main.forma': 'Sphere(r: 10mm)' }), file: '/main.forma' });
+//   if (result.ok) download(stlBytes(result.polys));
+
+import { FormaError } from './errors.js';
+import { lex } from './lexer.js';
+import { Parser } from './parser.js';
+import { Interp, LogEntry } from './interp.js';
+import { bboxOf, fixTJunctions, openEdges, Poly, pyRoundTo, QualityName, setQuality, triangleCount, volume } from './geometry.js';
+import { Host, readText } from './host.js';
+import { show, Value } from './values.js';
+
+export { FormaError } from './errors.js';
+export type { Pos } from './errors.js';
+export { lex, Tok } from './lexer.js';
+export { Parser } from './parser.js';
+export { Interp, COLORS, SHAPE_METHODS } from './interp.js';
+export type { LogEntry } from './interp.js';
+export { Shape, Q, show, typename } from './values.js';
+export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
+export type { Vec3, QualityName } from './geometry.js';
+export { MemoryHost, normalize, join, dirname, basename, relative, isAbsolute } from './host.js';
+export type { Host } from './host.js';
+
+export const VERSION = '0.1.0';
+
+export interface BuildOptions {
+  host: Host;
+  /** Absolute path of the main .forma file (also used for relative imports). */
+  file: string | null;
+  /** Source code; read from `file` when omitted. */
+  source?: string;
+  /** Param overrides as written on the command line: { height: "120mm" }. */
+  defines?: Record<string, string>;
+  quality?: QualityName;
+}
+
+export interface BuildError { message: string; line: number | null; column: number | null; file: string | null }
+
+export interface BuildReport {
+  ok: boolean;
+  size_mm?: [number, number, number];
+  bbox_mm?: { min: [number, number, number]; max: [number, number, number] };
+  volume_mm3?: number;
+  triangles?: number;
+  watertight?: boolean;
+  open_edges?: number;
+  params?: Record<string, string>;
+  log?: LogEntry[];
+  seconds?: number;
+  error?: BuildError;
+}
+
+export interface BuildResult {
+  report: BuildReport;
+  /** The finished mesh (T-junctions repaired), when ok. */
+  polys: Poly[] | null;
+}
+
+function parseOverride(host: Host, name: string, text: string): Value {
+  const p = new Parser(lex(text));
+  const e = p.expr();
+  if (p.peek().kind !== 'eof') throw new FormaError(`-D ${name}: can't read value '${text}'`);
+  const interp = new Interp({ host });
+  return interp.eval(e, interp.globals);
+}
+
+/** Splits "name=value" like the CLI's -D option. */
+export function parseDefine(text: string): [string, string] {
+  const i = text.indexOf('=');
+  if (i < 0) throw new FormaError('-D needs name=value, like -D height=120mm');
+  return [text.slice(0, i).trim(), text.slice(i + 1)];
+}
+
+export function build(opts: BuildOptions): BuildResult {
+  const t0 = Date.now();
+  setQuality(opts.quality ?? 'normal');
+  try {
+    const source = opts.source ?? readText(opts.host, opts.file!);
+    const overrides = new Map<string, Value>();
+    for (const [name, text] of Object.entries(opts.defines ?? {})) overrides.set(name, parseOverride(opts.host, name, text));
+    const interp = new Interp({ host: opts.host, path: opts.file, overrides });
+    const shape = interp.run(new Parser(lex(source, opts.file)).program());
+    let polys = shape.world();
+    const bb = bboxOf(polys);
+    if (bb === null) throw new FormaError('the result is empty — check your Difference/Intersection');
+    polys = fixTJunctions(polys);
+    const holes = openEdges(polys);
+    const params: Record<string, string> = {};
+    for (const [k, v] of interp.params) params[k] = show(v);
+    return {
+      polys,
+      report: {
+        ok: true,
+        size_mm: [0, 1, 2].map((k) => pyRoundTo(bb[1][k] - bb[0][k], 3)) as [number, number, number],
+        bbox_mm: {
+          min: bb[0].map((c) => pyRoundTo(c, 3)) as [number, number, number],
+          max: bb[1].map((c) => pyRoundTo(c, 3)) as [number, number, number],
+        },
+        volume_mm3: pyRoundTo(volume(polys), 1),
+        triangles: triangleCount(polys),
+        watertight: holes === 0,
+        open_edges: holes,
+        params,
+        log: interp.log,
+        seconds: pyRoundTo((Date.now() - t0) / 1000, 2),
+      },
+    };
+  } catch (e) {
+    if (e instanceof FormaError) {
+      return { polys: null, report: { ok: false, error: { message: e.msg, line: e.line, column: e.col, file: e.file } } };
+    }
+    if (e instanceof RangeError && /call stack/i.test(e.message)) {
+      return { polys: null, report: { ok: false, error: { message: 'the model is nested too deeply (endless recursion?)', line: null, column: null, file: null } } };
+    }
+    throw e;
+  } finally {
+    setQuality('normal');
+  }
+}

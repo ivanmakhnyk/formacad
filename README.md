@@ -26,7 +26,21 @@ Union {
 
 ## Швидкий старт
 
-Потрібен лише Python 3.8+ (matplotlib — тільки для `--preview`).
+Є два рушії з однаковою поведінкою:
+
+- **TypeScript** (`packages/`) — основний, у 2–2,5 рази швидший, для CLI, сайту й плагіна VSCode.
+- **Python** (`python/forma.py`) — еталон; єдиний поки що вміє `--preview` (картинку з 4 видами).
+
+TypeScript-рушій (потрібен Node.js 22.3+):
+
+```bash
+npm install              # один раз: ставить компілятор TypeScript
+npm run build            # збирає build/
+node build/cli/src/forma.js examples/snowman.forma               # → examples/snowman.stl
+node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --json
+```
+
+Python-рушій (Python 3.8+, matplotlib — тільки для `--preview`):
 
 ```bash
 python3 python/forma.py examples/snowman.forma                        # → examples/snowman.stl
@@ -40,27 +54,31 @@ python3 python/forma.py model.forma --check --json                    # звіт
 ## Структура
 
 ```
+packages/core/       рушій на TypeScript (без залежностей): мова, геометрія, імпорт
+packages/cli/        командний рядок для Node (ті самі опції й JSON, що в Python)
 python/forma.py      еталонний рушій (чистий Python, без залежностей)
 examples/            приклади; lib/ — бібліотека кріплень, assets/ — файли для імпорту
 tests/run_tests.py   тести, які має проходити будь-яка реалізація Forma
 tests/golden.json    очікувані розміри й об'єми прикладів
 tests/errors/        очікувані повідомлення про помилки
+tests/js/            тести API ядра (файли в пам'яті, як у браузері)
 docs/                довідка з мови та зображення
 ```
 
 ## Тести
 
 ```bash
-python3 tests/run_tests.py           # перевірити рушій
+npm test                             # TypeScript-рушій: спільні тести + тести API
+npm run test:python                  # Python-рушій: ті самі спільні тести
 python3 tests/run_tests.py --update  # перезаписати golden.json після навмисних змін
 ```
 
-Тести не залежать від мови реалізації: майбутній JS-рушій перевірятиметься тією самою командою
-з `--engine "node packages/cli/forma.js"`.
+Спільні тести не залежать від мови реалізації: обидва рушії мають давати однакові розміри, об'єми,
+тексти помилок і їхні позиції.
 
 ## План
 
-1. **TypeScript-рушій** (`packages/core`) — перенесення Python-версії, що проходить ті самі тести.
+1. ~~**TypeScript-рушій** (`packages/core`)~~ — готово, проходить ті самі тести, що й Python.
 2. **Сайт** (`packages/web`) — редактор, 3D-перегляд, перетягування файлів, експорт; статичний, без сервера.
 3. **Плагін для VSCode** (`packages/vscode`) — підсвітка, помилки в коді, автодоповнення, панель перегляду.
 4. **Швидке ядро** — Manifold (WebAssembly) замість власного BSP-ядра; звіряється тими самими тестами.
