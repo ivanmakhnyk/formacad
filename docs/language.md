@@ -183,4 +183,6 @@ so an AI assistant can read it and fix the code by itself.
 ## Current limitations
 
 - The kernel is mesh-based (like OpenSCAD's): there are no chamfers, fillets on arbitrary edges or STEP export yet.
-- Not yet available: `text`, `minkowski`, `offset`, `polyhedron`, 3MF export (with colours) and versioned packages (local files only).
+- Not yet available: `text`, `minkowski`, `offset`, `polyhedron` and versioned packages (local files only).
+- 3MF export (with colours) is available on the website; the command line writes STL only.
+- See [roadmap.md](roadmap.md) for what is planned.

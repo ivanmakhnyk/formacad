@@ -31,7 +31,7 @@ Union {
 
 There are two engines with identical behaviour:
 
-- **TypeScript** (`packages/`) — the main one, 2–2.5× faster; used by the CLI and, later, the website and the VSCode extension.
+- **TypeScript** (`packages/`) — the main one, 2–2.5× faster; used by the CLI and the website (and, later, a VSCode extension).
 - **Python** (`python/forma.py`) — the reference; for now the only one with `--preview` (a picture with 4 views).
 
 TypeScript engine (needs Node.js 22.3+):
@@ -52,7 +52,22 @@ python3 python/forma.py examples/pencil_cup.forma -D height=120mm     # override
 python3 python/forma.py model.forma --check --json                    # report for tools and AI
 ```
 
-Full language reference: [docs/language.md](docs/language.md).
+Full language reference: [docs/language.md](docs/language.md). Design decisions: [docs/design.md](docs/design.md).
+Roadmap: [docs/roadmap.md](docs/roadmap.md). Working on the code (people or AI): [CLAUDE.md](CLAUDE.md).
+
+## Website
+
+The website (home page, playground, docs, gallery, tools, AI page) is built from this repository and published
+to GitHub Pages by `.github/workflows/pages.yml` on every push to `main` — but only if all tests pass.
+It has no runtime dependencies: the playground runs the TypeScript engine in a Web Worker, with its own
+code editor and WebGL viewer.
+
+```bash
+npm run build:site       # builds site-dist/
+npm run serve            # preview at http://localhost:8080/
+```
+
+To enable publishing once: repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 ## Website
 
