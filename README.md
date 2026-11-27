@@ -12,6 +12,9 @@ Union {
 }
 ```
 
+**Try it in your browser: [ivanmakhnyk.github.io/formacad](https://ivanmakhnyk.github.io/formacad/)** — an editor with a live
+3D preview, parameter sliders, and STL/3MF export.
+
 ![Examples](docs/images/twisted_vase.png)
 
 ## Features
@@ -51,18 +54,35 @@ python3 python/forma.py model.forma --check --json                    # report f
 
 Full language reference: [docs/language.md](docs/language.md).
 
+## Website
+
+The website (home page, playground, docs, gallery, tools, AI page) is built from this repository and published
+to GitHub Pages by `.github/workflows/pages.yml` on every push to `main` — but only if all tests pass.
+It has no runtime dependencies: the playground runs the TypeScript engine in a Web Worker, with its own
+code editor and WebGL viewer.
+
+```bash
+npm run build:site       # builds site-dist/
+npm run serve            # preview at http://localhost:8080/
+```
+
+To enable publishing once: repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
 ## Layout
 
 ```
 packages/core/       the TypeScript engine (no dependencies): language, geometry, import
 packages/cli/        command line for Node (same options and JSON as the Python engine)
+packages/web/        the website: playground app (editor, viewer, worker), styles
+scripts/             site build, local preview server, gallery thumbnail renderer
 python/forma.py      the reference engine (plain Python, no dependencies)
 examples/            examples; lib/ is a fastener library, assets/ holds files to import
 tests/run_tests.py   tests that every Forma implementation must pass
 tests/golden.json    expected sizes and volumes of the examples
 tests/errors/        expected error messages
 tests/js/            core API tests (files in memory, as in a browser)
-docs/                language reference and images
+tests/web/           browser smoke test of the website (optional, needs Playwright)
+docs/                language reference and images (docs/images/gallery: website thumbnails)
 ```
 
 ## Tests

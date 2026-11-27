@@ -1,0 +1,549 @@
+// The Forma playground: editor + live 3D preview + parameters + export, all in the browser.
+
+import { CodeEditor } from './editor.js';
+import { Viewer, ViewName } from './viewer.js';
+import type { BuildRequest, BuildResponse } from './protocol.js';
+import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
+import { decodeProject, encodeProject } from './share.js';
+import { escapeHtml } from './highlight.js';
+
+interface ExampleInfo { id: string; title: string; description: string; main: string; image?: string }
+interface Manifest { examples: ExampleInfo[]; library: string[] }
+
+const DEFAULT_COLOR = '#b8c4d6';
+const STORAGE_KEY = 'forma.playground.v1';
+const TEXT_EXT = /\.(forma)$/i;
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+
+function storageGet(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function storageSet(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* private mode or full: ignore */ }
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
+  return m ? [parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255] : [0.72, 0.77, 0.84];
+}
+
+class Playground {
+  private editor: CodeEditor;
+  private viewer: Viewer | null = null;
+  private worker: Worker | null = null;
+  private busy = false;
+  private requestId = 0;
+  private buildTimer = 0;
+  private saveTimer = 0;
+  private busyTimer = 0;
+
+  /** The user's files (editable .forma files and dropped assets), by relative path. */
+  private files = new Map<string, string | Uint8Array>();
+  /** Built-in library and asset files from the examples, available to every project. */
+  private library = new Map<string, string | Uint8Array>();
+  private main = 'main.forma';
+  private active = 'main.forma';
+  private defines: Record<string, string> = {};
+  private paramValues: Record<string, string> = {};
+  private manifest: Manifest = { examples: [], library: [] };
+  private lastMesh: BuildResponse['mesh'] | null = null;
+  private lastOk = false;
+  private fitNext = true;
+  private embed = new URLSearchParams(location.search).has('embed');
+
+  constructor() {
+    if (this.embed) document.body.classList.add('embed');
+    this.editor = new CodeEditor($('#editor'), {
+      onChange: (v) => this.onEdit(v),
+      onRun: () => this.build(true),
+    });
+    try {
+      this.viewer = new Viewer($('#viewer'));
+    } catch (e: any) {
+      $('#viewer').insertAdjacentHTML('beforeend', `<div class="viewer-error">3D preview is unavailable: ${escapeHtml(String(e.message ?? e))}</div>`);
+    }
+    this.bindUi();
+  }
+
+  // ---- startup ------------------------------------------------------------------------------
+
+  async start(): Promise<void> {
+    try {
+      this.manifest = await (await fetch('examples/manifest.json')).json();
+    } catch {
+      this.toast('Could not load the examples');
+    }
+    this.fillExamples();
+    const libLoad = this.loadLibrary();
+    const params = new URLSearchParams(location.search);
+    const hash = location.hash;
+    let loaded = false;
+    if (hash.startsWith('#p=')) {
+      try {
+        const p = await decodeProject(hash.slice(3));
+        this.setProject(p.files, p.main);
+        loaded = true;
+      } catch {
+        this.toast('This share link is broken — showing an example instead');
+      }
+    }
+    if (!loaded && params.get('example')) loaded = await this.loadExample(params.get('example')!);
+    if (!loaded && !this.embed) {
+      const saved = storageGet(STORAGE_KEY);
+      if (saved) {
+        try {
+          const p = JSON.parse(saved);
+          this.setProject(p.files, p.main);
+          loaded = true;
+        } catch { /* ignore a broken autosave */ }
+      }
+    }
+    if (!loaded) await this.loadExample('snowman');
+    await libLoad;
+    this.build(true);
+  }
+
+  private async fetchFile(path: string): Promise<string | Uint8Array> {
+    const r = await fetch('examples/' + path);
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    return TEXT_EXT.test(path) ? r.text() : new Uint8Array(await r.arrayBuffer());
+  }
+
+  private async loadLibrary(): Promise<void> {
+    await Promise.all(this.manifest.library.map(async (p) => {
+      try { this.library.set(p, await this.fetchFile(p)); } catch { /* a missing asset only breaks the model using it */ }
+    }));
+  }
+
+  private fillExamples(): void {
+    const sel = $<HTMLSelectElement>('#example');
+    sel.innerHTML = '<option value="">Examples…</option>'
+      + this.manifest.examples.map((e) => `<option value="${e.id}">${escapeHtml(e.title)}</option>`).join('');
+  }
+
+  async loadExample(id: string): Promise<boolean> {
+    const ex = this.manifest.examples.find((e) => e.id === id);
+    if (!ex) return false;
+    try {
+      const text = await this.fetchFile(ex.main);
+      this.setProject({ [ex.main]: text as string }, ex.main);
+      this.fitNext = true;
+      $<HTMLSelectElement>('#example').value = '';
+      return true;
+    } catch {
+      this.toast(`Could not load the example "${ex.title}"`);
+      return false;
+    }
+  }
+
+  private setProject(files: Record<string, string | Uint8Array>, main: string): void {
+    this.files = new Map(Object.entries(files));
+    if (!this.files.has(main)) this.files.set(main, '');
+    this.main = main;
+    this.active = main;
+    this.defines = {};
+    this.paramValues = {};
+    this.editor.value = this.files.get(main) as string;
+    this.renderTabs();
+    this.renderFiles();
+    this.fitNext = true;
+  }
+
+  // ---- editing --------------------------------------------------------------------------------
+
+  private onEdit(v: string): void {
+    this.files.set(this.active, v);
+    if ($<HTMLInputElement>('#auto').checked) {
+      clearTimeout(this.buildTimer);
+      this.buildTimer = window.setTimeout(() => this.build(), 450);
+    }
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.autosave(), 800);
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]example=[^&]*/, ''));
+  }
+
+  private autosave(): void {
+    if (this.embed) return;
+    const text: Record<string, string> = {};
+    for (const [k, v] of this.files) if (typeof v === 'string') text[k] = v;
+    storageSet(STORAGE_KEY, JSON.stringify({ main: this.main, files: text }));
+  }
+
+  private switchTab(path: string): void {
+    if (!this.files.has(path) || typeof this.files.get(path) !== 'string') return;
+    this.active = path;
+    this.editor.value = this.files.get(path) as string;
+    this.renderTabs();
+    this.showError(this.lastError);
+  }
+
+  private renderTabs(): void {
+    const tabs = [...this.files.keys()].filter((p) => TEXT_EXT.test(p));
+    $('#tabs').innerHTML = tabs.map((p) =>
+      `<button class="tab${p === this.active ? ' active' : ''}" data-path="${escapeHtml(p)}" title="${p === this.main ? 'main file' : ''}">`
+      + `${escapeHtml(p)}${p === this.main ? '' : ' <span class="tab-x" data-close="' + escapeHtml(p) + '" title="Remove file">×</span>'}</button>`).join('')
+      + '<button class="tab tab-add" id="add-file" title="New .forma file">+</button>';
+  }
+
+  private renderFiles(): void {
+    const own = [...this.files.keys()].filter((p) => !TEXT_EXT.test(p));
+    const rows = own.map((p) => `<li><code>${escapeHtml(p)}</code> <button class="link" data-insert="${escapeHtml(p)}">insert Import</button>`
+      + ` <button class="link danger" data-remove="${escapeHtml(p)}">remove</button></li>`);
+    const lib = this.manifest.library.map((p) => `<li class="builtin"><code>${escapeHtml(p)}</code>`
+      + (p.endsWith('.forma') ? ` <button class="link" data-insert-lib="${escapeHtml(p)}">insert import</button>` : ` <button class="link" data-insert="${escapeHtml(p)}">insert Import</button>`) + '</li>');
+    $('#files').innerHTML = `<ul class="file-list">${rows.join('') || '<li class="muted">No files yet. Drop STL, OBJ, 3MF or SVG files anywhere on the page.</li>'}</ul>`
+      + `<div class="muted small">Built-in files, available to every project:</div><ul class="file-list">${lib.join('')}</ul>`;
+  }
+
+  private addFile(name: string, data: string | Uint8Array): void {
+    this.files.set(name, data);
+    if (typeof data === 'string') {
+      this.renderTabs();
+      this.switchTab(name);
+    }
+    this.renderFiles();
+    this.autosave();
+    this.build();
+  }
+
+  // ---- building -------------------------------------------------------------------------------
+
+  private lastError: { line: number | null; column: number | null; file: string | null; message: string } | null = null;
+
+  build(fit = false): void {
+    if (fit) this.fitNext = true;
+    clearTimeout(this.buildTimer);
+    if (this.busy && this.worker) { // cancel the running build: a newer version of the code is waiting
+      this.worker.terminate();
+      this.worker = null;
+    }
+    if (!this.worker) {
+      this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+      this.worker.onmessage = (e: MessageEvent<BuildResponse>) => this.onResult(e.data);
+      this.worker.onerror = (e) => {
+        this.busy = false;
+        this.setBusy(false);
+        this.showConsole([{ kind: 'error', text: 'The engine failed to start: ' + (e.message || 'unknown error') }]);
+      };
+    }
+    const files: Record<string, string | Uint8Array> = {};
+    for (const [k, v] of this.library) files[k] = v;
+    for (const [k, v] of this.files) files[k] = v;
+    const mainSrc = String(this.files.get(this.main) ?? '');
+    for (const name of Object.keys(this.defines)) {
+      if (!new RegExp(`\\bparam\\s+${name}\\b`).test(mainSrc)) delete this.defines[name];
+    }
+    const req: BuildRequest = {
+      id: ++this.requestId, files, main: this.main, defines: { ...this.defines },
+      quality: $<HTMLSelectElement>('#quality').value as BuildRequest['quality'],
+    };
+    this.busy = true;
+    clearTimeout(this.busyTimer);
+    this.busyTimer = window.setTimeout(() => this.setBusy(true), 200);
+    this.worker.postMessage(req);
+  }
+
+  private setBusy(on: boolean): void {
+    $('#busy').hidden = !on;
+  }
+
+  private onResult(res: BuildResponse): void {
+    if (res.id !== this.requestId) return;
+    this.busy = false;
+    clearTimeout(this.busyTimer);
+    this.setBusy(false);
+    const r = res.report;
+    if (res.crash) {
+      this.lastOk = false;
+      this.showError(null);
+      this.showConsole([{ kind: 'error', text: 'Internal engine error — please report it with your code:\n' + res.crash }]);
+      return;
+    }
+    if (!r.ok) {
+      this.lastOk = false;
+      this.lastError = r.error ?? null;
+      this.showError(this.lastError);
+      this.showConsole([]);
+      $('#stats').classList.add('stale');
+      return;
+    }
+    this.lastOk = true;
+    this.lastError = null;
+    this.showError(null);
+    this.lastMesh = res.mesh!;
+    if (this.viewer && res.mesh) {
+      const m = res.mesh;
+      const colors = new Float32Array(m.positions.length);
+      const cache = new Map<string, [number, number, number]>();
+      m.triangleColors.forEach((c, t) => {
+        let rgb = cache.get(c);
+        if (!rgb) { rgb = hexToRgb(c || DEFAULT_COLOR); cache.set(c, rgb); }
+        for (let k = 0; k < 3; k++) colors.set(rgb, t * 9 + k * 3);
+      });
+      this.viewer.setMesh({ positions: m.positions, normals: m.normals, colors, bbox: m.bbox }, this.fitNext);
+      this.fitNext = false;
+    }
+    const [sx, sy, sz] = r.size_mm!;
+    $('#stats').classList.remove('stale');
+    $('#stats').innerHTML = `<span title="width × depth × height">${sx.toFixed(1)} × ${sy.toFixed(1)} × ${sz.toFixed(1)} mm</span>`
+      + `<span>${(r.volume_mm3! / 1000).toFixed(1)} cm³</span><span>${r.triangles!.toLocaleString('en')} triangles</span>`
+      + `<span class="${r.watertight ? 'ok' : 'warn'}">${r.watertight ? '✓ ready to print' : `⚠ ${r.open_edges} open edges`}</span>`
+      + `<span class="muted">${r.seconds!.toFixed(2)} s</span>`;
+    this.renderParams(r.params ?? {});
+    this.showConsole((r.log ?? []).map((e) => ({ kind: e.kind ?? 'print', text: `line ${e.line}: ${e.text}`, line: e.line })));
+  }
+
+  private showError(err: typeof this.lastError): void {
+    const bar = $('#status-error');
+    if (!err) {
+      bar.hidden = true;
+      this.editor.setError(null);
+      return;
+    }
+    const file = err.file ?? this.main;
+    const here = file === this.active;
+    if (here && err.line) this.editor.setError({ line: err.line, col: err.column ?? 1 });
+    else this.editor.setError(null);
+    const where = err.line ? `${file !== this.active ? file + ' ' : ''}line ${err.line}:${err.column}` : '';
+    bar.innerHTML = `<button class="link err-jump">${escapeHtml(where)}</button> ${escapeHtml(err.message)}`;
+    bar.hidden = false;
+    (bar.querySelector('.err-jump') as HTMLElement).onclick = () => {
+      if (!err.line) return;
+      if (file !== this.active && this.files.has(file)) this.switchTab(file);
+      this.editor.goTo(err.line, err.column ?? 1);
+    };
+  }
+
+  private showConsole(lines: { kind: string; text: string; line?: number }[]): void {
+    const box = $('#console');
+    box.hidden = !lines.length;
+    box.innerHTML = lines.map((l) => `<div class="log-${l.kind}">${escapeHtml(l.text)}</div>`).join('');
+  }
+
+  // ---- parameters --------------------------------------------------------------------------
+
+  private renderParams(params: Record<string, string>): void {
+    const names = Object.keys(params);
+    const panel = $('#params-panel');
+    panel.hidden = !names.length;
+    const box = $('#params');
+    const sameSet = names.join('|') === Object.keys(this.paramValues).join('|') && box.childElementCount;
+    this.paramValues = { ...params };
+    if (sameSet) {
+      for (const n of names) { // keep the controls (and the focus); only refresh the shown values
+        const out = box.querySelector(`[data-out="${n}"]`);
+        if (out) out.textContent = params[n];
+      }
+      return;
+    }
+    box.innerHTML = names.map((n) => this.paramControl(n, params[n])).join('')
+      + '<button class="link" id="params-reset">Reset to the values in the code</button>';
+  }
+
+  private paramControl(name: string, value: string): string {
+    const id = `param-${name}`;
+    const m = /^(-?\d+(?:\.\d+)?)(mm|deg|mm²|mm³)?$/.exec(value);
+    if (value === 'true' || value === 'false') {
+      return `<label class="param"><span>${escapeHtml(name)}</span><input type="checkbox" data-param="${name}" data-kind="bool" ${value === 'true' ? 'checked' : ''}><output data-out="${name}">${value}</output></label>`;
+    }
+    if (!m) {
+      return `<label class="param"><span>${escapeHtml(name)}</span><input type="text" data-param="${name}" data-kind="expr" value="${escapeHtml(value)}"><output data-out="${name}">${escapeHtml(value)}</output></label>`;
+    }
+    const v = parseFloat(m[1]);
+    const unit = m[2] === 'mm²' || m[2] === 'mm³' ? '' : (m[2] ?? '');
+    const isInt = !m[2] && Number.isInteger(v);
+    const max = unit === 'deg' ? Math.max(360, v) : Math.max(Math.abs(v) * 3, v + 10, 1);
+    const min = v < 0 ? -max : 0;
+    const step = isInt ? 1 : Math.abs(v) >= 20 ? 1 : 0.1;
+    return `<label class="param" for="${id}"><span>${escapeHtml(name)}</span>`
+      + `<input type="range" id="${id}" data-param="${name}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${v}">`
+      + `<output data-out="${name}">${escapeHtml(value)}</output></label>`;
+  }
+
+  // ---- export and sharing ------------------------------------------------------------------
+
+  private baseName(): string {
+    return this.main.replace(/\.forma$/, '').split('/').pop() || 'model';
+  }
+
+  private exportAs(kind: string): void {
+    if (kind === 'forma') {
+      download(this.active, String(this.files.get(this.active) ?? ''), 'text/plain');
+      return;
+    }
+    if (kind === 'png') {
+      if (!this.viewer) return;
+      const url = this.viewer.screenshot();
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = this.baseName() + '.png';
+      a.click();
+      return;
+    }
+    if (!this.lastMesh || !this.lastOk) {
+      this.toast('Fix the error first — there is no model to export');
+      return;
+    }
+    const m = this.lastMesh;
+    if (kind === 'stl') download(this.baseName() + '.stl', stlFromMesh(m.positions, m.normals), 'model/stl');
+    if (kind === '3mf') download(this.baseName() + '.3mf', threeMfFromMesh(m.positions, m.triangleColors, this.baseName(), DEFAULT_COLOR), 'model/3mf');
+  }
+
+  private async share(): Promise<void> {
+    const text: Record<string, string> = {};
+    let skipped = 0;
+    for (const [k, v] of this.files) {
+      if (typeof v === 'string') text[k] = v;
+      else skipped++;
+    }
+    const code = await encodeProject({ main: this.main, files: text });
+    const url = `${location.origin}${location.pathname}#p=${code}`;
+    history.replaceState(null, '', `${location.pathname}#p=${code}`);
+    let copied = false;
+    try { await navigator.clipboard.writeText(url); copied = true; } catch { /* clipboard blocked */ }
+    this.toast((copied ? 'Link copied to the clipboard.' : 'The link is in the address bar.')
+      + (skipped ? ` ${skipped} dropped file(s) are not included in links.` : ''));
+  }
+
+  private toast(text: string): void {
+    const t = $('#toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout((t as any)._timer);
+    (t as any)._timer = setTimeout(() => { t.hidden = true; }, 4000);
+  }
+
+  // ---- UI wiring --------------------------------------------------------------------------------
+
+  private bindUi(): void {
+    $('#run').onclick = () => this.build(false);
+    $('#auto').onchange = () => { if ($<HTMLInputElement>('#auto').checked) this.build(); };
+    $('#quality').onchange = () => this.build();
+    $('#example').onchange = async () => {
+      const id = $<HTMLSelectElement>('#example').value;
+      if (id && await this.loadExample(id)) {
+        history.replaceState(null, '', `${location.pathname}?example=${id}`);
+        this.build(true);
+      }
+    };
+    $('#share').onclick = () => this.share();
+    document.querySelectorAll<HTMLElement>('[data-export]').forEach((btn) => {
+      btn.onclick = () => {
+        btn.closest('details')?.removeAttribute('open');
+        this.exportAs(btn.dataset.export!);
+      };
+    });
+    document.addEventListener('click', (e) => { // close open menus when clicking elsewhere
+      document.querySelectorAll('details.menu[open]').forEach((d) => { if (!d.contains(e.target as Node)) d.removeAttribute('open'); });
+    });
+    document.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => {
+      b.onclick = () => {
+        const v = b.dataset.view!;
+        if (!this.viewer) return;
+        if (v === 'fit') this.viewer.fit();
+        else if (v === 'grid') { this.viewer.showGrid = !this.viewer.showGrid; this.viewer.redraw(); b.classList.toggle('off', !this.viewer.showGrid); }
+        else this.viewer.view(v as ViewName);
+      };
+    });
+    $('#tabs').addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      const close = t.closest<HTMLElement>('[data-close]');
+      if (close) {
+        e.stopPropagation();
+        const p = close.dataset.close!;
+        if (confirmRemove(p)) {
+          this.files.delete(p);
+          if (this.active === p) this.switchTab(this.main);
+          this.renderTabs();
+          this.autosave();
+          this.build();
+        }
+        return;
+      }
+      if (t.closest('#add-file')) {
+        const name = prompt('Name of the new file (for example parts.forma):', 'parts.forma');
+        if (!name) return;
+        const clean = name.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+        const path = clean.endsWith('.forma') ? clean : clean + '.forma';
+        if (this.files.has(path)) { this.switchTab(path); return; }
+        this.addFile(path, `// ${path}\n// Use it from ${this.main} with:  import "${path}" as ${path.replace(/\.forma$/, '').split('/').pop()!.replace(/\W/g, '_')}\n\n`);
+        return;
+      }
+      const tab = t.closest<HTMLElement>('[data-path]');
+      if (tab) this.switchTab(tab.dataset.path!);
+    });
+    $('#params').addEventListener('input', (e) => {
+      const inp = e.target as HTMLInputElement;
+      const name = inp.dataset.param;
+      if (!name) return;
+      let value: string;
+      if (inp.dataset.kind === 'bool') value = inp.checked ? 'true' : 'false';
+      else if (inp.dataset.kind === 'expr') value = inp.value;
+      else value = inp.value + (inp.dataset.unit ?? '');
+      this.defines[name] = value;
+      const out = $('#params').querySelector(`[data-out="${name}"]`);
+      if (out) out.textContent = value;
+      clearTimeout(this.buildTimer);
+      this.buildTimer = window.setTimeout(() => this.build(), 120);
+    });
+    $('#params').addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).id === 'params-reset') {
+        this.defines = {};
+        this.paramValues = {};
+        this.build();
+      }
+    });
+    $('#files').addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.dataset.remove) {
+        this.files.delete(t.dataset.remove);
+        this.renderFiles();
+        this.build();
+      } else if (t.dataset.insert) {
+        this.editor.insertAtCursor(`Import("${t.dataset.insert}")`);
+      } else if (t.dataset.insertLib) {
+        const lib = t.dataset.insertLib;
+        const alias = lib.replace(/\.forma$/, '').split('/').pop()!.replace(/\W/g, '_');
+        this.switchTab(this.main);
+        this.editor.value = `import "${lib}" as ${alias}\n` + this.editor.value;
+        this.onEdit(this.editor.value);
+      }
+    });
+    // drag and drop files anywhere
+    let depth = 0;
+    window.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; document.body.classList.add('dropping'); });
+    window.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; document.body.classList.remove('dropping'); } });
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      depth = 0;
+      document.body.classList.remove('dropping');
+      const list = [...(e.dataTransfer?.files ?? [])];
+      for (const f of list) {
+        const ext = f.name.toLowerCase().split('.').pop();
+        if (ext === 'forma') this.addFile(f.name, await f.text());
+        else if (['stl', 'obj', 'mtl', '3mf', 'svg'].includes(ext ?? '')) {
+          this.addFile(f.name, new Uint8Array(await f.arrayBuffer()));
+          if (ext !== 'mtl') this.toast(`Added ${f.name}. Use it with Import("${f.name}") — see the Files panel.`);
+        } else this.toast(`${f.name}: only .forma, .stl, .obj, .mtl, .3mf and .svg files can be added`);
+      }
+      if (list.length) $<HTMLDetailsElement>('#files-panel').open = true;
+    });
+    window.addEventListener('hashchange', async () => {
+      if (location.hash.startsWith('#p=')) {
+        try {
+          const p = await decodeProject(location.hash.slice(3));
+          this.setProject(p.files, p.main);
+          this.build(true);
+        } catch { this.toast('This share link is broken'); }
+      }
+    });
+  }
+}
+
+function confirmRemove(path: string): boolean {
+  return confirm(`Remove ${path} from this project?`);
+}
+
+new Playground().start();

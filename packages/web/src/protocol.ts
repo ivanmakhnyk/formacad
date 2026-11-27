@@ -1,0 +1,29 @@
+// Messages between the page and the engine worker.
+
+import type { BuildReport } from '../../core/src/index.js';
+
+export interface BuildRequest {
+  id: number;
+  /** Project files by path relative to the project root, e.g. "main.forma", "assets/logo.svg". */
+  files: Record<string, string | Uint8Array>;
+  main: string;
+  defines: Record<string, string>;
+  quality: 'draft' | 'normal' | 'fine';
+}
+
+export interface BuildResponse {
+  id: number;
+  report: BuildReport;
+  /** Mesh for the viewer and for export, when the build succeeded. */
+  mesh?: {
+    positions: Float32Array;
+    normals: Float32Array;
+    /** Per-triangle colour as "#rrggbb", or "" for the default colour. */
+    triangleColors: string[];
+    bbox: [[number, number, number], [number, number, number]];
+  };
+  /** Set when the engine itself failed (a bug, not a mistake in the model). */
+  crash?: string;
+}
+
+export const PROJECT_ROOT = '/project/';

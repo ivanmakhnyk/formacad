@@ -2,10 +2,11 @@
 *.stl
 !examples/assets/*.stl
 *.png
-!docs/images/*.png
+!docs/images/**/*.png
 __pycache__/
 *.pyc
 node_modules/
 dist/
 build/
+site-dist/
 .DS_Store
