@@ -1,0 +1,16 @@
+// Скарбничка: беремо готові деталі з проєкту слайсера (assets/box_parts.3mf),
+// вибираємо їх за назвою і вирізаємо в кришці щілину для монет.
+// Кольори деталей приходять з файлу.
+
+let base = Import("assets/box_parts.3mf", object: "Base", center: true)
+let lid = Import("assets/box_parts.3mf", object: "Lid", center: true)
+
+let slottedLid = Difference {
+    lid
+    Rect(width: 30mm, height: 3mm).extrude(height: 20mm).at(z: -5mm)
+}
+
+Union {
+    base
+    slottedLid.at(x: 60mm)
+}

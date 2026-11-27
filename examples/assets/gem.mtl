@@ -1,0 +1,4 @@
+newmtl Crystal
+Kd 0.35 0.75 0.95
+newmtl Deep
+Kd 0.10 0.30 0.70

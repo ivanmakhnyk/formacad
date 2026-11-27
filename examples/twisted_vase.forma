@@ -1,0 +1,28 @@
+// Закручена ваза: контур-квітка, побудований формулою,
+// видавлюється з закрученням і розширенням, а потім вирізається порожнина.
+
+param height = 120mm
+param radius = 30mm
+param petals = 6
+param twist = 90deg
+param wall = 2mm
+
+// Точка контуру для кута a: радіус «дихає» petals разів за коло
+func flower(a: Angle, r: Length) -> [Length] {
+    let bump = r * (1 + 0.15 * cos(petals * a))
+    return [bump * cos(a), bump * sin(a)]
+}
+
+let angles = stride(from: 0deg, to: 360deg, by: 6deg)
+let outer = Polygon(points: angles.map { a in flower(a: a, r: radius) })
+let inner = Polygon(points: angles.map { a in flower(a: a, r: radius - wall) })
+
+let vase = Difference {
+    outer.extrude(height: height, twist: twist, scale: 1.3)
+    inner.extrude(height: height, twist: twist, scale: 1.3).at(z: wall)
+}
+
+assert(vase.height <= 250mm, "too tall for the printer")
+print("vase volume:", vase.volume)
+
+export vase.color(.green)

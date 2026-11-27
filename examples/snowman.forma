@@ -1,0 +1,25 @@
+// Сніговик — найпростіший приклад: кожна деталь задана прямо числами.
+// Кулі ставляться центром у точку .at(...), циліндри й конуси — основою.
+
+Union {
+    // Тіло: три кулі
+    Sphere(r: 25mm).at(z: 25mm)
+    Sphere(r: 18mm).at(z: 62mm)
+    Sphere(r: 12mm).at(z: 88mm)
+
+    // Очі
+    Sphere(r: 1.5mm).at(x: -4mm, y: -11mm, z: 92mm).color(.black)
+    Sphere(r: 1.5mm).at(x: 4mm, y: -11mm, z: 92mm).color(.black)
+
+    // Ніс-морквинка
+    Cone(r1: 2mm, h: 10mm).at(y: -11mm, z: 88mm).rotate(x: 90deg).color(.orange)
+
+    // Ґудзики
+    Sphere(r: 2mm).at(y: -17mm, z: 55mm).color(.black)
+    Sphere(r: 2mm).at(y: -18mm, z: 62mm).color(.black)
+    Sphere(r: 2mm).at(y: -17mm, z: 69mm).color(.black)
+
+    // Капелюх
+    Cylinder(d: 20mm, h: 2mm).at(z: 98mm).color(.black)
+    Cylinder(d: 13mm, h: 14mm).at(z: 100mm).color(.black)
+}

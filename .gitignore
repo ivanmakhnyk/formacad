@@ -1,0 +1,10 @@
+# згенеровані результати (крім файлів-ресурсів у examples/assets)
+*.stl
+!examples/assets/*.stl
+*.png
+!docs/images/*.png
+__pycache__/
+*.pyc
+node_modules/
+dist/
+.DS_Store

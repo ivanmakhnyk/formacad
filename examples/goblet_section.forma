@@ -1,0 +1,9 @@
+// Розріз готової моделі: завантажуємо STL і відрізаємо передню половину,
+// щоб побачити товщину стінок. Модель взято з assets/goblet.stl (це результат goblet.forma).
+
+let goblet = Import("assets/goblet.stl")
+
+Difference {
+    goblet
+    Box(size: 200mm).at(y: -100mm, z: -50mm)
+}

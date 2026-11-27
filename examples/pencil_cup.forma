@@ -1,0 +1,32 @@
+// Стакан для олівців — приклад з параметрами, компонентом, циклом і перевіркою.
+// Параметри можна змінити з командного рядка:
+//   python3 forma.py pencil_cup.forma -D height=120mm -D holes=12
+
+param diameter = 70mm
+param height = 90mm
+param wall = 3mm
+param holes = 8
+
+component Cup(diameter: Length, height: Length, wall: Length, holes: Number) {
+    let ring = diameter / 2 - 1.5 * wall
+
+    Difference {
+        Cylinder(d: diameter, h: height)
+        Cylinder(d: diameter - 2 * wall, h: height).at(z: wall)
+
+        // Декоративні отвори по колу
+        for i in 0..<holes {
+            let angle = i * 360deg / holes
+            Cylinder(d: 10mm, h: 3 * wall)
+                .rotate(y: 90deg, z: angle)
+                .at(x: ring * cos(angle), y: ring * sin(angle), z: height / 2)
+        }
+    }
+}
+
+let cup = Cup(diameter: diameter, height: height, wall: wall, holes: holes)
+
+assert(cup.height <= 250mm, "too tall for the printer")
+print("cup size:", cup.width, "x", cup.height)
+
+export cup.color(.blue)

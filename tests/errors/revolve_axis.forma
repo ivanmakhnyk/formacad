@@ -1,0 +1,2 @@
+// expect: 1:16 revolve: the profile must be on the right side of the axis
+Circle(r: 5mm).revolve()

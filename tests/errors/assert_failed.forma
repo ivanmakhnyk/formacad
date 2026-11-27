@@ -1,0 +1,4 @@
+// expect: 2:1 assertion failed: too tall
+let b = Box(size: 300mm)
+assert(b.height <= 250mm, "too tall")
+export b

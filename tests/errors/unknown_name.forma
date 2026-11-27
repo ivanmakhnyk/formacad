@@ -1,0 +1,4 @@
+// expect: 2:5 unknown name 'Spher' (did you mean 'Sphere'?)
+Union {
+    Spher(r: 10mm)
+}

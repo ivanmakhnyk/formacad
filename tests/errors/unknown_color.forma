@@ -1,0 +1,2 @@
+// expect: 1:22 unknown color 'orang' (did you mean 'orange'?)
+Sphere(r: 5mm).color(.orang)

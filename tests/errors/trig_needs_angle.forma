@@ -1,0 +1,3 @@
+// expect: 1:9 sin needs an angle
+let x = sin(30)
+Sphere(r: 1mm)

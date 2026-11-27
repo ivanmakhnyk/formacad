@@ -1,0 +1,2 @@
+// expect: the result is a flat 2D shape
+Circle(r: 5mm)

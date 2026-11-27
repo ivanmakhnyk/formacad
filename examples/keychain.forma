@@ -1,0 +1,16 @@
+// Брелок: контур серця береться з SVG (assets/heart.svg),
+// видавлюється на потрібну товщину, а вушко для кільця додається через Hull.
+
+param thickness = 4mm
+
+let heart = Import("assets/heart.svg", center: true)
+
+let tab = Hull {
+    Circle(d: 10mm).at(y: heart.depth / 2 + 3mm)
+    Rect(width: 10mm, height: 1mm).at(y: heart.depth / 2 - 4mm)
+}
+
+Difference {
+    Union { heart; tab }.extrude(height: thickness)
+    Cylinder(d: 4.5mm, h: thickness + 2mm).at(y: heart.depth / 2 + 3mm, z: -1mm)
+}.color(.red)
