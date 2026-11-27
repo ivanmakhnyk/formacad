@@ -519,7 +519,7 @@ class Playground {
       e.preventDefault();
       depth = 0;
       document.body.classList.remove('dropping');
-      const list = [...(e.dataTransfer?.files ?? [])];
+      const list = Array.from(e.dataTransfer?.files ?? []);
       for (const f of list) {
         const ext = f.name.toLowerCase().split('.').pop();
         if (ext === 'forma') this.addFile(f.name, await f.text());
