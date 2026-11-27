@@ -29,12 +29,13 @@ Sphere(r: 10mm)                // every shape in the file becomes part of the mo
 Box(width: 20mm, depth: 10mm, height: 5mm).at(x: 30mm)
 ```
 
-**Units:** `mm`, `cm`, `m`, `deg`, `rad`. A number without units in a size means millimetres.
+## Units
+
+`mm`, `cm`, `m`, `deg`, `rad`. A number without units in a size means millimetres.
 The language keeps track of units: `3mm * 4mm` = `12mm²`, `sqrt(25mm²)` = `5mm`, and `10mm + 45deg` is an error.
 Trigonometry needs an angle with units: `sin(30deg)`, not `sin(30)`.
 
-**3D shapes**
-
+## 3D shapes
 | Shape | Parameters | Placement |
 |---|---|---|
 | `Sphere` | `r:` or `d:`, `segments:` | centred at (0, 0, 0) |
@@ -43,8 +44,7 @@ Trigonometry needs an angle with units: `sin(30deg)`, not `sin(30)`.
 | `Cone` | `r1:`/`d1:`, `r2:`/`d2:` (default 0), `h:` | base at Z = 0 |
 | `Torus` | `r:`/`d:` (ring), `tube:` (thickness) | centred at (0, 0, 0) |
 
-**2D shapes and extrusion**
-
+## 2D shapes and extrusion
 | Shape | Parameters |
 |---|---|
 | `Circle` | `r:`/`d:`, `segments:` |
@@ -62,7 +62,9 @@ profile.revolve(angle: 180deg)                                // part of a turn
 Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // the same as a block
 ```
 
-**Shape methods:** `.at(x:, y:, z:)` (or `.move`), `.rotate(x:, y:, z:)` or `.rotate(by: 30deg, around: [1, 1, 0])`,
+## Shape methods
+
+`.at(x:, y:, z:)` (or `.move`), `.rotate(x:, y:, z:)` or `.rotate(by: 30deg, around: [1, 1, 0])`,
 `.scale(2)` or `.scale(x:, y:, z:)`, `.mirror(.x)`, `.color(.orange)`, `.color("#ff8800", opacity: 0.5)`.
 
 Rotation and scaling always happen around the shape's own origin, and `.at()` moves that origin.
@@ -71,8 +73,7 @@ So the order of `.at()` and `.rotate()` does not matter — this is easier for b
 Properties: `part.width`, `part.depth`, `part.height`, `part.volume` (mm³), `flat.area` (mm², for 2D),
 `part.bbox.min`, `part.bbox.max`, `part.bbox.center`.
 
-**Combining shapes**
-
+## Combining shapes
 ```swift
 Union { a; b }           // join
 Difference { a; b; c }   // cut all the following shapes out of the first one
@@ -82,8 +83,7 @@ Hull { a; b }            // convex hull: "shrink-wrap" the shapes (works for 2D 
 
 A classic trick: a plate with rounded corners is a `Hull` of four cylinders (see `examples/bracket.forma`).
 
-**Other files**
-
+## Other files
 ```swift
 import "lib/fasteners.forma" as fasteners    // a library with a namespace
 fasteners.ScrewHole(size: 3, depth: 5mm)
@@ -114,11 +114,12 @@ logo.extrude(height: 3mm)
 - `center: true` centres the imported model in X/Y.
 - If an imported mesh is not closed, the engine warns that booleans with it may give wrong results.
 
-**Ready to print.** After boolean operations the engine repairs T-junctions in the mesh and checks
+## Ready to print
+
+After boolean operations the engine repairs T-junctions in the mesh and checks
 that it is closed. The result is shown in the report (`closed: yes, ready to print`) and in `--json` (`watertight`).
 
-**Logic**
-
+## Logic
 ```swift
 for i in 0..<8 { ... }                         // 0..<8 = 0…7,  1...3 = 1, 2, 3
 for x in stride(from: 0mm, to: 50mm, by: 10mm) { ... }   // with a step, as in Swift
@@ -134,8 +135,7 @@ sizes.map { s in s * 2 }    sizes.filter { s in s > 15mm }    concat(a, b)
 Note: `+` and `-` on lists work element by element, like vectors (`[1mm, 2mm] + [3mm, 4mm]` = `[4mm, 6mm]`).
 To join lists, use `concat`.
 
-**Functions and components**
-
+## Functions and components
 ```swift
 func hyp(a: Length, b: Length) -> Length {   // a function returns a value
     sqrt(a * a + b * b)                      // a single expression needs no return
@@ -153,12 +153,13 @@ Plate(thickness: 3mm) {
 }
 ```
 
-**Math** (names as in Swift): `abs`, `sign`, `min`, `max`, `floor`, `ceil`, `round`, `sqrt`, `pow` (or `^`),
+## Math
+
+Names follow Swift: `abs`, `sign`, `min`, `max`, `floor`, `ceil`, `round`, `sqrt`, `pow` (or `^`),
 `exp`, `log` (natural), `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`,
 `norm`, `dot`, `cross`, `pi`, and `%` (remainder).
 
-**Checks and output**
-
+## Checks and output
 ```swift
 let part = Plate()
 assert(part.height <= 250mm, "won't fit the printer")
