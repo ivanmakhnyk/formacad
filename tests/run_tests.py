@@ -37,7 +37,7 @@ def main():
     golden = {} if args.update or not os.path.exists(GOLDEN) else json.load(open(GOLDEN))
     new_golden = {}
     for path in examples:
-        name = os.path.relpath(path, ROOT)
+        name = os.path.relpath(path, ROOT).replace('\\', '/')
         r = run(args.engine, name)
         if not r.get('ok'):
             failures.append('%s: %s' % (name, r.get('error', {}).get('message')))
@@ -61,7 +61,7 @@ def main():
         print('  ok  ' + name)
 
     for path in sorted(glob.glob(os.path.join(ROOT, 'tests', 'errors', '*.forma'))):
-        name = os.path.relpath(path, ROOT)
+        name = os.path.relpath(path, ROOT).replace('\\', '/')
         first = open(path, encoding='utf-8').readline().strip()
         expect = first.split('expect:', 1)[1].strip()
         where = None

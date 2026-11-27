@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Forma — a Swift-style language for 3D models",
-  "bin": { "forma": "build/cli/src/forma.js" },
+  "bin": {
+    "forma": "build/cli/src/forma.js"
+  },
   "scripts": {
     "build": "tsc -p .",
     "test": "npm run build && node tests/js/memory_host.test.mjs && python3 tests/run_tests.py --engine \"node build/cli/src/forma.js\"",
@@ -14,5 +16,8 @@
   },
   "devDependencies": {
     "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "manifold-3d": "^3.5.5"
   }
 }

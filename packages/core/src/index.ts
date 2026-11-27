@@ -20,6 +20,7 @@ export { Interp, COLORS, SHAPE_METHODS } from './interp.js';
 export type { LogEntry } from './interp.js';
 export { Shape, Q, show, typename } from './values.js';
 export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
+export { isManifoldReady } from './manifold.js';
 export type { Vec3, QualityName } from './geometry.js';
 export { MemoryHost, normalize, join, dirname, basename, relative, isAbsolute } from './host.js';
 export type { Host } from './host.js';
@@ -86,8 +87,11 @@ export function build(opts: BuildOptions): BuildResult {
     let polys = shape.world();
     const bb = bboxOf(polys);
     if (bb === null) throw new FormaError('the result is empty — check your Difference/Intersection');
-    polys = fixTJunctions(polys);
-    const holes = openEdges(polys);
+    let holes = openEdges(polys);
+    if (holes > 0) {
+      polys = fixTJunctions(polys);
+      holes = openEdges(polys);
+    }
     const params: Record<string, string> = {};
     for (const [k, v] of interp.params) params[k] = show(v);
     return {

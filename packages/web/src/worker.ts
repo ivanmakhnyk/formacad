@@ -24,13 +24,20 @@ ctx.onmessage = (ev: MessageEvent<BuildRequest>) => {
       let t = 0;
       for (const p of polys) {
         const v = p.v;
+        const [nx, ny, nz] = p.n;
+        const [x0, y0, z0] = v[0];
+        const col = p.c ? p.c.slice(0, 7) : '';
         for (let i = 1; i < v.length - 1; i++) {
-          const tri = [v[0], v[i], v[i + 1]];
-          for (let k = 0; k < 3; k++) {
-            positions.set(tri[k], t * 9 + k * 3);
-            normals.set(p.n, t * 9 + k * 3);
-          }
-          triangleColors[t] = p.c ? p.c.slice(0, 7) : '';
+          const [x1, y1, z1] = v[i];
+          const [x2, y2, z2] = v[i + 1];
+          const o = t * 9;
+          positions[o] = x0; positions[o + 1] = y0; positions[o + 2] = z0;
+          positions[o + 3] = x1; positions[o + 4] = y1; positions[o + 5] = z1;
+          positions[o + 6] = x2; positions[o + 7] = y2; positions[o + 8] = z2;
+          normals[o] = nx; normals[o + 1] = ny; normals[o + 2] = nz;
+          normals[o + 3] = nx; normals[o + 4] = ny; normals[o + 5] = nz;
+          normals[o + 6] = nx; normals[o + 7] = ny; normals[o + 8] = nz;
+          triangleColors[t] = col;
           t++;
         }
       }

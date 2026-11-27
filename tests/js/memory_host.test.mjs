@@ -1,6 +1,6 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
-import { build, MemoryHost, stlBytes } from '../../build/core/src/index.js';
+import { build, isManifoldReady, MemoryHost, stlBytes } from '../../build/core/src/index.js';
 
 const host = new MemoryHost({
   '/project/lib/parts.forma': 'func half(x: Length) -> Length { x / 2 }\ncomponent Peg(h: Length = 5mm) { Cylinder(d: 4mm, h: h) }',
@@ -36,6 +36,24 @@ check('error with position', !e.report.ok && e.report.error.line === 1 && e.repo
 
 const u = build({ host, file: null, source: 'Sphere(r: 5mm)' });
 check('unsaved code (no file)', u.report.ok);
+
+check('manifold engine active', isManifoldReady() === true);
+
+const mc = build({
+  host, file: null,
+  source: 'Difference { Box(size: 20mm).color(.red); Sphere(r: 8mm).at(z: 20mm).color(.blue) }',
+});
+const colorSet = new Set((mc.polys ?? []).map((p) => p.c));
+check('manifold preserves colors across Difference',
+  mc.report.ok && mc.report.watertight && colorSet.has('#d64541') && colorSet.has('#3a78c9'),
+  JSON.stringify([...colorSet]));
+
+const mh = build({
+  host, file: null,
+  source: 'Hull { Sphere(r: 5mm); Sphere(r: 5mm).at(x: 20mm) }',
+});
+check('manifold 3D hull', mh.report.ok && mh.report.watertight && mh.report.size_mm[0] > 29.8 && mh.report.size_mm[2] === 10,
+  JSON.stringify(mh.report));
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

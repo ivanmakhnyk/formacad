@@ -6,10 +6,11 @@ import { Dim, lex, UNITS } from './lexer.js';
 import { Node, Parser } from './parser.js';
 import { suggest } from './difflib.js';
 import {
-  bboxOf, convexHull2d, convexHull3d, csgIntersect, csgSubtract, csgUnion, fan, makePoly, Mat3, matMul,
+  bboxOf, convexHull2d, convexHull3d, csgIntersectMany, csgSubtract, csgSubtractMany, csgUnion, fan, makePoly, Mat3, matMul,
   openEdges, Poly, pointInOutline, prism2d, primBox, primCone, primSphere, primTorus, pyRound, quality,
   rotAxis, rotX, rotY, rotZ, segmentsFor, signedArea, sliceZ, stretchZ, cleanOutline, Vec2, Vec3, volume,
 } from './geometry.js';
+import { manifoldHull3d } from './manifold.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
 import {
@@ -672,18 +673,16 @@ export class Interp {
     const is2d = checkSameKind(shapes, 'Difference', pos);
     const base = shapes[0].world();
     if (shapes.length === 1) return new Shape(base, undefined, undefined, null, is2d);
-    let cutter = csgUnion(shapes.slice(1).map((s) => s.world()));
-    if (is2d) cutter = stretchZ(cutter);
-    return new Shape(csgSubtract(base, cutter), undefined, undefined, null, is2d);
+    const cutters = shapes.slice(1).map((s) => (is2d ? stretchZ(s.world()) : s.world()));
+    return new Shape(csgSubtractMany(base, cutters), undefined, undefined, null, is2d);
   }
 
   private bIntersection(argv: Arg[], clo: Closure | null, pos: Pos): Value {
     const shapes = this.children('Intersection', argv, clo, pos);
     if (!shapes.length) throw new FormaError('Intersection needs at least one shape', pos);
     const is2d = checkSameKind(shapes, 'Intersection', pos);
-    let acc = shapes[0].world();
-    for (const s of shapes.slice(1)) acc = csgIntersect(acc, is2d ? stretchZ(s.world()) : s.world());
-    return new Shape(acc, undefined, undefined, null, is2d);
+    const sets = shapes.map((s, i) => (is2d && i > 0 ? stretchZ(s.world()) : s.world()));
+    return new Shape(csgIntersectMany(sets), undefined, undefined, null, is2d);
   }
 
   private bHull(argv: Arg[], clo: Closure | null, pos: Pos): Value {
@@ -697,6 +696,8 @@ export class Interp {
       if (outline.length < 3) throw new FormaError('Hull: the shapes have no area', pos);
       return new Shape(prism2d(outline, 'Hull', pos), undefined, undefined, null, true);
     }
+    const mPolys = manifoldHull3d(pts);
+    if (mPolys !== null) return new Shape(mPolys);
     const tris = convexHull3d(pts);
     if (tris === null) throw new FormaError('Hull: the shapes are flat — a 3D hull needs some thickness', pos);
     return new Shape(tris.map((t) => makePoly(t)).filter((p): p is Poly => p !== null));

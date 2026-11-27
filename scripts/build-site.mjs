@@ -103,6 +103,8 @@ write('favicon.svg', FAVICON);
 write('.nojekyll', '');
 copyDir('build/core/src', 'js/core/src', (n) => n.endsWith('.js'));
 copyDir('build/web/src', 'js/web/src', (n) => n.endsWith('.js') && n !== 'markdown.js');
+write('js/vendor/manifold-3d/manifold.js', fs.readFileSync(path.join(ROOT, 'node_modules/manifold-3d/manifold.js')));
+write('js/vendor/manifold-3d/manifold.wasm', fs.readFileSync(path.join(ROOT, 'node_modules/manifold-3d/manifold.wasm')));
 copyDir('docs/images', 'images', (n) => /\.(png|jpg|svg|webp)$/.test(n));
 copyDir('examples', 'examples');
 

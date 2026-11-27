@@ -2,6 +2,7 @@
 // convex hulls and mesh utilities. A faithful port of the Python reference engine.
 
 import { FormaError, Pos } from './errors.js';
+import { manifoldDifference, manifoldIntersection, manifoldUnion } from './manifold.js';
 
 export type Vec3 = [number, number, number];
 export type Vec2 = [number, number];
@@ -245,11 +246,13 @@ export function boxesOverlap(a: BBox3 | null, b: BBox3 | null): boolean {
   return true;
 }
 
-/** n-way union: every piece is clipped only against pieces it touches. */
+/** n-way union: uses Manifold WASM when possible, falling back to BSP for non-manifold inputs. */
 export function csgUnion(input: Poly[][]): Poly[] {
   const sets = input.filter((s) => s.length);
   if (!sets.length) return [];
   if (sets.length === 1) return sets[0].slice();
+  const m = manifoldUnion(sets);
+  if (m !== null) return m;
   const boxes = sets.map(bboxOf);
   const bsps: (BspNode | null)[] = sets.map(() => null);
   const out: Poly[] = [];
@@ -272,18 +275,58 @@ export function csgUnion(input: Poly[][]): Poly[] {
 
 export function csgSubtract(A: Poly[], B: Poly[]): Poly[] {
   if (!A.length || !B.length || !boxesOverlap(bboxOf(A), bboxOf(B))) return A.slice();
+  const m = manifoldDifference(A, [B]);
+  if (m !== null) return m;
   const a = new BspNode(A.slice()), b = new BspNode(B.slice());
   a.invert(); a.clipTo(b); b.clipTo(a); b.invert(); b.clipTo(a); b.invert();
   a.build(b.allPolys()); a.invert();
   return a.allPolys();
 }
 
+/** Subtract multiple cutters from A in a single Manifold pass (skipping non-overlapping cutters). */
+export function csgSubtractMany(A: Poly[], cutters: Poly[][]): Poly[] {
+  if (!A.length) return [];
+  const boxA = bboxOf(A);
+  const active = cutters.filter((c) => c.length && boxesOverlap(boxA, bboxOf(c)));
+  if (!active.length) return A.slice();
+  const m = manifoldDifference(A, active);
+  if (m !== null) return m;
+  const combined = active.length === 1 ? active[0] : csgUnion(active);
+  return csgSubtract(A, combined);
+}
+
 export function csgIntersect(A: Poly[], B: Poly[]): Poly[] {
   if (!A.length || !B.length || !boxesOverlap(bboxOf(A), bboxOf(B))) return [];
+  const m = manifoldIntersection([A, B]);
+  if (m !== null) return m;
   const a = new BspNode(A.slice()), b = new BspNode(B.slice());
   a.invert(); b.clipTo(a); b.invert(); a.clipTo(b); b.clipTo(a);
   a.build(b.allPolys()); a.invert();
   return a.allPolys();
+}
+
+/** N-way intersection in a single Manifold pass. */
+export function csgIntersectMany(sets: Poly[][]): Poly[] {
+  if (!sets.length) return [];
+  if (sets.length === 1) return sets[0].slice();
+  let accBox = bboxOf(sets[0]);
+  if (!accBox) return [];
+  for (let i = 1; i < sets.length; i++) {
+    const b = bboxOf(sets[i]);
+    if (!boxesOverlap(accBox, b)) return [];
+    accBox = [
+      [Math.max(accBox[0][0], b![0][0]), Math.max(accBox[0][1], b![0][1]), Math.max(accBox[0][2], b![0][2])],
+      [Math.min(accBox[1][0], b![1][0]), Math.min(accBox[1][1], b![1][1]), Math.min(accBox[1][2], b![1][2])],
+    ];
+  }
+  const m = manifoldIntersection(sets);
+  if (m !== null) return m;
+  let acc = sets[0];
+  for (let i = 1; i < sets.length; i++) {
+    acc = csgIntersect(acc, sets[i]);
+    if (!acc.length) break;
+  }
+  return acc;
 }
 
 // ---- quality and primitives -----------------------------------------------------------
@@ -310,7 +353,7 @@ export function primSphere(r: number, seg: number): Poly[] {
   const rings = Math.max(Math.floor(seg / 2), 2);
   const pt = (i: number, j: number): Vec3 => {
     const phi = (Math.PI * i) / rings;
-    const th = (2 * Math.PI * j) / seg;
+    const th = (2 * Math.PI * (j % seg)) / seg;
     return [r * Math.sin(phi) * Math.cos(th), r * Math.sin(phi) * Math.sin(th), r * Math.cos(phi)];
   };
   const out: Poly[] = [];
@@ -353,8 +396,8 @@ export function primBox(sx: number, sy: number, sz: number, z0: number): Poly[] 
 
 export function primTorus(R: number, t: number, seg: number, tseg: number): Poly[] {
   const pt = (i: number, j: number): Vec3 => {
-    const th = (2 * Math.PI * i) / seg;
-    const ph = (2 * Math.PI * j) / tseg;
+    const th = (2 * Math.PI * (i % seg)) / seg;
+    const ph = (2 * Math.PI * (j % tseg)) / tseg;
     const rr = R + t * Math.cos(ph);
     return [rr * Math.cos(th), rr * Math.sin(th), t * Math.sin(ph)];
   };
@@ -502,13 +545,15 @@ export function prism2d(input: Vec2[], what: string, pos: Pos | null): Poly[] {
 }
 
 export function sliceZ(polys: Poly[], n: number): Poly[] {
+  const done: Poly[] = [];
   let cur = polys;
   for (let k = 1; k < n; k++) {
-    const nxt: Poly[] = [];
-    for (const p of cur) split([0, 0, 1], k / n, p, nxt, nxt, nxt, nxt);
-    cur = nxt;
+    const front: Poly[] = [];
+    for (const p of cur) split([0, 0, 1], k / n, p, done, done, front, done);
+    cur = front;
   }
-  return cur;
+  for (const p of cur) done.push(p);
+  return done;
 }
 
 export function fan<T>(v: T[]): T[][] {
@@ -796,13 +841,17 @@ export function stlBytes(polys: Poly[]): Uint8Array {
   let o = 84;
   for (const p of polys) {
     const v = p.v;
+    const [nx, ny, nz] = p.n;
+    const [x0, y0, z0] = v[0];
     for (let i = 1; i < v.length - 1; i++) {
-      for (const x of [p.n[0], p.n[1], p.n[2], ...v[0], ...v[i], ...v[i + 1]]) {
-        dv.setFloat32(o, x, true);
-        o += 4;
-      }
-      dv.setUint16(o, 0, true);
-      o += 2;
+      const [x1, y1, z1] = v[i];
+      const [x2, y2, z2] = v[i + 1];
+      dv.setFloat32(o, nx, true); dv.setFloat32(o + 4, ny, true); dv.setFloat32(o + 8, nz, true);
+      dv.setFloat32(o + 12, x0, true); dv.setFloat32(o + 16, y0, true); dv.setFloat32(o + 20, z0, true);
+      dv.setFloat32(o + 24, x1, true); dv.setFloat32(o + 28, y1, true); dv.setFloat32(o + 32, z1, true);
+      dv.setFloat32(o + 36, x2, true); dv.setFloat32(o + 40, y2, true); dv.setFloat32(o + 44, z2, true);
+      dv.setUint16(o + 48, 0, true);
+      o += 50;
     }
   }
   return bytes;
