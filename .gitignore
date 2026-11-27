@@ -1,4 +1,4 @@
-# згенеровані результати (крім файлів-ресурсів у examples/assets)
+# generated output (except the asset files in examples/assets)
 *.stl
 !examples/assets/*.stl
 *.png

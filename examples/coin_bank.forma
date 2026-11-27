@@ -1,6 +1,6 @@
-// Скарбничка: беремо готові деталі з проєкту слайсера (assets/box_parts.3mf),
-// вибираємо їх за назвою і вирізаємо в кришці щілину для монет.
-// Кольори деталей приходять з файлу.
+// Coin bank: take ready-made parts from a slicer project (assets/box_parts.3mf),
+// pick them by name and cut a coin slot into the lid.
+// The part colours come from the file.
 
 let base = Import("assets/box_parts.3mf", object: "Base", center: true)
 let lid = Import("assets/box_parts.3mf", object: "Lid", center: true)

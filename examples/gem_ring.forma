@@ -1,11 +1,11 @@
-// Каблучка: камінь — готова модель з OBJ (assets/gem.obj, кольори з gem.mtl).
-// Blender експортує OBJ з віссю Y догори, тому вказуємо up: .y.
+// Ring: the gem is a ready-made OBJ model (assets/gem.obj, colours from gem.mtl).
+// Blender exports OBJ files with the Y axis up, so we pass up: .y.
 
 let gem = Import("assets/gem.obj", up: .y, center: true)
 print("gem:", gem.width, "x", gem.depth, "x", gem.height)
 
 Union {
     Torus(r: 10mm, tube: 1.6mm).rotate(x: 90deg).color(.gold)
-    Cylinder(d: 8mm, h: 3mm).at(z: 10.5mm).color(.gold)                       // оправа
-    gem.at(z: 19mm)                                                            // нижній кінчик каменя заходить в оправу
+    Cylinder(d: 8mm, h: 3mm).at(z: 10.5mm).color(.gold)                       // setting
+    gem.at(z: 19mm)                                                            // the tip of the gem sits inside the setting
 }

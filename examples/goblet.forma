@@ -1,11 +1,11 @@
-// Келих: малюємо половину профілю (x — радіус, y — висота)
-// і обертаємо його навколо вертикальної осі.
+// Goblet: draw half of the profile (x is the radius, y is the height)
+// and spin it around the vertical axis.
 
 let profile = Polygon(points: [
-    [0mm, 0mm], [32mm, 0mm], [32mm, 3mm], [6mm, 7mm],    // підставка
-    [4mm, 50mm],                                         // ніжка
-    [30mm, 75mm], [36mm, 110mm],                         // зовнішня стінка
-    [33mm, 110mm], [27mm, 78mm], [0mm, 58mm]             // внутрішня стінка
+    [0mm, 0mm], [32mm, 0mm], [32mm, 3mm], [6mm, 7mm],    // foot
+    [4mm, 50mm],                                         // stem
+    [30mm, 75mm], [36mm, 110mm],                         // outer wall
+    [33mm, 110mm], [27mm, 78mm], [0mm, 58mm]             // inner wall
 ])
 
 profile.revolve().color(.purple)

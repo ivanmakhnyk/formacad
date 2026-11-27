@@ -1,5 +1,5 @@
-// Закручена ваза: контур-квітка, побудований формулою,
-// видавлюється з закрученням і розширенням, а потім вирізається порожнина.
+// Twisted vase: a flower outline built from a formula
+// is extruded with a twist and a flare, then the inside is hollowed out.
 
 param height = 120mm
 param radius = 30mm
@@ -7,7 +7,7 @@ param petals = 6
 param twist = 90deg
 param wall = 2mm
 
-// Точка контуру для кута a: радіус «дихає» petals разів за коло
+// A point of the outline at angle a: the radius "breathes" petals times per turn
 func flower(a: Angle, r: Length) -> [Length] {
     let bump = r * (1 + 0.15 * cos(petals * a))
     return [bump * cos(a), bump * sin(a)]

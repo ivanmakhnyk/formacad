@@ -1,20 +1,20 @@
-// Бібліотека метричних кріплень.
-// Підключення:  import "lib/fasteners.forma" as fasteners
-// Усе, що оголошено тут (let, func, component), стає доступним як fasteners.Назва
+// A library of metric fasteners.
+// Usage:  import "lib/fasteners.forma" as fasteners
+// Everything declared here (let, func, component) is available as fasteners.Name
 
-let clearance = 0.2mm   // запас, щоб гвинт входив вільно
+let clearance = 0.2mm   // clearance so the screw slides in freely
 
-// Діаметр отвору під гвинт: M3 → 3.4mm
+// Clearance hole diameter for a screw: M3 → 3.4mm
 func holeDiameter(size: Number) -> Length {
     size * 1mm + 2 * clearance
 }
 
-// Розмір гайки «під ключ» за стандартом ISO
+// Nut width across flats (ISO)
 func nutWidth(size: Number) -> Length {
     size == 3 ? 5.5mm : size == 4 ? 7mm : size == 5 ? 8mm : size * 1.6mm
 }
 
-// Отвір під гвинт довжиною depth; головка (зенківка) — зверху
+// A screw hole of the given depth; the head (counterbore) is at the top
 component ScrewHole(size: Number = 3, depth: Length = 10mm, head: Bool = true) {
     Cylinder(d: holeDiameter(size: size), h: depth + 2mm).at(z: -1mm)
     if head {
@@ -22,7 +22,7 @@ component ScrewHole(size: Number = 3, depth: Length = 10mm, head: Bool = true) {
     }
 }
 
-// Шестигранне гніздо під гайку
+// A hexagonal nut trap
 component NutTrap(size: Number = 3, depth: Length = 3mm) {
     Polygon(sides: 6, d: (nutWidth(size: size) + 2 * clearance) / cos(30deg))
         .extrude(height: depth + 1mm)

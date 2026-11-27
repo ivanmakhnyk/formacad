@@ -1,5 +1,5 @@
-// Брелок: контур серця береться з SVG (assets/heart.svg),
-// видавлюється на потрібну товщину, а вушко для кільця додається через Hull.
+// Keychain: the heart outline comes from an SVG (assets/heart.svg),
+// is extruded to the right thickness, and the ring tab is added with Hull.
 
 param thickness = 4mm
 

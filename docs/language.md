@@ -1,145 +1,150 @@
-# Мова Forma — довідка
+# The Forma language — reference
 
-Повний опис мови. Короткий огляд проєкту — у [README](../README.md).
+The complete description of the language. For a short project overview, see the [README](../README.md).
 
-## Запуск
+## Running
 
 ```bash
-python3 python/forma.py examples/snowman.forma                       # створить examples/snowman.stl
-python3 python/forma.py examples/snowman.forma --preview snowman.png # + картинка з 4 видами
-python3 python/forma.py examples/pencil_cup.forma -D height=120mm    # змінити параметр
-python3 python/forma.py examples/twisted_vase.forma -D twist=180deg   # закрутити сильніше
-python3 python/forma.py model.forma --check --json                   # лише перевірка, звіт у JSON (для AI)
-python3 python/forma.py model.forma --quality fine                   # draft | normal | fine
+node build/cli/src/forma.js examples/snowman.forma                      # writes examples/snowman.stl
+node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm   # override a param
+node build/cli/src/forma.js examples/twisted_vase.forma -D twist=180deg # twist it more
+node build/cli/src/forma.js model.forma --check --json                  # check only, JSON report (for tools and AI)
+node build/cli/src/forma.js model.forma --quality fine                  # draft | normal | fine
 ```
 
-## Мова за 2 хвилини
+The Python reference engine accepts the same options, plus `--preview`:
+
+```bash
+python3 python/forma.py examples/snowman.forma --preview snowman.png   # + a picture with 4 views
+```
+
+## The language in 2 minutes
 
 ```swift
-// Коментар
-let wall = 2mm                 // значення (змінити не можна)
-param height = 90mm            // параметр, його можна змінити через -D height=...
+// A comment
+let wall = 2mm                 // a value (cannot be changed)
+param height = 90mm            // a parameter; override it with -D height=...
 
-Sphere(r: 10mm)                // кожна фігура в файлі потрапляє в модель
+Sphere(r: 10mm)                // every shape in the file becomes part of the model
 Box(width: 20mm, depth: 10mm, height: 5mm).at(x: 30mm)
 ```
 
-**Одиниці:** `mm`, `cm`, `m`, `deg`, `rad`. Число без одиниць у розмірах означає міліметри.
-Мова стежить за одиницями: `3mm * 4mm` = `12mm²`, `sqrt(25mm²)` = `5mm`, а `10mm + 45deg` дає помилку.
-Тригонометрія вимагає кут з одиницями: `sin(30deg)`, не `sin(30)`.
+**Units:** `mm`, `cm`, `m`, `deg`, `rad`. A number without units in a size means millimetres.
+The language keeps track of units: `3mm * 4mm` = `12mm²`, `sqrt(25mm²)` = `5mm`, and `10mm + 45deg` is an error.
+Trigonometry needs an angle with units: `sin(30deg)`, not `sin(30)`.
 
-**3D-фігури**
+**3D shapes**
 
-| Фігура | Параметри | Де стоїть |
+| Shape | Parameters | Placement |
 |---|---|---|
-| `Sphere` | `r:` або `d:`, `segments:` | центр у точці (0, 0, 0) |
-| `Box` / `Cube` | `size:` (число або `[x, y, z]`) або `width:`, `depth:`, `height:`; `center:` | по центру X/Y, дно на Z = 0 |
-| `Cylinder` | `r:`/`d:`, `h:`, `segments:`, `center:` | основа на Z = 0 |
-| `Cone` | `r1:`/`d1:`, `r2:`/`d2:` (типово 0), `h:` | основа на Z = 0 |
-| `Torus` | `r:`/`d:` (кільце), `tube:` (товщина) | центр у (0, 0, 0) |
+| `Sphere` | `r:` or `d:`, `segments:` | centred at (0, 0, 0) |
+| `Box` / `Cube` | `size:` (a number or `[x, y, z]`) or `width:`, `depth:`, `height:`; `center:` | centred in X/Y, bottom at Z = 0 |
+| `Cylinder` | `r:`/`d:`, `h:`, `segments:`, `center:` | base at Z = 0 |
+| `Cone` | `r1:`/`d1:`, `r2:`/`d2:` (default 0), `h:` | base at Z = 0 |
+| `Torus` | `r:`/`d:` (ring), `tube:` (thickness) | centred at (0, 0, 0) |
 
-**2D-фігури і видавлювання**
+**2D shapes and extrusion**
 
-| Фігура | Параметри |
+| Shape | Parameters |
 |---|---|
 | `Circle` | `r:`/`d:`, `segments:` |
-| `Rect` / `Square` | `size:` (число або `[w, h]`) або `width:`, `height:` — завжди по центру |
-| `Polygon` | `points: [[x, y], ...]` або правильний багатокутник `sides:` + `r:`/`d:` |
+| `Rect` / `Square` | `size:` (a number or `[w, h]`) or `width:`, `height:` — always centred |
+| `Polygon` | `points: [[x, y], ...]` or a regular polygon with `sides:` + `r:`/`d:` |
 
-2D-фігури можна об'єднувати, віднімати й перетинати так само, як 3D. Друкувати їх не можна,
-спершу перетворіть на 3D:
+2D shapes can be combined, subtracted and intersected just like 3D ones. They cannot be printed,
+so turn them into 3D first:
 
 ```swift
-Circle(d: 30mm).extrude(height: 5mm)                          // пряме видавлювання
-star.extrude(height: 40mm, twist: 90deg, scale: 0.5)          // з закрученням і звуженням
-profile.revolve()                                             // обертання навколо осі Z (x = радіус, y = висота)
-profile.revolve(angle: 180deg)                                // частина оберту
-Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // те саме блоком
+Circle(d: 30mm).extrude(height: 5mm)                          // straight extrusion
+star.extrude(height: 40mm, twist: 90deg, scale: 0.5)          // with twist and taper
+profile.revolve()                                             // spin around the Z axis (x = radius, y = height)
+profile.revolve(angle: 180deg)                                // part of a turn
+Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // the same as a block
 ```
 
-**Дії з фігурою:** `.at(x:, y:, z:)` (або `.move`), `.rotate(x:, y:, z:)` або `.rotate(by: 30deg, around: [1, 1, 0])`,
-`.scale(2)` або `.scale(x:, y:, z:)`, `.mirror(.x)`, `.color(.orange)`, `.color("#ff8800", opacity: 0.5)`.
+**Shape methods:** `.at(x:, y:, z:)` (or `.move`), `.rotate(x:, y:, z:)` or `.rotate(by: 30deg, around: [1, 1, 0])`,
+`.scale(2)` or `.scale(x:, y:, z:)`, `.mirror(.x)`, `.color(.orange)`, `.color("#ff8800", opacity: 0.5)`.
 
-Обертання і масштаб завжди виконуються навколо власного «центру» фігури, а `.at()` переносить цей центр.
-Тому порядок `.at()` і `.rotate()` не важливий — так простіше для початківців.
+Rotation and scaling always happen around the shape's own origin, and `.at()` moves that origin.
+So the order of `.at()` and `.rotate()` does not matter — this is easier for beginners.
 
-Властивості: `part.width`, `part.depth`, `part.height`, `part.volume` (мм³), `flat.area` (мм² для 2D),
+Properties: `part.width`, `part.depth`, `part.height`, `part.volume` (mm³), `flat.area` (mm², for 2D),
 `part.bbox.min`, `part.bbox.max`, `part.bbox.center`.
 
-**Поєднання фігур**
+**Combining shapes**
 
 ```swift
-Union { a; b }           // об'єднати
-Difference { a; b; c }   // з першої фігури вирізати всі наступні
-Intersection { a; b }    // лише спільна частина
-Hull { a; b }            // опукла оболонка: «обтягнути плівкою» (працює і для 2D)
+Union { a; b }           // join
+Difference { a; b; c }   // cut all the following shapes out of the first one
+Intersection { a; b }    // keep only the common part
+Hull { a; b }            // convex hull: "shrink-wrap" the shapes (works for 2D too)
 ```
 
-Класичний прийом — пластина із закругленими кутами як `Hull` з чотирьох циліндрів (див. `examples/bracket.forma`).
+A classic trick: a plate with rounded corners is a `Hull` of four cylinders (see `examples/bracket.forma`).
 
-**Інші файли**
+**Other files**
 
 ```swift
-import "lib/fasteners.forma" as fasteners    // бібліотека з простором імен
+import "lib/fasteners.forma" as fasteners    // a library with a namespace
 fasteners.ScrewHole(size: 3, depth: 5mm)
 
-import "lib/fasteners.forma"                 // або все одразу у свій файл
+import "lib/fasteners.forma"                 // or bring everything into your file
 ScrewHole(size: 3)
 
-let part = Import("goblet.stl")              // готова модель як фігура
-let gem  = Import("gem.obj", up: .y)         // OBJ з Blender: вісь Y догори → Z догори
-let lid  = Import("project.3mf", object: "Lid")  // одна деталь з проєкту слайсера
-let logo = Import("logo.svg", center: true)  // SVG стає 2D-фігурою
+let part = Import("goblet.stl")              // a ready-made model as a shape
+let gem  = Import("gem.obj", up: .y)         // OBJ from Blender: Y-up → Z-up
+let lid  = Import("project.3mf", object: "Lid")  // one part of a slicer project
+let logo = Import("logo.svg", center: true)  // an SVG becomes a 2D shape
 logo.extrude(height: 3mm)
 ```
 
-- `import` пишеться на початку файлу; шлях рахується від файлу, де стоїть `import`.
-- З бібліотеки беруться `let`, `func`, `component` і `param` (як константи). Її фігури й `export` не потрапляють у модель.
-- Якщо назва з бібліотеки збігається з вашою, рушій попросить використати `as`. Цикли імпорту теж ловляться.
-- `Import` читає:
-  - `.stl` — двійковий і текстовий;
-  - `.obj` — трикутники й багатокутники, усі форми індексів (`1`, `1/2`, `1//3`, `-1`), кольори з `.mtl` (`Kd`);
-  - `.3mf` — файли з PrusaSlicer, Bambu Studio, Cura тощо: одиниці (мікрони…метри), кольори матеріалів
-    (`basematerials`, `colorgroup`), трансформації, складені об'єкти й моделі в окремих файлах архіву
-    (як у проєктах Bambu Studio). `object: "Назва"` бере лише одну деталь; помилка в назві покаже список доступних;
-  - `.svg` — `path` (усі команди, включно з кривими й дугами), `rect` (із заокругленням), `circle`, `ellipse`,
-    `polygon`, `polyline`, трансформації груп. Отвори в контурах (як у літерах «О», «А») враховуються.
-    Розмір береться з `width`/`height` у мм і `viewBox`; якщо одиниць немає — 96 dpi, можна змінити: `dpi: 72`.
-    Текст у SVG треба спершу перетворити на контури (в Inkscape: Path → Object to Path).
-- `center: true` ставить імпортовану модель по центру X/Y.
-- Якщо імпортована сітка не замкнена, рушій попередить: булеві операції з нею можуть дати хибний результат.
+- `import` goes at the top of the file; the path is relative to the file that contains the `import`.
+- A library provides its `let`, `func`, `component` and `param` (as constants). Its shapes and `export` are not added to your model.
+- If a name from a library clashes with one of yours, the engine asks you to use `as`. Import cycles are detected too.
+- `Import` reads:
+  - `.stl` — binary and ASCII;
+  - `.obj` — triangles and polygons, every index form (`1`, `1/2`, `1//3`, `-1`), colours from `.mtl` (`Kd`);
+  - `.3mf` — files from PrusaSlicer, Bambu Studio, Cura and others: units (microns…metres), material colours
+    (`basematerials`, `colorgroup`), transforms, components and models stored in separate files of the archive
+    (as in Bambu Studio projects). `object: "Name"` takes a single part; a misspelled name lists the available ones;
+  - `.svg` — `path` (every command, including curves and arcs), `rect` (with rounded corners), `circle`, `ellipse`,
+    `polygon`, `polyline`, group transforms. Holes in outlines (as in the letters "O" and "A") are respected.
+    The size comes from `width`/`height` in mm and `viewBox`; without units 96 dpi is assumed, change it with `dpi: 72`.
+    Convert text in an SVG to outlines first (in Inkscape: Path → Object to Path).
+- `center: true` centres the imported model in X/Y.
+- If an imported mesh is not closed, the engine warns that booleans with it may give wrong results.
 
-**Готовність до друку.** Після булевих операцій рушій сам ремонтує T-подібні з'єднання в сітці й
-перевіряє, що вона замкнена. Результат видно у звіті (`closed: yes, ready to print`) і в `--json` (`watertight`).
+**Ready to print.** After boolean operations the engine repairs T-junctions in the mesh and checks
+that it is closed. The result is shown in the report (`closed: yes, ready to print`) and in `--json` (`watertight`).
 
-**Логіка**
+**Logic**
 
 ```swift
 for i in 0..<8 { ... }                         // 0..<8 = 0…7,  1...3 = 1, 2, 3
-for x in stride(from: 0mm, to: 50mm, by: 10mm) { ... }   // з кроком, як у Swift
+for x in stride(from: 0mm, to: 50mm, by: 10mm) { ... }   // with a step, as in Swift
 ForEach([1mm, 2mm]) { r in Sphere(r: r) }
 if height > 100mm { ... } else { ... }
-let wall = thin ? 1.2mm : 2mm                  // тернарний оператор
+let wall = thin ? 1.2mm : 2mm                  // ternary operator
 
 let sizes = [10mm, 20mm, 30mm]
 sizes[0]  sizes.count  sizes.first  sizes.last  point.x  point.y  point.z
 sizes.map { s in s * 2 }    sizes.filter { s in s > 15mm }    concat(a, b)
 ```
 
-Увага: `+` і `-` для списків рахують поелементно, як вектори (`[1mm, 2mm] + [3mm, 4mm]` = `[4mm, 6mm]`).
-Щоб склеїти списки, використовуйте `concat`.
+Note: `+` and `-` on lists work element by element, like vectors (`[1mm, 2mm] + [3mm, 4mm]` = `[4mm, 6mm]`).
+To join lists, use `concat`.
 
-**Функції та компоненти**
+**Functions and components**
 
 ```swift
-func hyp(a: Length, b: Length) -> Length {   // функція повертає значення
-    sqrt(a * a + b * b)                      // один вираз — return не потрібен
+func hyp(a: Length, b: Length) -> Length {   // a function returns a value
+    sqrt(a * a + b * b)                      // a single expression needs no return
 }
 
-component Plate(thickness: Length = 2mm) {    // компонент створює фігури
+component Plate(thickness: Length = 2mm) {    // a component creates shapes
     Difference {
         Box(width: 40mm, depth: 30mm, height: thickness)
-        children                              // фігури з блоку { } при виклику
+        children                              // the shapes from the { } block of the call
     }
 }
 
@@ -148,22 +153,22 @@ Plate(thickness: 3mm) {
 }
 ```
 
-**Математика** (назви як у Swift): `abs`, `sign`, `min`, `max`, `floor`, `ceil`, `round`, `sqrt`, `pow` (або `^`),
-`exp`, `log` (натуральний), `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`,
-`norm`, `dot`, `cross`, `pi`, а також `%` (остача).
+**Math** (names as in Swift): `abs`, `sign`, `min`, `max`, `floor`, `ceil`, `round`, `sqrt`, `pow` (or `^`),
+`exp`, `log` (natural), `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`,
+`norm`, `dot`, `cross`, `pi`, and `%` (remainder).
 
-**Перевірки та вивід**
+**Checks and output**
 
 ```swift
 let part = Plate()
-assert(part.height <= 250mm, "не влізе в принтер")
-print("розмір:", part.width, part.depth, part.height)
-export part              // якщо export немає, експортуються всі фігури верхнього рівня
+assert(part.height <= 250mm, "won't fit the printer")
+print("size:", part.width, part.depth, part.height)
+export part              // without export, every top-level shape is exported
 ```
 
-## Помилки
+## Errors
 
-Помилки вказують рядок і колонку і підказують виправлення:
+Errors point to the line and column and suggest a fix:
 
 ```
 model.forma:2:5: error: unknown name 'Spher' (did you mean 'Sphere'?)
@@ -171,11 +176,10 @@ model.forma:2:5: error: unknown name 'Spher' (did you mean 'Sphere'?)
         ^
 ```
 
-З `--json` та сама помилка приходить як `{"ok": false, "error": {"message", "line", "column"}}`,
-щоб AI-асистент міг сам її прочитати і виправити код.
+With `--json` the same error comes as `{"ok": false, "error": {"message", "line", "column"}}`,
+so an AI assistant can read it and fix the code by itself.
 
-## Обмеження прототипу
+## Current limitations
 
-- Ядро сітчасте (як в OpenSCAD): фасок, скруглень довільних ребер і експорту в STEP поки немає.
-- CSG на Python повільніший за C++: прості моделі будуються за секунди, дуже складні — помітно довше.
-- Ще немає: `text`, `minkowski`, `offset`, `polyhedron`, експорту в 3MF (з кольорами) і пакетів з версіями (лише локальні файли).
+- The kernel is mesh-based (like OpenSCAD's): there are no chamfers, fillets on arbitrary edges or STEP export yet.
+- Not yet available: `text`, `minkowski`, `offset`, `polyhedron`, 3MF export (with colours) and versioned packages (local files only).

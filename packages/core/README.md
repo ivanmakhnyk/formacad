@@ -1,13 +1,13 @@
 # @forma/core
 
-Рушій мови Forma на TypeScript: лексер, парсер, інтерпретатор, геометричне ядро (BSP-булеві операції,
-hull, видавлювання), імпорт STL/OBJ/SVG/3MF і запис STL. Без жодних залежностей — працює в Node,
-у браузері та у плагіні VSCode.
+The Forma language engine in TypeScript: lexer, parser, interpreter, geometry kernel (BSP booleans,
+hull, extrusion), STL/OBJ/SVG/3MF import and STL output. No dependencies — it runs in Node,
+in the browser and in the VSCode extension.
 
-Поведінка збігається з еталонним Python-рушієм (`python/forma.py`) аж до тексту помилок:
-обидва проходять спільні тести з `tests/`.
+Its behaviour matches the Python reference engine (`python/forma.py`) down to the error messages:
+both pass the shared tests in `tests/`.
 
-## Використання
+## Usage
 
 ```ts
 import { build, MemoryHost, stlBytes } from '@forma/core';
@@ -17,24 +17,24 @@ const { report, polys } = build({ host, file: '/project/main.forma', defines: { 
 
 if (report.ok) {
   console.log(report.size_mm, report.volume_mm3, report.watertight);
-  const stl = stlBytes(polys!);              // Uint8Array, двійковий STL
+  const stl = stlBytes(polys!);              // Uint8Array, binary STL
 } else {
-  const { message, line, column } = report.error!;  // для підкреслення в редакторі
+  const { message, line, column } = report.error!;  // for underlining in an editor
 }
 ```
 
-`Host` — це все, що рушію потрібно від зовнішнього світу (читання файлів). `MemoryHost` тримає файли
-в пам'яті (браузер, тести); CLI реалізує його через диск.
+`Host` is everything the engine needs from the outside world (reading files). `MemoryHost` keeps files
+in memory (browser, tests); the CLI implements it with the disk.
 
-## Будова
+## Structure
 
-| Файл | Що робить |
+| File | What it does |
 |---|---|
-| `lexer.ts`, `parser.ts` | текст → токени → дерево (AST) |
-| `interp.ts` | виконання програми, усі вбудовані функції й методи |
-| `values.ts` | значення мови: числа з одиницями, фігури, модулі |
-| `geometry.ts` | полігони, BSP-булеві операції, примітиви, 2D, hull, ремонт сітки, STL |
+| `lexer.ts`, `parser.ts` | text → tokens → syntax tree (AST) |
+| `interp.ts` | runs the program; all built-in functions and methods |
+| `values.ts` | language values: numbers with units, shapes, modules |
+| `geometry.ts` | polygons, BSP booleans, primitives, 2D, hull, mesh repair, STL |
 | `importers.ts` | STL, OBJ (+MTL), SVG, 3MF |
-| `xml.ts`, `inflate.ts` | власний розбір XML і розпакування zip/deflate (для SVG і 3MF) |
-| `difflib.ts` | підказки «did you mean …?», точна копія алгоритму Python |
-| `host.ts` | доступ до файлів і робота зі шляхами |
+| `xml.ts`, `inflate.ts` | own XML parser and zip/deflate reader (for SVG and 3MF) |
+| `difflib.ts` | "did you mean …?" hints, an exact copy of Python's algorithm |
+| `host.ts` | file access and path handling |

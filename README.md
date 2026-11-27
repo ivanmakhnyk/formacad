@@ -1,7 +1,7 @@
 # Forma
 
-Мова для 3D-моделей у стилі Swift: модель — це код, який легко читати людям і писати AI.
-Результат — STL, готовий до 3D-друку.
+A Swift-style language for 3D models: a model is code that is easy for people to read and for AI to write.
+The output is an STL file, ready for 3D printing.
 
 ```swift
 Union {
@@ -12,74 +12,66 @@ Union {
 }
 ```
 
-![Приклади](docs/images/twisted_vase.png)
+![Examples](docs/images/twisted_vase.png)
 
-## Можливості
+## Features
 
-- **Мова:** одиниці з перевіркою (`mm`, `deg`, `mm²`), `let`, `param`, `func`, `component` з `children`,
-  `for`, `if`, `? :`, списки з `.map`/`.filter`, `stride`, `assert`, `print`, `import` інших файлів.
+- **Language:** checked units (`mm`, `deg`, `mm²`), `let`, `param`, `func`, `component` with `children`,
+  `for`, `if`, `? :`, lists with `.map`/`.filter`, `stride`, `assert`, `print`, `import` of other files.
 - **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`; `Union`, `Difference`, `Intersection`, `Hull`.
-- **2D:** `Circle`, `Rect`, `Polygon` → `.extrude(height:, twist:, scale:)` і `.revolve(angle:)`.
-- **Імпорт:** STL, OBJ (з кольорами `.mtl`), 3MF (зі слайсерів, з кольорами), SVG (криві, дуги, отвори).
-- **Для людей і AI:** помилки з рядком, колонкою й підказкою («did you mean 'Sphere'?»), звіт у JSON,
-  перевірка замкненості сітки, картинка з чотирма видами для перевірки результату очима.
+- **2D:** `Circle`, `Rect`, `Polygon` → `.extrude(height:, twist:, scale:)` and `.revolve(angle:)`.
+- **Import:** STL, OBJ (with `.mtl` colours), 3MF (from slicers, with colours), SVG (curves, arcs, holes).
+- **For people and AI:** errors with line, column and a hint ("did you mean 'Sphere'?"), a JSON report,
+  a closed-mesh check, and a four-view picture to check the result by eye.
 
-## Швидкий старт
+## Quick start
 
-Є два рушії з однаковою поведінкою:
+There are two engines with identical behaviour:
 
-- **TypeScript** (`packages/`) — основний, у 2–2,5 рази швидший, для CLI, сайту й плагіна VSCode.
-- **Python** (`python/forma.py`) — еталон; єдиний поки що вміє `--preview` (картинку з 4 видами).
+- **TypeScript** (`packages/`) — the main one, 2–2.5× faster; used by the CLI and, later, the website and the VSCode extension.
+- **Python** (`python/forma.py`) — the reference; for now the only one with `--preview` (a picture with 4 views).
 
-TypeScript-рушій (потрібен Node.js 22.3+):
+TypeScript engine (needs Node.js 22.3+):
 
 ```bash
-npm install              # один раз: ставить компілятор TypeScript
-npm run build            # збирає build/
+npm install              # once: installs the TypeScript compiler
+npm run build            # builds build/
 node build/cli/src/forma.js examples/snowman.forma               # → examples/snowman.stl
 node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --json
 ```
 
-Python-рушій (Python 3.8+, matplotlib — тільки для `--preview`):
+Python engine (Python 3.8+; matplotlib is needed only for `--preview`):
 
 ```bash
 python3 python/forma.py examples/snowman.forma                        # → examples/snowman.stl
-python3 python/forma.py examples/snowman.forma --preview snowman.png  # + картинка
-python3 python/forma.py examples/pencil_cup.forma -D height=120mm     # змінити параметр
-python3 python/forma.py model.forma --check --json                    # звіт для інструментів і AI
+python3 python/forma.py examples/snowman.forma --preview snowman.png  # + a picture
+python3 python/forma.py examples/pencil_cup.forma -D height=120mm     # override a param
+python3 python/forma.py model.forma --check --json                    # report for tools and AI
 ```
 
-Повний опис мови: [docs/language.md](docs/language.md).
+Full language reference: [docs/language.md](docs/language.md).
 
-## Структура
+## Layout
 
 ```
-packages/core/       рушій на TypeScript (без залежностей): мова, геометрія, імпорт
-packages/cli/        командний рядок для Node (ті самі опції й JSON, що в Python)
-python/forma.py      еталонний рушій (чистий Python, без залежностей)
-examples/            приклади; lib/ — бібліотека кріплень, assets/ — файли для імпорту
-tests/run_tests.py   тести, які має проходити будь-яка реалізація Forma
-tests/golden.json    очікувані розміри й об'єми прикладів
-tests/errors/        очікувані повідомлення про помилки
-tests/js/            тести API ядра (файли в пам'яті, як у браузері)
-docs/                довідка з мови та зображення
+packages/core/       the TypeScript engine (no dependencies): language, geometry, import
+packages/cli/        command line for Node (same options and JSON as the Python engine)
+python/forma.py      the reference engine (plain Python, no dependencies)
+examples/            examples; lib/ is a fastener library, assets/ holds files to import
+tests/run_tests.py   tests that every Forma implementation must pass
+tests/golden.json    expected sizes and volumes of the examples
+tests/errors/        expected error messages
+tests/js/            core API tests (files in memory, as in a browser)
+docs/                language reference and images
 ```
 
-## Тести
+## Tests
 
 ```bash
-npm test                             # TypeScript-рушій: спільні тести + тести API
-npm run test:python                  # Python-рушій: ті самі спільні тести
-python3 tests/run_tests.py --update  # перезаписати golden.json після навмисних змін
+npm test                             # TypeScript engine: shared tests + API tests
+npm run test:python                  # Python engine: the same shared tests
+python3 tests/run_tests.py --update  # re-record golden.json after intentional changes
 ```
 
-Спільні тести не залежать від мови реалізації: обидва рушії мають давати однакові розміри, об'єми,
-тексти помилок і їхні позиції.
-
-## План
-
-1. ~~**TypeScript-рушій** (`packages/core`)~~ — готово, проходить ті самі тести, що й Python.
-2. **Сайт** (`packages/web`) — редактор, 3D-перегляд, перетягування файлів, експорт; статичний, без сервера.
-3. **Плагін для VSCode** (`packages/vscode`) — підсвітка, помилки в коді, автодоповнення, панель перегляду.
-4. **Швидке ядро** — Manifold (WebAssembly) замість власного BSP-ядра; звіряється тими самими тестами.
-5. Експорт у 3MF з кольорами, `text`, `offset`, пакети з версіями.
+The shared tests do not depend on the implementation language: both engines must produce the same sizes,
+volumes, error messages and error positions.

@@ -1,5 +1,5 @@
-// Розріз готової моделі: завантажуємо STL і відрізаємо передню половину,
-// щоб побачити товщину стінок. Модель взято з assets/goblet.stl (це результат goblet.forma).
+// Section of a ready-made model: load an STL and cut away the front half
+// to see the wall thickness. The model is assets/goblet.stl (the output of goblet.forma).
 
 let goblet = Import("assets/goblet.stl")
 

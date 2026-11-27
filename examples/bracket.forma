@@ -1,5 +1,5 @@
-// Г-подібний кронштейн: закруглені пластини через Hull,
-// отвори під гвинти — з власної бібліотеки lib/fasteners.forma.
+// L-shaped bracket: rounded plates made with Hull,
+// screw holes from our own library lib/fasteners.forma.
 
 import "lib/fasteners.forma" as fasteners
 
@@ -10,7 +10,7 @@ param thickness = 5mm
 param screw = 3
 let corner = 6mm
 
-// Основа з закругленими кутами
+// Base with rounded corners
 let base = Hull {
     for x in [-1, 1] {
         for y in [-1, 1] {
@@ -19,7 +19,7 @@ let base = Hull {
     }
 }
 
-// Задня стінка, закруглена зверху
+// Back wall, rounded at the top
 let wall = Hull {
     Box(width: width, depth: thickness, height: 1mm).at(y: depth / 2 - thickness / 2)
     for x in [-1, 1] {
@@ -32,17 +32,17 @@ let wall = Hull {
 let bracket = Difference {
     Union { base; wall }
 
-    // два отвори в основі
+    // two holes in the base
     for x in [-1, 1] {
         fasteners.ScrewHole(size: screw, depth: thickness).at(x: x * (width / 2 - 12mm), y: -depth / 2 + 12mm)
     }
-    // два отвори в стінці, головкою всередину
+    // two holes in the wall, heads facing inwards
     for x in [-1, 1] {
         fasteners.ScrewHole(size: screw, depth: thickness)
             .rotate(x: 90deg)
             .at(x: x * (width / 2 - 12mm), y: depth / 2, z: height - 14mm)
     }
-    // гніздо під гайку знизу посередині
+    // nut trap underneath, in the middle
     fasteners.NutTrap(size: screw, depth: 2.5mm)
 }
 
