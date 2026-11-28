@@ -1,11 +1,8 @@
 # @forma/core
 
-The Forma language engine in TypeScript: lexer, parser, interpreter, geometry kernel (BSP booleans,
-hull, extrusion), STL/OBJ/SVG/3MF import and STL output. No dependencies — it runs in Node,
-in the browser and in the VSCode extension.
-
-Its behaviour matches the Python reference engine (`python/forma.py`) down to the error messages:
-both pass the shared tests in `tests/`.
+The Forma language engine in TypeScript + Manifold WASM: lexer, parser, interpreter, geometry kernel (booleans,
+hull, Minkowski, extrusion, fillets/chamfers, fonts, layers), STL/OBJ/SVG/3MF import and STL/3MF/SVG/DXF output.
+Runs in Node.js, in the browser (Web Worker), and in editor extensions.
 
 ## Usage
 

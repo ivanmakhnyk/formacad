@@ -12,14 +12,14 @@ Read these first:
 
 1. **TypeScript + Manifold engine.** `packages/core` (TypeScript + `manifold-3d` WASM) is the single engine used by
    the CLI, the website (Web Worker), and future editor extensions.
-2. **Golden & error tests are the contract.** `tests/run_tests.py` runs every example and error case against the CLI.
+2. **Golden & error tests are the contract.** `tests/run_tests.mjs` runs every example and error case against the CLI.
    Add a golden case (`tests/golden.json`, re-record with `--update` only after an intentional change) or an error case
    (`tests/errors/*.forma` with a `// expect: line:col message` comment), plus core API tests in `tests/js/memory_host.test.mjs`.
 3. **Everything on GitHub is in English** — code, comments, docs, examples, commit messages, the website.
-4. **No runtime dependencies.** The engine, CLI and website use only the platform (Node 22.3+, browser APIs,
-   Python standard library). The only dev dependency is TypeScript. Python's matplotlib is optional (`--preview`).
+4. **Minimal dependencies.** The engine, CLI and website use Node 22.3+, browser APIs, and `manifold-3d` (WASM).
+   The only dev dependency is TypeScript.
 5. **Errors are for beginners and for AI.** Every error has a line, a column, plain words, and a hint when one
-   is possible ("did you mean 'Sphere'?" — `difflib.ts` is a port of Python's difflib so both engines suggest the same).
+   is possible ("did you mean 'Sphere'?").
    Errors point at the start of the call or label, not at `(`.
 6. **Keep the language small and readable.** A non-programmer should understand a model by reading it.
    Prefer named arguments, units, and one obvious way to do things.
@@ -30,40 +30,41 @@ Read these first:
 ## Commands
 
 ```bash
-npm install                  # once: TypeScript compiler
+npm install                  # once: TypeScript and manifold-3d
 npm run build                # tsc → build/
-npm test                     # build + core API tests + shared tests on the TS engine
-npm run test:python          # shared tests on the Python engine
+npm test                     # build + core API tests + golden/error tests
 npm run build:site           # build + site-dist/
 npm run serve                # preview the site at http://localhost:8080/
-node build/cli/src/forma.js examples/snowman.forma --json      # run a model
-python3 python/forma.py examples/snowman.forma --preview s.png  # 4-view picture (Python only)
+node build/cli/src/forma.js examples/snowman.forma --json
+node build/cli/src/forma.js examples/snowman.forma --preview s.png
 ```
 
-CLI options (both engines): `-o out.stl`, `-D name=value`, `--quality draft|normal|fine`, `--check`, `--json`.
+CLI options: `-o out.stl|3mf|svg|dxf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--watch`, `--list-std`, `--check`, `--json`, `--version`.
 
 ## Where things are
 
 ```
 packages/core/src/
   lexer.ts parser.ts     source → AST (Swift-style syntax, units on numbers)
-  values.ts              runtime values, units/dimensions
+  values.ts              runtime values, units/dimensions, fonts, layers
   interp.ts              the interpreter: builtins, shapes, methods, functions, components, import
-  geometry.ts            mesh kernel: BSP CSG (csg.js-style), n-way union, T-junction repair,
-                         watertight check, quickhull, ear clipping, extrude/revolve
+  std.ts                 built-in std/*.forma loader (packages/core/std/)
+  manifold.ts            Manifold WASM geometry backend
+  geometry.ts bevel.ts   mesh utilities, T-junction repair, watertight check, fillets/chamfers, STL
+  ttf.ts                 TrueType font parser (bundled Roboto Regular/Bold + custom .ttf)
+  threemf.ts export2d.ts 3MF (with colours), 2D SVG/DXF exporters
   importers.ts           STL, OBJ(+MTL), SVG, 3MF readers (xml.ts, inflate.ts for zip)
   errors.ts difflib.ts   errors with positions and "did you mean" hints
   host.ts                file access abstraction (Node files, or MemoryHost in the browser)
-  index.ts               public API: build({host, file, source?, defines?, quality?}) → {report, polys}; stlBytes
-packages/cli/src/forma.ts  Node CLI, same JSON report as Python
+  index.ts               public API: build({host, file, source?, defines?, quality?, layer?}) → {report, polys, layers}
+packages/cli/src/        Node CLI (forma.ts) + 4-view PNG preview renderer (preview.ts)
 packages/web/src/        website: app.ts, editor.ts (own textarea-overlay editor + highlight.ts),
                          viewer.ts (WebGL), worker.ts (engine in a Web Worker), exporters.ts (STL, 3MF),
                          share.ts (model compressed into the URL hash), markdown.ts (docs pages)
 packages/web/site/       static files and style.css
-scripts/                 build-site.mjs (site, examples manifest, llms.txt), serve.mjs, render-thumbnails.py
-python/forma.py          reference engine in one file
+scripts/                 build-site.mjs (site, libraries, examples manifest, llms.txt), std-docs.mjs, serve.mjs, render-thumbnails.mjs
 examples/                example models; lib/ = fastener library; assets/ = files to import
-tests/                   run_tests.py, golden.json, errors/, js/ (API), web/ (Playwright smoke test, optional)
+tests/                   run_tests.mjs, golden.json, errors/, js/ (API), web/ (Playwright smoke test, optional)
 ```
 
 ## How 2D works inside
@@ -74,7 +75,7 @@ tests/                   run_tests.py, golden.json, errors/, js/ (API), web/ (Pl
 ## Adding a feature (checklist)
 
 1. Syntax/semantics written down in `docs/language.md` first (short, with an example).
-2. Python engine → TypeScript engine, same messages.
-3. Shared tests (golden + at least one error case), both engines green.
+2. Implement in `packages/core` (and `packages/cli` if CLI-facing).
+3. Add golden/error tests (`tests/run_tests.mjs`) and core API tests (`tests/js/memory_host.test.mjs`).
 4. If users see it: example in `examples/`, playground highlighting/completions in `packages/web`, `llms.txt` stays accurate.
 5. Update `docs/roadmap.md`.

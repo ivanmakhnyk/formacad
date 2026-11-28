@@ -1,6 +1,6 @@
 // Pencil cup — an example with params, a component, a loop and a check.
 // The params can be changed from the command line:
-//   python3 forma.py pencil_cup.forma -D height=120mm -D holes=12
+//   node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm -D holes=12
 
 param diameter = 70mm
 param height = 90mm

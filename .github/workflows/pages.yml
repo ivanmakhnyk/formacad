@@ -24,11 +24,7 @@ jobs:
         with:
           node-version: 22
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install TypeScript
+      - name: Install dependencies
         run: npm install --no-audit --no-fund
 
       - name: Test the engine (the site is only published if it passes)

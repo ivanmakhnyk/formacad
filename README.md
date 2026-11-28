@@ -68,7 +68,7 @@ packages/cli/        command line for Node (STL, 3MF, SVG, DXF, --check --json)
 packages/web/        the website: playground app (editor, viewer, worker), styles
 scripts/             site build, local preview server, gallery thumbnail renderer
 examples/            examples; lib/ is a fastener library, assets/ holds files to import
-tests/run_tests.py   golden example and error tests
+tests/run_tests.mjs  golden example and error tests
 tests/golden.json    expected sizes and volumes of the examples
 tests/errors/        expected error messages
 tests/js/            core API tests (files in memory, as in a browser)
@@ -79,6 +79,6 @@ docs/                language reference and images (docs/images/gallery: website
 ## Tests
 
 ```bash
-npm test                             # build + core API tests + golden/error tests
-python3 tests/run_tests.py --update  # re-record golden.json after intentional changes
+npm test                               # build + core API tests + golden/error tests
+node tests/run_tests.mjs --update      # re-record golden.json after intentional changes
 ```

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "tsc -p .",
-    "test": "npm run build && node tests/js/memory_host.test.mjs && python3 tests/run_tests.py",
+    "test": "npm run build && node tests/js/memory_host.test.mjs && node tests/run_tests.mjs",
     "build:site": "npm run build && node scripts/build-site.mjs",
     "serve": "node scripts/serve.mjs 8080"
   },
