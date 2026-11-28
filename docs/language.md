@@ -255,6 +255,8 @@ let wide = b625.with(width: 9mm)     // immutable copy with updated fields
 Cylinder(d: b625.od, h: wide.width)
 ```
 
+For a full data-driven example using `struct` + grid loops, see `examples/remote_control.forma` ([open in Playground](play.html?example=remote_control)).
+
 ## Math
 
 Names follow Swift: `abs`, `sign`, `min`, `max`, `floor`, `ceil`, `round`, `sqrt`, `pow` (or `^`),

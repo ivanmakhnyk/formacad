@@ -87,6 +87,14 @@
     ],
     "volume_mm3": 44082.1
   },
+  "examples/remote_control.forma": {
+    "size_mm": [
+      52,
+      86,
+      6.69
+    ],
+    "volume_mm3": 27647.9
+  },
   "examples/snowman.forma": {
     "size_mm": [
       50,

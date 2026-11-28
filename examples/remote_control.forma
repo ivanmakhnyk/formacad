@@ -1,0 +1,95 @@
+// Remote Control — data-driven IR remote showcasing struct Button, reusable components, grid loops, and fillets.
+
+param width          = 52mm in 40mm...70mm
+param length         = 86mm in 70mm...110mm
+param thickness      = 6mm in 4mm...12mm
+param buttonDiameter = 7.6mm in 5mm...10mm, step: 0.2mm
+
+let face = thickness + 0.12mm
+
+struct Button {
+    color: String
+    label: String = ""
+    labelColor: Color = .white
+    labelSize: Length = 3.3mm
+    dots: Bool = false
+}
+
+component RemoteButton(btn: Button, x: Length, y: Length) {
+    let capH = 0.35mm
+    let topZ = face + capH
+
+    Cylinder(d: buttonDiameter, h: capH + 0.02mm)
+        .at(x: x, y: y, z: face - 0.02mm)
+        .color(btn.color)
+
+    if btn.label != "" {
+        Text(btn.label, size: btn.labelSize, valign: .center)
+            .extrude(height: 0.12mm)
+            .at(x: x, y: y, z: topZ - 0.02mm)
+            .color(btn.labelColor)
+    }
+
+    if btn.dots {
+        let dotColors = [.red, .yellow, .green, .blue]
+        for i in 0..<4 {
+            let dx = -2.25mm + i * 1.5mm
+            Cylinder(d: 1.5mm, h: 0.12mm)
+                .at(x: x + dx, y: y, z: topZ - 0.02mm)
+                .color(dotColors[i])
+        }
+    }
+}
+
+let modeBtn = Button(color: "#eeeeee", dots: true)
+
+let buttonRows = [
+    [
+        Button(color: "#eeeeee", label: "+",   labelColor: .black),
+        Button(color: "#eeeeee", label: "-",   labelColor: .black),
+        Button(color: "#111111", label: "OFF", labelSize: 1.8mm),
+        Button(color: "#e51c35", label: "ON",  labelSize: 1.8mm),
+    ],
+    [
+        Button(color: "#ef153d", label: "R"),
+        Button(color: "#159a4a", label: "G"),
+        Button(color: "#244ec4", label: "B"),
+        Button(color: "#eeeeee", label: "W", labelColor: .black),
+    ],
+    [Button(color: "#e81840"), Button(color: "#8bc831"), Button(color: "#167bc8"), modeBtn],
+    [Button(color: "#fa5b25"), Button(color: "#00b9e7"), Button(color: "#813075"), modeBtn],
+    [Button(color: "#ff8a16"), Button(color: "#0087dc"), Button(color: "#b62c88"), modeBtn],
+    [Button(color: "#ffe000"), Button(color: "#1765a0"), Button(color: "#e20b83"), modeBtn],
+]
+
+// Body (with 2mm vertical corners + 1mm bottom fillet) & faceplate
+Rect(width: width - 4mm, height: length - 4mm)
+    .offset(r: 2mm)
+    .extrude(height: thickness)
+    .fillet(r: 1mm, edges: .bottom)
+    .color("#171719")
+Rect(width: width - 2mm, height: length - 2mm)
+    .offset(r: 0.7mm)
+    .extrude(height: 0.14mm)
+    .at(z: thickness - 0.02mm)
+    .color("#222225")
+
+// Branding
+Text("NONAME", size: 4mm).extrude(height: 0.14mm).at(y: length * 0.41, z: face - 0.02mm).color(.white)
+Text("Remote Control", size: 2.7mm).extrude(height: 0.14mm).at(y: -length * 0.40, z: face - 0.02mm).color(.silver)
+
+// 6x4 button grid
+for r in 0..<buttonRows.count {
+    let row = buttonRows[r]
+    let y = length * (0.2900 - r * 0.1250)
+    for c in 0..<row.count {
+        let x = width * (-0.3075 + c * 0.2050)
+        RemoteButton(btn: row[c], x: x, y: y)
+    }
+}
+
+// Simplified battery tray outline on underside
+Difference {
+    Rect(width: 22mm, height: 12mm).extrude(height: 0.14mm)
+    Rect(width: 21.4mm, height: 11.4mm).extrude(height: 0.3mm).at(z: -0.08mm)
+}.at(y: -length * 0.35, z: -0.12mm).color(.gray)
