@@ -284,7 +284,7 @@ Difference {
 ${shell((() => {
   const r = runEngine(`param height = 90mm\n\nDifference {\n    Cylinder(d: 70mm, h: height)\n    Cylinder(d: 64mm, h: height).at(z: 3mm)\n}`);
   const [x, y, z] = r.size_mm;
-  return `$ node forma.js cup.forma\n✓ cup.forma\n  size:      ${x.toFixed(1)} × ${y.toFixed(1)} × ${z.toFixed(1)} mm\n  volume:    ${(r.volume_mm3 / 1000).toFixed(1)} cm³\n  closed:    ${r.watertight ? 'yes, ready to print' : 'NO'}`;
+  return `$ forma cup.forma\n✓ cup.forma\n  size:      ${x.toFixed(1)} × ${y.toFixed(1)} × ${z.toFixed(1)} mm\n  volume:    ${(r.volume_mm3 / 1000).toFixed(1)} cm³\n  closed:    ${r.watertight ? 'yes, ready to print' : 'NO'}`;
 })())}</div>
   </div>
 </section>
@@ -366,7 +366,7 @@ Difference {
     enc.RoundedBox(width: 60mm, depth: 40mm, height: 15mm, r: 4mm, wall: 2mm)
     fasteners.ScrewHole(size: 3, depth: 10mm)
 }`)}
-  <p class="muted">You can also omit <code>as alias</code> to bring all symbols into the current scope. Standard libraries work identically in <code>node build/cli/src/forma.js</code> and in the web playground.</p>
+  <p class="muted">You can also omit <code>as alias</code> to bring all symbols into the current scope. Standard libraries work identically in the <code>forma</code> CLI and in the web playground.</p>
 
   <h2>Available libraries</h2>
   ${libCards}
@@ -433,18 +433,18 @@ page({
   <p class="lead">The playground is the quickest way to start. For your own projects, use the command line and your editor.</p>
 
   <h2 id="cli">Command line</h2>
-  <p>Needs <a href="https://nodejs.org">Node.js</a> 22.3 or newer.</p>
-${shell(`git clone ${REPO}.git
-cd formacad
-npm install          # installs TypeScript and manifold-3d
-npm run build        # compiles the engine into build/
+  <p>Needs <a href="https://nodejs.org">Node.js</a> 22.3 or newer. Install globally from <a href="https://www.npmjs.com/package/formacad">npm</a>, or run directly with <code>npx</code>:</p>
+${shell(`npm install -g formacad        # installs the 'forma' command globally
+# or run without installing:
+npx formacad model.forma
 
-node build/cli/src/forma.js examples/snowman.forma                         # → STL
-node build/cli/src/forma.js examples/snowman.forma -o out/snowman.3mf      # → 3MF with colours
-node build/cli/src/forma.js examples/keychain.forma -o out/keychain.svg    # → 2D SVG (or .dxf) in mm
-node build/cli/src/forma.js examples/raspberry_pi_case.forma --export-layers out/  # → one file per layer
-node build/cli/src/forma.js examples/snowman.forma --preview snowman.png --preview-size 1200x900
-node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --watch`)}
+forma model.forma                                    # → model.stl
+forma model.forma -o out/model.3mf                   # → 3MF with colours
+forma plate.forma -o out/plate.svg                   # → 2D SVG (or .dxf) in mm
+forma case.forma --export-layers out/ -o .3mf        # → one file per layer
+forma model.forma --preview out.png --preview-size 1200x900
+forma cup.forma -D height=120mm --watch              # rebuild on file save
+forma --list-std                                     # list built-in std/*.forma libraries`)}
   <p>All options:</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Option</th><th>What it does</th></tr></thead>
@@ -467,9 +467,18 @@ ${shell((() => {
   const r = core.build({ host: new core.MemoryHost({ '/project/pencil_cup.forma': read('examples/pencil_cup.forma') }, '/project/'), file: '/project/pencil_cup.forma' }).report;
   const shown = { ok: r.ok, file: 'examples/pencil_cup.forma', size_mm: r.size_mm, volume_mm3: r.volume_mm3, triangles: r.triangles,
     watertight: r.watertight, open_edges: r.open_edges, params: r.params, log: r.log };
-  return '$ node build/cli/src/forma.js examples/pencil_cup.forma --check --json\n' + prettyJson(shown);
+  return '$ forma examples/pencil_cup.forma --check --json\n' + prettyJson(shown);
 })())}
   <p>The exit code is <code>0</code> on success and <code>1</code> on an error, so the CLI works in scripts and CI.</p>
+
+  <h2 id="js-api">JavaScript / TypeScript API</h2>
+  <p>You can also embed the Forma engine directly in Node.js scripts or tools:</p>
+${shell(`npm install formacad`)}
+${shell(`import { build, MemoryHost, stlBytes } from 'formacad';
+
+const host = new MemoryHost({ '/main.forma': 'Sphere(r: 10mm)' });
+const { report, polys } = build({ host, file: '/main.forma' });
+if (report.ok) fs.writeFileSync('sphere.stl', stlBytes(polys));`)}
 
   <h2 id="vscode">Visual Studio Code</h2>
   <p>A dedicated Forma extension (highlighting, inline errors, autocompletion and a 3D preview) is in progress.
@@ -480,15 +489,15 @@ ${shell(`"files.associations": {
     "*.forma": "swift"
 }`)}
   <h3>Errors in the Problems panel</h3>
-  <p>Add this task to <code>.vscode/tasks.json</code>. Run it with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>:
+  <p>Add this task to <code>.vscode/tasks.json</code> (with <code>npm install -g formacad</code>). Run it with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>:
   the model is built and every error appears in the Problems panel, linked to its line.</p>
 ${shell(`{
   "version": "2.0.0",
   "tasks": [{
     "label": "Forma: build current file",
     "type": "shell",
-    "command": "node",
-    "args": ["\${workspaceFolder}/build/cli/src/forma.js", "\${file}"],
+    "command": "forma",
+    "args": ["\${file}"],
     "group": { "kind": "build", "isDefault": true },
     "problemMatcher": {
       "owner": "forma",
@@ -518,13 +527,13 @@ Engine and examples: ${REPO}
 Playground (runs in the browser): play.html
 Standard libraries reference: libraries.html
 
-How to check a model:
-- \`node build/cli/src/forma.js model.forma --check --json\` prints a JSON report.
+How to check a model (install with \`npm install -g formacad\` or run via \`npx formacad\`):
+- \`forma model.forma --check --json\` prints a JSON report.
   \`"ok": true\` with \`"watertight": true\` means the model is valid and printable; otherwise \`"error"\`
   holds \`message\`, \`line\` and \`column\`. Fix the code and run the check again.
-- \`node build/cli/src/forma.js model.forma --preview out.png\` renders a 4-view PNG (3D, Front, Right, Top)
+- \`forma model.forma --preview out.png\` renders a 4-view PNG (3D, Front, Right, Top)
   for visual inspection.
-- \`node build/cli/src/forma.js --list-std\` lists all built-in \`std/*.forma\` libraries.
+- \`forma --list-std\` lists all built-in \`std/*.forma\` libraries.
 
 Rules that are easy to get wrong:
 - Use named arguments: \`Cylinder(d: 10mm, h: 20mm)\`, not positional values.
@@ -569,9 +578,9 @@ Import std/fasteners.forma for the screw hole, use param with min...max
 ranges for the main sizes, and assert that it fits a 200 mm printer.`)}
 
   <h2>3. Let it check its own work</h2>
-  <p>An assistant that can run commands checks the model with the CLI (and can optionally render a 4-view PNG to inspect the geometry visually):</p>
-${shell(`node build/cli/src/forma.js hook.forma --check --json
-node build/cli/src/forma.js hook.forma --preview hook.png`)}
+  <p>An assistant that can run commands checks the model with the CLI (<code>npm install -g formacad</code> or <code>npx formacad</code>) and can optionally render a 4-view PNG to inspect the geometry visually:</p>
+${shell(`forma hook.forma --check --json
+forma hook.forma --preview hook.png`)}
   <p>A failed check returns the error with its position, for example:</p>
 ${shell((() => {
   const r = runEngine('param size = 40mm\n\nDifference {\n    Box(width: size, depth: 3mm, height: size)\n    Cylinder(diameter: 6mm, h: 10mm)\n}');

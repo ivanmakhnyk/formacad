@@ -30,18 +30,28 @@ Union {
 
 ## Quick start
 
-Forma runs on Node.js 22.3+ (TypeScript + Manifold WASM engine):
+Forma runs on Node.js 22.3+ (TypeScript + Manifold WASM engine). Install from [npm](https://www.npmjs.com/package/formacad) or run directly with `npx`:
 
 ```bash
-npm install              # once: installs TypeScript and manifold-3d
-npm run build            # builds build/
-node build/cli/src/forma.js examples/snowman.forma                              # → examples/snowman.stl
-node build/cli/src/forma.js examples/snowman.forma -o snowman.3mf               # → 3MF with colours
-node build/cli/src/forma.js examples/keychain.forma -o keychain.svg             # → 2D SVG (or .dxf) in mm
-node build/cli/src/forma.js examples/raspberry_pi_case.forma --export-layers out/  # → one file per layer
-node build/cli/src/forma.js examples/snowman.forma --preview snowman.png        # → 4-view PNG preview
-node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --json    # → JSON report
-node build/cli/src/forma.js --list-std                                          # → list built-in std/*.forma libraries
+npm install -g formacad                                     # installs the 'forma' CLI
+# or without installing: npx formacad model.forma
+
+forma examples/snowman.forma                                # → examples/snowman.stl
+forma examples/snowman.forma -o snowman.3mf                 # → 3MF with colours
+forma examples/keychain.forma -o keychain.svg               # → 2D SVG (or .dxf) in mm
+forma examples/raspberry_pi_case.forma --export-layers out/ # → one file per layer
+forma examples/snowman.forma --preview snowman.png          # → 4-view PNG preview
+forma examples/pencil_cup.forma -D height=120mm --json      # → JSON report
+forma --list-std                                            # → list built-in std/*.forma libraries
+```
+
+Or use it as a JavaScript / TypeScript library:
+
+```js
+import { build, MemoryHost, stlBytes } from 'formacad';
+
+const host = new MemoryHost({ '/main.forma': 'Sphere(r: 10mm)' });
+const { report, polys } = build({ host, file: '/main.forma' });
 ```
 
 Full language reference: [docs/language.md](docs/language.md). Design decisions: [docs/design.md](docs/design.md).

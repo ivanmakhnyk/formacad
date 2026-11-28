@@ -4,18 +4,22 @@ The complete description of the language. For a short project overview, see the 
 
 ## Running
 
+Install globally from [npm](https://www.npmjs.com/package/formacad) (requires Node.js 22.3+), or run with `npx formacad`:
+
 ```bash
-node build/cli/src/forma.js examples/snowman.forma                        # writes examples/snowman.stl
-node build/cli/src/forma.js examples/snowman.forma -o snowman.3mf         # writes 3MF with colours
-node build/cli/src/forma.js examples/keychain.forma -o keychain.svg       # writes 2D SVG (or .dxf) in mm
-node build/cli/src/forma.js examples/raspberry_pi_case.forma --layer Lid  # export one named layer
-node build/cli/src/forma.js examples/raspberry_pi_case.forma --export-layers out/  # export all layers
-node build/cli/src/forma.js examples/snowman.forma --preview snowman.png --preview-size 1200x900
-node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm     # override a param
-node build/cli/src/forma.js model.forma --watch                           # rebuild on file save
-node build/cli/src/forma.js model.forma --check --json                    # check only, JSON report
-node build/cli/src/forma.js model.forma --quality fine                    # draft | normal | fine
-node build/cli/src/forma.js --list-std                                    # list built-in std/*.forma libraries
+npm install -g formacad                                # installs the 'forma' CLI
+
+forma model.forma                                      # writes model.stl
+forma model.forma -o model.3mf                         # writes 3MF with colours
+forma plate.forma -o plate.svg                         # writes 2D SVG (or .dxf) in mm
+forma case.forma --layer Lid                           # export one named layer
+forma case.forma --export-layers out/ -o .3mf          # export all layers as separate files
+forma model.forma --preview model.png --preview-size 1200x900
+forma cup.forma -D height=120mm                        # override a param
+forma model.forma --watch                              # rebuild on file save
+forma model.forma --check --json                       # check only, JSON report
+forma model.forma --quality fine                       # draft | normal | fine
+forma --list-std                                       # list built-in std/*.forma libraries
 ```
 
 ## The language in 2 minutes
