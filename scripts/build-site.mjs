@@ -420,19 +420,31 @@ page({
   <p>Needs <a href="https://nodejs.org">Node.js</a> 22.3 or newer.</p>
 ${shell(`git clone ${REPO}.git
 cd formacad
-npm install          # installs the TypeScript compiler
+npm install          # installs TypeScript and manifold-3d
 npm run build        # compiles the engine into build/
 
-node build/cli/src/forma.js examples/snowman.forma`)}
-  <p>Useful options:</p>
+node build/cli/src/forma.js examples/snowman.forma                         # → STL
+node build/cli/src/forma.js examples/snowman.forma -o out/snowman.3mf      # → 3MF with colours
+node build/cli/src/forma.js examples/keychain.forma -o out/keychain.svg    # → 2D SVG (or .dxf) in mm
+node build/cli/src/forma.js examples/raspberry_pi_case.forma --export-layers out/  # → one file per layer
+node build/cli/src/forma.js examples/snowman.forma --preview snowman.png --preview-size 1200x900
+node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --watch`)}
+  <p>All options:</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Option</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><code>-o model.stl</code></td><td>Where to write the STL (default: next to the source file)</td></tr>
-      <tr><td><code>-D height=120mm</code></td><td>Override a <code>param</code>; repeat for several</td></tr>
-      <tr><td><code>--quality draft|normal|fine</code></td><td>Smoothness of round shapes</td></tr>
-      <tr><td><code>--check</code></td><td>Check the model without writing files</td></tr>
-      <tr><td><code>--json</code></td><td>Machine-readable report: size, volume, closed mesh, params, errors</td></tr>
+      <tr><td><code>-o, --output PATH</code></td><td>Output path: <code>.stl</code>, <code>.3mf</code> (with colours), <code>.svg</code>, or <code>.dxf</code> (default: <code>.stl</code> next to source; creates parent folders)</td></tr>
+      <tr><td><code>-D name=value</code></td><td>Override a <code>param</code> (e.g. <code>-D height=120mm</code>); repeat for several</td></tr>
+      <tr><td><code>--quality draft|normal|fine</code></td><td>Smoothness of curved shapes (default: <code>normal</code>)</td></tr>
+      <tr><td><code>--layer NAME</code></td><td>Export only the named layer (e.g. <code>--layer Lid</code>)</td></tr>
+      <tr><td><code>--export-layers DIR</code></td><td>Export every exportable layer to <code>DIR/&lt;stem&gt;_&lt;layer&gt;.&lt;ext&gt;</code> (combine with <code>-o .3mf</code> for 3MF)</td></tr>
+      <tr><td><code>--preview PNG</code></td><td>Write a 4-view preview image (3D, Front, Right, Top)</td></tr>
+      <tr><td><code>--preview-size WxH</code></td><td>Preview PNG size in pixels (default: <code>800x600</code>)</td></tr>
+      <tr><td><code>-w, --watch</code></td><td>Rebuild automatically whenever a <code>.forma</code> file in the folder changes</td></tr>
+      <tr><td><code>--list-std</code></td><td>List all 8 built-in <code>std/*.forma</code> standard libraries (supports <code>--json</code>)</td></tr>
+      <tr><td><code>--check</code></td><td>Validate the model without writing output files</td></tr>
+      <tr><td><code>--json</code></td><td>Machine-readable JSON report: size, bbox, volume, closed mesh, layers, params, errors</td></tr>
+      <tr><td><code>-v, --version</code></td><td>Print the Forma version and exit</td></tr>
     </tbody>
   </table></div>
 ${shell((() => {

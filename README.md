@@ -20,12 +20,13 @@ Union {
 ## Features
 
 - **Language:** checked units (`mm`, `deg`, `mm²`), `let`, `param`, `func`, `component` with `children`,
-  `for`, `if`, `? :`, lists with `.map`/`.filter`, `stride`, `assert`, `print`, `import` of other files.
-- **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`; `Union`, `Difference`, `Intersection`, `Hull`.
-- **2D:** `Circle`, `Rect`, `Polygon` → `.extrude(height:, twist:, scale:)` and `.revolve(angle:)`.
-- **Import:** STL, OBJ (with `.mtl` colours), 3MF (from slicers, with colours), SVG (curves, arcs, holes).
+  `for`, `if`, `? :`, lists with `.map`/`.filter`, `stride`, `assert`, `print`, `import` of local & `std/*.forma` libraries.
+- **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`; `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`; `.fillet()`, `.chamfer()`, `.resize()`, and `Layer` (`.default`, `.debug`, `.reference`, `.hidden`, custom `Layer(...)`).
+- **2D:** `Circle`, `Rect`, `Polygon`, `Text` + `Font` (bundled multilingual Roboto + custom `.ttf`), `.offset()`, 3D → 2D `.slice()`/`.project()`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`.
+- **Standard libraries:** 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) ready in CLI and Playground.
+- **Import & Export:** import STL, OBJ (+MTL), 3MF, SVG; export STL, 3MF (with colours), 2D SVG/DXF in mm, 4-view PNG previews, and per-layer batch export (`--export-layers`).
 - **For people and AI:** errors with line, column and a hint ("did you mean 'Sphere'?"), a JSON report,
-  a closed-mesh check, and a four-view picture to check the result by eye.
+  a closed-mesh check, and `llms.txt`.
 
 ## Quick start
 
@@ -34,11 +35,13 @@ Forma runs on Node.js 22.3+ (TypeScript + Manifold WASM engine):
 ```bash
 npm install              # once: installs TypeScript and manifold-3d
 npm run build            # builds build/
-node build/cli/src/forma.js examples/snowman.forma                    # → examples/snowman.stl
-node build/cli/src/forma.js examples/snowman.forma -o snowman.3mf     # → 3MF with colours
-node build/cli/src/forma.js examples/keychain.forma -o keychain.svg   # → 2D SVG (or .dxf) in mm
-node build/cli/src/forma.js examples/snowman.forma --preview snowman.png # → 4-view PNG preview
-node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --json
+node build/cli/src/forma.js examples/snowman.forma                              # → examples/snowman.stl
+node build/cli/src/forma.js examples/snowman.forma -o snowman.3mf               # → 3MF with colours
+node build/cli/src/forma.js examples/keychain.forma -o keychain.svg             # → 2D SVG (or .dxf) in mm
+node build/cli/src/forma.js examples/raspberry_pi_case.forma --export-layers out/  # → one file per layer
+node build/cli/src/forma.js examples/snowman.forma --preview snowman.png        # → 4-view PNG preview
+node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --json    # → JSON report
+node build/cli/src/forma.js --list-std                                          # → list built-in std/*.forma libraries
 ```
 
 Full language reference: [docs/language.md](docs/language.md). Design decisions: [docs/design.md](docs/design.md).
