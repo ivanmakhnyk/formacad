@@ -8,6 +8,18 @@ export interface MeshData {
   bbox: [[number, number, number], [number, number, number]];
 }
 
+export type LayerMode = 'normal' | 'ghost' | 'hidden';
+
+export interface ViewerLayer {
+  name: string;
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Float32Array;
+  opacity: number;
+  mode: LayerMode;
+  overlay: boolean;
+}
+
 type Vec3 = [number, number, number];
 type Mat4 = Float32Array;
 
@@ -27,8 +39,9 @@ const FS = `
 precision mediump float;
 varying vec3 vNormal; varying vec3 vColor; varying vec3 vViewPos;
 uniform float uFlat;
+uniform float uAlpha;
 void main() {
-  if (uFlat > 0.5) { gl_FragColor = vec4(vColor, 1.0); return; }
+  if (uFlat > 0.5) { gl_FragColor = vec4(vColor, uAlpha); return; }
   vec3 n = normalize(vNormal);
   vec3 v = normalize(-vViewPos);
   if (dot(n, v) < 0.0) n = -n;
@@ -39,7 +52,7 @@ void main() {
   float spec = pow(max(dot(n, h), 0.0), 40.0) * 0.18;
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.12;
   vec3 c = vColor * (0.32 + 0.72 * d) + spec + rim;
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(c, uAlpha);
 }`;
 
 function perspective(fovy: number, aspect: number, near: number, far: number): Mat4 {
@@ -70,7 +83,8 @@ export class Viewer {
   private gl: WebGLRenderingContext;
   private prog: WebGLProgram;
   private loc: Record<string, any> = {};
-  private mesh: { buf: WebGLBuffer; count: number } | null = null;
+  private layers: { name: string; buf: WebGLBuffer; count: number; opacity: number; mode: LayerMode; overlay: boolean }[] = [];
+  private soloLayer: string | null = null;
   private lines: { buf: WebGLBuffer; count: number } | null = null;
   private bbox: MeshData['bbox'] | null = null;
   private target: Vec3 = [0, 0, 0];
@@ -92,7 +106,7 @@ export class Viewer {
     this.gl = gl;
     this.prog = this.compile();
     for (const a of ['aPos', 'aNormal', 'aColor']) this.loc[a] = gl.getAttribLocation(this.prog, a);
-    for (const u of ['uView', 'uProj', 'uFlat']) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    for (const u of ['uView', 'uProj', 'uFlat', 'uAlpha']) this.loc[u] = gl.getUniformLocation(this.prog, u);
     new ResizeObserver(() => this.redraw()).observe(container);
     this.bindInput();
     this.redraw();
@@ -131,18 +145,43 @@ export class Viewer {
     return buf;
   }
 
-  /** Shows a mesh. With fit=true the camera frames it; otherwise the view is kept (for live editing). */
+  /** Shows a single mesh. With fit=true the camera frames it; otherwise the view is kept (for live editing). */
   setMesh(m: MeshData | null, fit = false): void {
+    if (!m) { this.setLayers([], null, fit); return; }
+    this.setLayers([{ name: 'default', positions: m.positions, normals: m.normals, colors: m.colors, opacity: 1, mode: 'normal', overlay: false }], m.bbox, fit);
+  }
+
+  /** Shows multiple layers with independent visibility, ghosting and alpha blending. */
+  setLayers(list: ViewerLayer[], bbox: MeshData['bbox'] | null, fit = false): void {
     const gl = this.gl;
-    if (this.mesh) gl.deleteBuffer(this.mesh.buf);
-    this.mesh = null;
+    for (const l of this.layers) gl.deleteBuffer(l.buf);
+    this.layers = [];
     const first = this.bbox === null;
-    this.bbox = m ? m.bbox : null;
-    if (m && m.positions.length) {
-      this.mesh = { buf: this.upload(m.positions, m.normals, m.colors), count: m.positions.length / 3 };
+    this.bbox = bbox;
+    for (const l of list) {
+      if (!l.positions.length) continue;
+      this.layers.push({
+        name: l.name,
+        buf: this.upload(l.positions, l.normals, l.colors),
+        count: l.positions.length / 3,
+        opacity: l.opacity,
+        mode: l.mode,
+        overlay: l.overlay,
+      });
     }
+    if (this.soloLayer && !this.layers.some((l) => l.name === this.soloLayer)) this.soloLayer = null;
     this.buildGrid();
-    if (m && (fit || first)) this.fit();
+    if (bbox && (fit || first)) this.fit();
+    this.redraw();
+  }
+
+  setLayerMode(name: string, mode: LayerMode): void {
+    const l = this.layers.find((x) => x.name === name);
+    if (l) { l.mode = mode; this.redraw(); }
+  }
+
+  setSoloLayer(name: string | null): void {
+    this.soloLayer = name;
     this.redraw();
   }
 
@@ -235,16 +274,44 @@ export class Viewer {
     };
     if (this.lines && this.showGrid) {
       gl.uniform1f(this.loc.uFlat, 1);
+      gl.uniform1f(this.loc.uAlpha, 1);
       bind(this.lines.buf);
       gl.drawArrays(gl.LINES, 0, this.lines.count);
     }
-    if (this.mesh) {
-      gl.uniform1f(this.loc.uFlat, 0);
+    const visible = this.layers.filter((l) => {
+      if (this.soloLayer !== null) return l.name === this.soloLayer;
+      return l.mode !== 'hidden';
+    });
+    const alphaOf = (l: typeof this.layers[number]) =>
+      l.mode === 'ghost' ? Math.min(l.opacity, 0.28) : l.opacity;
+
+    const opaque = visible.filter((l) => alphaOf(l) >= 0.99);
+    const translucent = visible.filter((l) => alphaOf(l) < 0.99);
+
+    gl.uniform1f(this.loc.uFlat, 0);
+    if (opaque.length) {
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      gl.uniform1f(this.loc.uAlpha, 1);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(1, 1);
-      bind(this.mesh.buf);
-      gl.drawArrays(gl.TRIANGLES, 0, this.mesh.count);
+      for (const l of opaque) {
+        bind(l.buf);
+        gl.drawArrays(gl.TRIANGLES, 0, l.count);
+      }
       gl.disable(gl.POLYGON_OFFSET_FILL);
+    }
+    if (translucent.length) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      for (const l of translucent) {
+        gl.uniform1f(this.loc.uAlpha, alphaOf(l));
+        bind(l.buf);
+        gl.drawArrays(gl.TRIANGLES, 0, l.count);
+      }
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
     }
   }
 

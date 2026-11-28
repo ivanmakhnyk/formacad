@@ -1,8 +1,8 @@
 // The Forma playground: editor + live 3D preview + parameters + export, all in the browser.
 
 import { CodeEditor } from './editor.js';
-import { Viewer, ViewName } from './viewer.js';
-import type { BuildRequest, BuildResponse, WorkerResponse } from './protocol.js';
+import { LayerMode, Viewer, ViewerLayer, ViewName } from './viewer.js';
+import type { BuildRequest, BuildResponse, LayerTransfer, WorkerResponse } from './protocol.js';
 import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
 import { decodeProject, encodeProject } from './share.js';
 import { escapeHtml } from './highlight.js';
@@ -48,6 +48,9 @@ class Playground {
   private paramValues: Record<string, string> = {};
   private manifest: Manifest = { examples: [], library: [] };
   private lastMesh: BuildResponse['mesh'] | null = null;
+  private lastLayers: LayerTransfer[] = [];
+  private layerModes = new Map<string, LayerMode>();
+  private soloLayer: string | null = null;
   private lastOk = false;
   private fitNext = true;
   private embed = new URLSearchParams(location.search).has('embed');
@@ -280,18 +283,43 @@ class Playground {
     this.lastError = null;
     this.showError(null);
     this.lastMesh = res.mesh!;
+    this.lastLayers = res.layers ?? [];
     if (this.viewer && res.mesh) {
       const m = res.mesh;
-      const colors = new Float32Array(m.positions.length);
-      const cache = new Map<string, [number, number, number]>();
-      m.triangleColors.forEach((c, t) => {
-        let rgb = cache.get(c);
-        if (!rgb) { rgb = hexToRgb(c || DEFAULT_COLOR); cache.set(c, rgb); }
-        for (let k = 0; k < 3; k++) colors.set(rgb, t * 9 + k * 3);
-      });
-      this.viewer.setMesh({ positions: m.positions, normals: m.normals, colors, bbox: m.bbox }, this.fitNext);
+      const toColors = (posLen: number, triColors: string[], fallback: string) => {
+        const colors = new Float32Array(posLen);
+        const cache = new Map<string, [number, number, number]>();
+        triColors.forEach((c, t) => {
+          let rgb = cache.get(c);
+          if (!rgb) { rgb = hexToRgb(c || fallback); cache.set(c, rgb); }
+          for (let k = 0; k < 3; k++) colors.set(rgb, t * 9 + k * 3);
+        });
+        return colors;
+      };
+      if (this.lastLayers.length) {
+        const vLayers: ViewerLayer[] = this.lastLayers.map((l) => {
+          const mode: LayerMode = this.layerModes.get(l.name) ?? (l.visible ? 'normal' : 'hidden');
+          this.layerModes.set(l.name, mode);
+          return {
+            name: l.name,
+            positions: l.positions,
+            normals: l.normals,
+            colors: toColors(l.positions.length, l.triangleColors, l.color || DEFAULT_COLOR),
+            opacity: l.opacity,
+            mode,
+            overlay: l.overlay,
+          };
+        });
+        this.viewer.setLayers(vLayers, m.bbox, this.fitNext);
+      } else {
+        this.viewer.setMesh({
+          positions: m.positions, normals: m.normals,
+          colors: toColors(m.positions.length, m.triangleColors, DEFAULT_COLOR), bbox: m.bbox,
+        }, this.fitNext);
+      }
       this.fitNext = false;
     }
+    this.renderLayers(this.lastLayers);
     const [sx, sy, sz] = r.size_mm!;
     $('#stats').classList.remove('stale');
     $('#stats').innerHTML = `<span title="width × depth × height">${sx.toFixed(1)} × ${sy.toFixed(1)} × ${sz.toFixed(1)} mm</span>`
@@ -330,6 +358,49 @@ class Playground {
   }
 
   // ---- parameters --------------------------------------------------------------------------
+
+  private renderLayers(layers: LayerTransfer[]): void {
+    const panel = $<HTMLDetailsElement>('#layers-panel');
+    const host = $('#layers');
+    const show = layers.length > 1 || (layers.length === 1 && layers[0].name !== 'default');
+    panel.hidden = !show;
+    if (!show) return;
+    host.innerHTML = layers.map((l) => {
+      const mode = this.layerModes.get(l.name) ?? (l.visible ? 'normal' : 'hidden');
+      const dotColor = l.color || DEFAULT_COLOR;
+      const tag = l.overlay ? 'debug' : !l.export ? 'ref' : '';
+      const soloOn = this.soloLayer === l.name;
+      return `<div class="layer-row" data-layer="${escapeHtml(l.name)}">`
+        + `<span class="layer-dot" style="background:${escapeHtml(dotColor)}"></span>`
+        + `<span class="layer-name">${escapeHtml(l.name)}</span>`
+        + (tag ? `<span class="layer-tag">${tag}</span>` : '')
+        + `<span class="layer-btns">`
+        + `<button data-lmode="normal"${mode === 'normal' && !soloOn ? ' class="on"' : ''} title="Show">Show</button>`
+        + `<button data-lmode="ghost"${mode === 'ghost' ? ' class="on"' : ''} title="Translucent">Ghost</button>`
+        + `<button data-lmode="hidden"${mode === 'hidden' ? ' class="on"' : ''} title="Hide">Hide</button>`
+        + `<button data-lsolo="1"${soloOn ? ' class="on"' : ''} title="Show only this layer">Solo</button>`
+        + `</span></div>`;
+    }).join('');
+    host.querySelectorAll<HTMLButtonElement>('[data-lmode]').forEach((btn) => {
+      btn.onclick = () => {
+        const name = btn.closest<HTMLElement>('[data-layer]')!.dataset.layer!;
+        const mode = btn.dataset.lmode as LayerMode;
+        this.soloLayer = null;
+        this.layerModes.set(name, mode);
+        this.viewer?.setSoloLayer(null);
+        this.viewer?.setLayerMode(name, mode);
+        this.renderLayers(this.lastLayers);
+      };
+    });
+    host.querySelectorAll<HTMLButtonElement>('[data-lsolo]').forEach((btn) => {
+      btn.onclick = () => {
+        const name = btn.closest<HTMLElement>('[data-layer]')!.dataset.layer!;
+        this.soloLayer = this.soloLayer === name ? null : name;
+        this.viewer?.setSoloLayer(this.soloLayer);
+        this.renderLayers(this.lastLayers);
+      };
+    });
+  }
 
   private renderParams(params: Record<string, string>): void {
     const names = Object.keys(params);

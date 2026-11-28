@@ -71,21 +71,45 @@ export class BBox {
   }
 }
 
+export class LayerValue {
+  constructor(
+    public name: string,
+    public color: string | null = null,
+    public opacity = 1,
+    public exportable = true,
+    public overlay = false,
+    public visible = true,
+  ) {}
+
+  toString(): string {
+    return `Layer("${this.name}")`;
+  }
+}
+
+export const BUILTIN_LAYERS: Record<'default' | 'debug' | 'reference' | 'hidden', LayerValue> = {
+  default: new LayerValue('default', null, 1, true, false, true),
+  debug: new LayerValue('debug', '#ff3b30', 0.45, false, true, true),
+  reference: new LayerValue('reference', '#6b7a8f', 0.30, false, false, true),
+  hidden: new LayerValue('hidden', null, 1, false, false, false),
+};
+
 /** A solid (or a flat 2D shape). Rotation/scale act around the shape's own origin; .at() moves that origin. */
 export class Shape {
   private _w: Poly[] | null = null;
 
   constructor(public polys: Poly[], public M: Mat3 = I3, public pos: Vec3 = [0, 0, 0],
-              public color: string | null = null, public is2d = false, public meta: ShapeMeta | null = null) {}
+              public color: string | null = null, public is2d = false, public meta: ShapeMeta | null = null,
+              public layer: LayerValue = BUILTIN_LAYERS.default) {}
 
-  derive(opts: { M?: Mat3; pos?: Vec3; color?: string; polys?: Poly[]; meta?: ShapeMeta | null }): Shape {
+  derive(opts: { M?: Mat3; pos?: Vec3; color?: string | null; polys?: Poly[]; meta?: ShapeMeta | null; layer?: LayerValue }): Shape {
     return new Shape(
       opts.polys ?? this.polys,
       opts.M ?? this.M,
       opts.pos ?? this.pos,
-      opts.color ?? this.color,
+      opts.color !== undefined ? opts.color : this.color,
       this.is2d,
       opts.meta !== undefined ? opts.meta : this.meta,
+      opts.layer ?? this.layer,
     );
   }
 
@@ -136,7 +160,7 @@ export class FontValue {
   }
 }
 
-export type Value = Q | boolean | string | Value[] | Shape | FontValue | Enum | Closure | Component | Builtin | BBox | Module | null;
+export type Value = Q | boolean | string | Value[] | Shape | FontValue | LayerValue | Enum | Closure | Component | Builtin | BBox | Module | null;
 export type Arg = [string | null, Value, Pos];
 
 export class Env {
@@ -174,6 +198,7 @@ export function typename(v: Value): string {
   if (Array.isArray(v)) return 'a list';
   if (v instanceof Shape) return 'a shape';
   if (v instanceof FontValue) return 'a font';
+  if (v instanceof LayerValue) return 'a layer';
   if (v instanceof Enum) return `the option '${v}'`;
   if (v instanceof Component || v instanceof Builtin || v instanceof Closure) return 'a function';
   if (v instanceof BBox) return 'a bounding box';
@@ -192,7 +217,7 @@ export function show(v: Value): string {
     return 'Shape(empty)';
   }
   if (v === null || v === undefined) return 'None';
-  if (v instanceof Q || v instanceof Enum || v instanceof FontValue) return v.toString();
+  if (v instanceof Q || v instanceof Enum || v instanceof FontValue || v instanceof LayerValue) return v.toString();
   if (v instanceof Module) return `<module ${v.name}>`;
   return `<${typename(v)}>`;
 }

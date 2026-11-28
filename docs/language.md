@@ -83,7 +83,28 @@ Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // block forms: Ex
 
 .at(x:, y:, z:) (or .move), .rotate(x:, y:, z:) or .rotate(by: 30deg, around: [1, 1, 0]),
 .scale(2) or .scale(x:, y:, z:), .resize(x:, y:, z:, auto:), .mirror(.x), .color(.orange), .color("#ff8800", opacity: 0.5),
-.fillet(r:, edges:, segments:), .chamfer(size:, edges:).
+.layer(.debug | .reference | .hidden | myLayer), .fillet(r:, edges:, segments:), .chamfer(size:, edges:).
+
+### Layers
+
+Every shape belongs to `.default` unless assigned another layer. Built-in layers:
+- `.default` — normal model (participates in booleans and exports to STL/3MF).
+- `.debug` — participates in booleans (e.g. a cutter in `Difference`), plus highlighted translucent red in the playground; not exported on its own.
+- `.reference` — translucent reference guide (e.g. a PCB or screw); excluded from booleans and export, still measurable via `.bbox`/`.width`.
+- `.hidden` — excluded from booleans and export, hidden by default (can be toggled on in the Playground Layers panel).
+
+Define reusable custom layers with `Layer(name, color:, opacity:, export:, overlay:, visible:)` and export individual layers from the CLI with `--layer Name`:
+
+```swift
+let lid         = Layer("Lid", color: .blue)
+let electronics = Layer("Electronics", color: .green, opacity: 0.35, export: false)
+
+Union {
+    body
+    lidShape.layer(lid)
+    Import("arduino.stl").layer(electronics)
+}
+```
 
 - `.fillet(r: 3mm)` and `.chamfer(1.5mm)` work on both 2D shapes (rounding/beveling all corners) and 3D shapes
   (`Box`, `Cylinder`, `Cone`, and general solids).

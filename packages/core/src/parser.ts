@@ -324,7 +324,7 @@ export class Parser {
     while (!this.isOp(')')) {
       let label: string | null = null;
       const p = this.peek().pos;
-      if (this.peek().kind === 'id' && this.isOp(':', 1)) {
+      if ((this.peek().kind === 'id' || this.peek().kind === 'kw') && this.isOp(':', 1)) {
         label = this.next().val;
         this.next();
       }

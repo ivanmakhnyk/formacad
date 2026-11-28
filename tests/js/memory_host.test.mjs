@@ -340,5 +340,58 @@ const rs2dErr = build({ host, file: null, source: 'Rect(size: 10mm).resize(z: 5m
 check('2D resize rejects z:', !rs2dErr.report.ok && rs2dErr.report.error.message.includes('no z'),
   JSON.stringify(rs2dErr.report.error));
 
+// Layers (.default, .debug, .reference, .hidden, reusable Layer(...), --layer filter)
+const lyDebug = build({
+  host, file: null,
+  source: 'Difference { Box(size: 20mm); Cylinder(d: 8mm, h: 25mm).at(z: -2mm).layer(.debug) }',
+});
+check('layer .debug cuts model and records overlay layer',
+  lyDebug.report.ok && lyDebug.report.watertight && lyDebug.report.volume_mm3 < 7200
+  && lyDebug.layers.some((l) => l.name === 'debug' && l.overlay && !l.export && l.triangles > 0),
+  JSON.stringify(lyDebug.report));
+
+const lyCustom = build({
+  host, file: null,
+  source: [
+    'let lid = Layer("Lid", color: .blue)',
+    'let pcb = Layer("PCB", color: .green, opacity: 0.35, export: false)',
+    'Union {',
+    '  Box(width: 40mm, depth: 30mm, height: 10mm)',
+    '  Box(width: 40mm, depth: 30mm, height: 3mm).at(z: 10mm).layer(lid)',
+    '  Box(width: 20mm, depth: 15mm, height: 2mm).at(z: 2mm).layer(pcb)',
+    '}',
+  ].join('\n'),
+});
+const lyNames = (lyCustom.layers ?? []).map((l) => l.name);
+check('custom Layer(...) tracks export & non-export layers separately',
+  lyCustom.report.ok && lyCustom.report.watertight
+  && JSON.stringify(lyCustom.report.size_mm) === JSON.stringify([40, 30, 13])
+  && lyNames.includes('Lid') && lyNames.includes('PCB')
+  && lyCustom.layers.find((l) => l.name === 'PCB').export === false,
+  JSON.stringify({ size: lyCustom.report.size_mm, layers: lyCustom.report.layers }));
+
+const lyFilter = build({
+  host, file: null, layer: 'Lid',
+  source: [
+    'let lid = Layer("Lid", color: .blue)',
+    'Union {',
+    '  Box(width: 40mm, depth: 30mm, height: 10mm)',
+    '  Box(width: 40mm, depth: 30mm, height: 3mm).at(z: 10mm).layer(lid)',
+    '}',
+  ].join('\n'),
+});
+check('build({ layer: "Lid" }) exports only selected layer',
+  lyFilter.report.ok && JSON.stringify(lyFilter.report.size_mm) === JSON.stringify([40, 30, 3]),
+  JSON.stringify(lyFilter.report));
+
+const lyRef = build({
+  host, file: null,
+  source: 'let ref = Box(size: 50mm).layer(.reference)\nBox(width: ref.width / 2, depth: 10mm, height: 10mm)',
+});
+check('layer .reference is measurable but excluded from export',
+  lyRef.report.ok && JSON.stringify(lyRef.report.size_mm) === JSON.stringify([25, 10, 10])
+  && lyRef.layers.some((l) => l.name === 'reference' && !l.export),
+  JSON.stringify(lyRef.report));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

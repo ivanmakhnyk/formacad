@@ -19,7 +19,7 @@ const diskHost: Host = {
   cwd: () => toSlash(proc.cwd()),
 };
 
-const USAGE = `usage: forma [-h] [-o OUTPUT] [-D DEFINES] [--quality {draft,normal,fine}] [--preview PNG] [--check] [--json] file
+const USAGE = `usage: forma [-h] [-o OUTPUT] [-D DEFINES] [--quality {draft,normal,fine}] [--layer NAME] [--preview PNG] [--check] [--json] file
 
 Forma: build 3D models from Swift-style code.
 
@@ -31,6 +31,7 @@ options:
   -o, --output OUTPUT   STL, 3MF, SVG or DXF output path (default: .stl next to the source)
   -D DEFINES            override a param: -D size=40mm
   --quality {draft,normal,fine}
+  --layer NAME          export only the named layer (e.g. --layer Lid)
   --preview PNG         write a 4-view preview PNG (3D, Front, Right, Top)
   --check               evaluate only, don't write files
   --json                machine-readable report (for tools and AI)`;
@@ -42,7 +43,7 @@ function fail(msg: string): never {
 }
 
 function main(argv: string[]): number {
-  let file: string | null = null, output: string | null = null, preview: string | null = null, quality = 'normal';
+  let file: string | null = null, output: string | null = null, preview: string | null = null, layer: string | null = null, quality = 'normal';
   let check = false, json = false;
   const defines: string[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -53,6 +54,7 @@ function main(argv: string[]): number {
     else if (a === '-D') defines.push(value());
     else if (a.startsWith('-D') && a.length > 2) defines.push(a.slice(2));
     else if (a === '--quality') quality = value();
+    else if (a === '--layer') layer = value();
     else if (a === '--check') check = true;
     else if (a === '--json') json = true;
     else if (a === '--preview') preview = value();
@@ -80,7 +82,7 @@ function main(argv: string[]): number {
     if (!diskHost.isFile(abs)) {
       report.error = { message: `[Errno 2] No such file or directory: '${file}'`, line: null, column: null, file: null };
     } else {
-      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport });
+      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport, layer });
       Object.assign(report, result.report);
       polys = result.polys;
       is2d = Boolean(result.is2d);
@@ -113,7 +115,7 @@ function main(argv: string[]): number {
     const ordered = {
       ok: true, file, output: out, preview: previewOut, size_mm: report.size_mm, bbox_mm: report.bbox_mm,
       volume_mm3: report.volume_mm3, triangles: report.triangles, watertight: report.watertight,
-      open_edges: report.open_edges, params: report.params, log: report.log, seconds: report.seconds,
+      open_edges: report.open_edges, layers: report.layers, params: report.params, log: report.log, seconds: report.seconds,
     };
     if (json) {
       proc.stdout.write(JSON.stringify(ordered, null, 2) + '\n');

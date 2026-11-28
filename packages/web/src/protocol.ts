@@ -11,10 +11,22 @@ export interface BuildRequest {
   quality: 'draft' | 'normal' | 'fine';
 }
 
+export interface LayerTransfer {
+  name: string;
+  export: boolean;
+  visible: boolean;
+  opacity: number;
+  color: string | null;
+  overlay: boolean;
+  positions: Float32Array;
+  normals: Float32Array;
+  triangleColors: string[];
+}
+
 export interface BuildResponse {
   id: number;
   report: BuildReport;
-  /** Mesh for the viewer and for export, when the build succeeded. */
+  /** Combined exportable mesh for STL/3MF export, when the build succeeded. */
   mesh?: {
     positions: Float32Array;
     normals: Float32Array;
@@ -22,6 +34,8 @@ export interface BuildResponse {
     triangleColors: string[];
     bbox: [[number, number, number], [number, number, number]];
   };
+  /** Per-layer meshes for multi-layer WebGL rendering and instant visibility toggles. */
+  layers?: LayerTransfer[];
   /** Set when the engine itself failed (a bug, not a mistake in the model). */
   crash?: string;
 }

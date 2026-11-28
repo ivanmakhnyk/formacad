@@ -8,9 +8,10 @@ import { FormaError } from './errors.js';
 import { lex } from './lexer.js';
 import { Parser } from './parser.js';
 import { Interp, LogEntry } from './interp.js';
-import { bboxOf, fixTJunctions, openEdges, Poly, pyRoundTo, QualityName, setQuality, triangleCount, volume } from './geometry.js';
+import { bboxOf, csgUnion, fixTJunctions, openEdges, Poly, pyRoundTo, QualityName, setQuality, triangleCount, volume } from './geometry.js';
 import { Host, readText } from './host.js';
-import { show, Value } from './values.js';
+import { BUILTIN_LAYERS, LayerValue, show, Value } from './values.js';
+import { suggest } from './difflib.js';
 
 export { FormaError } from './errors.js';
 export type { Pos } from './errors.js';
@@ -18,7 +19,7 @@ export { lex, Tok } from './lexer.js';
 export { Parser } from './parser.js';
 export { Interp, COLORS, SHAPE_METHODS } from './interp.js';
 export type { LogEntry } from './interp.js';
-export { Shape, FontValue, Q, show, typename } from './values.js';
+export { Shape, FontValue, LayerValue, BUILTIN_LAYERS, Q, show, typename } from './values.js';
 export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
 export { threeMfBytes } from './threemf.js';
 export { svgText, svgBytes, dxfText, dxfBytes } from './export2d.js';
@@ -40,6 +41,22 @@ export interface BuildOptions {
   quality?: QualityName;
   /** Allow flat 2D results (e.g. when exporting to SVG or DXF). */
   allow2d?: boolean;
+  /** Export only the named layer (e.g. CLI --layer Lid). */
+  layer?: string | null;
+}
+
+export interface LayerInfo {
+  name: string;
+  export: boolean;
+  visible: boolean;
+  opacity: number;
+  color: string | null;
+  overlay: boolean;
+  triangles: number;
+}
+
+export interface LayerMesh extends LayerInfo {
+  polys: Poly[];
 }
 
 export interface BuildError { message: string; line: number | null; column: number | null; file: string | null }
@@ -52,6 +69,7 @@ export interface BuildReport {
   triangles?: number;
   watertight?: boolean;
   open_edges?: number;
+  layers?: LayerInfo[];
   params?: Record<string, string>;
   log?: LogEntry[];
   seconds?: number;
@@ -62,6 +80,8 @@ export interface BuildResult {
   report: BuildReport;
   /** The finished mesh (T-junctions repaired), when ok. */
   polys: Poly[] | null;
+  /** Per-layer meshes (when ok), for multi-layer WebGL preview and layer export. */
+  layers?: LayerMesh[];
   /** True if the built result is a flat 2D shape (only when allow2d is true). */
   is2d?: boolean;
 }
@@ -90,7 +110,56 @@ export function build(opts: BuildOptions): BuildResult {
     for (const [name, text] of Object.entries(opts.defines ?? {})) overrides.set(name, parseOverride(opts.host, name, text));
     const interp = new Interp({ host: opts.host, path: opts.file, overrides });
     const shape = interp.run(new Parser(lex(source, opts.file)).program(), Boolean(opts.allow2d));
-    let polys = shape.world();
+
+    // Assemble per-layer meshes (exportable custom layers + default + non-export/overlay layers)
+    const layers: LayerMesh[] = [];
+    const customExportNames = [...interp.exportLayerShapes.keys()].filter((n) => n !== 'default');
+    const makeLayerMesh = (meta: LayerValue, rawPolys: Poly[]): LayerMesh => {
+      let lp = rawPolys;
+      if (openEdges(lp) > 0) lp = fixTJunctions(lp);
+      return {
+        name: meta.name,
+        export: meta.exportable,
+        visible: meta.visible,
+        opacity: meta.opacity,
+        color: meta.color,
+        overlay: meta.overlay,
+        triangles: triangleCount(lp),
+        polys: lp,
+      };
+    };
+
+    if (customExportNames.length > 0) {
+      // Model uses named exportable layers: emit each exportable layer separately for instant UI toggling
+      for (const [name, shapes] of interp.exportLayerShapes) {
+        const meta = interp.layerMeta.get(name) ?? BUILTIN_LAYERS.default;
+        const lp = shapes.length === 1 ? shapes[0].world() : csgUnion(shapes.map((s) => s.world()));
+        if (lp.length) layers.push(makeLayerMesh(meta, lp));
+      }
+    } else {
+      const defPolys = shape.world();
+      if (defPolys.length) layers.push(makeLayerMesh(BUILTIN_LAYERS.default, defPolys));
+    }
+
+    for (const [name, shapes] of interp.layerEntries) {
+      const meta = interp.layerMeta.get(name)!;
+      const lp: Poly[] = [];
+      for (const s of shapes) for (const p of s.world()) lp.push(p);
+      if (lp.length) layers.push(makeLayerMesh(meta, lp));
+    }
+
+    let polys: Poly[];
+    if (opts.layer) {
+      const found = layers.find((l) => l.name === opts.layer);
+      if (!found) {
+        const avail = layers.map((l) => l.name);
+        throw new FormaError(`layer '${opts.layer}' not found${suggest(opts.layer, avail)}. Available: ${avail.join(', ')}`);
+      }
+      polys = found.polys;
+    } else {
+      polys = shape.world();
+    }
+
     const bb = bboxOf(polys);
     if (bb === null) throw new FormaError('the result is empty — check your Difference/Intersection');
     let holes = openEdges(polys);
@@ -100,8 +169,10 @@ export function build(opts: BuildOptions): BuildResult {
     }
     const params: Record<string, string> = {};
     for (const [k, v] of interp.params) params[k] = show(v);
+    const layerInfos: LayerInfo[] = layers.map(({ polys: _p, ...info }) => info);
     return {
       polys,
+      layers,
       is2d: shape.is2d,
       report: {
         ok: true,
@@ -114,6 +185,7 @@ export function build(opts: BuildOptions): BuildResult {
         triangles: triangleCount(polys),
         watertight: holes === 0,
         open_edges: holes,
+        layers: layerInfos,
         params,
         log: interp.log,
         seconds: pyRoundTo((Date.now() - t0) / 1000, 2),

@@ -183,6 +183,7 @@ page({
     <div id="stats" class="stats"></div>
     <div id="console" class="console" hidden></div>
     <div class="side">
+      <details id="layers-panel" open hidden><summary>Layers</summary><div id="layers"></div></details>
       <details id="params-panel" open hidden><summary>Parameters</summary><div id="params"></div></details>
       <details id="files-panel" class="hide-embed"><summary>Files</summary><div id="files"></div></details>
     </div>

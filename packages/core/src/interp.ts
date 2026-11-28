@@ -16,8 +16,8 @@ import { getBundledFont, layoutText, parseTtfBytes, TtfFont } from './ttf.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
 import {
-  Arg, BBox, Builtin, Closure, Component, dimExp, Enum, Env, EXP_DIM, flattenShapes, FontValue, FunctionValue, Module, Q,
-  Shape, show, typename, Value,
+  Arg, BBox, BUILTIN_LAYERS, Builtin, Closure, Component, dimExp, Enum, Env, EXP_DIM, flattenShapes, FontValue,
+  FunctionValue, LayerValue, Module, Q, Shape, show, typename, Value,
 } from './values.js';
 
 export const COLORS: Record<string, string> = {
@@ -26,7 +26,7 @@ export const COLORS: Record<string, string> = {
   gray: '#8a9099', grey: '#8a9099', silver: '#c4cad2', gold: '#d4a72c',
 };
 
-export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'resize', 'mirror', 'color', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer'];
+export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'resize', 'mirror', 'color', 'layer', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer'];
 
 const REQUIRED = Symbol('required');
 type Def<T> = T | typeof REQUIRED;
@@ -138,9 +138,11 @@ function checkSameKind(shapes: Shape[], what: string, pos: Pos | null): boolean 
 }
 
 function combine(shapes: Shape[], what: string, pos: Pos | null): Shape {
-  const is2d = checkSameKind(shapes, what, pos);
-  if (shapes.length === 1) return shapes[0];
-  return new Shape(csgUnion(shapes.map((s) => s.world())), undefined, undefined, null, is2d);
+  const active = shapes.filter((s) => s.layer.exportable || s.layer.overlay);
+  if (!active.length) return new Shape([]);
+  const is2d = checkSameKind(active, what, pos);
+  if (active.length === 1) return active[0];
+  return new Shape(csgUnion(active.map((s) => s.world())), undefined, undefined, null, is2d);
 }
 
 export function qArith(op: string, a: Q, b: Q, pos: Pos): Q {
@@ -210,6 +212,11 @@ export class Interp {
   params = new Map<string, Value>();
   log: LogEntry[] = [];
   exported: Shape | null = null;
+  /** Shapes collected per layer for multi-layer preview and --layer export. */
+  layerMeta = new Map<string, LayerValue>();
+  layerEntries = new Map<string, Shape[]>();
+  /** Top-level shapes grouped by exportable layer name (when multiple exportable layers are used). */
+  exportLayerShapes = new Map<string, Shape[]>();
   funcDepth = 0;
   builtins = new Env();
   globals: Env;
@@ -221,7 +228,7 @@ export class Interp {
     const table: Record<string, (argv: Arg[], clo: Closure | null, pos: Pos) => Value> = {
       Box: this.bBox, Circle: this.bCircle, Cone: this.bCone, Cylinder: this.bCylinder, Difference: this.bDifference,
       Extrude: this.bExtrude, Font: this.bFont, ForEach: this.bForEach, Hull: this.bHull, Import: this.bImport,
-      Intersection: this.bIntersection, Minkowski: this.bMinkowski, Offset: this.bOffset,
+      Intersection: this.bIntersection, Layer: this.bLayer, Minkowski: this.bMinkowski, Offset: this.bOffset,
       Polygon: this.bPolygon, Polyhedron: this.bPolyhedron, Project: this.bProject,
       Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
       Sphere: this.bSphere, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
@@ -251,13 +258,77 @@ export class Interp {
     const top: Shape[] = [];
     for (const st of prog) this.exec(st, this.globals, top);
     let result: Shape;
-    if (this.exported !== null) result = this.exported;
-    else if (!top.length) throw new FormaError("the file doesn't create any shapes — write a shape like Sphere(r: 10mm), or use 'export'");
-    else result = combine(top, 'the file', null);
+    if (this.exported !== null) {
+      result = this.exported;
+      if (result.layer.exportable) this.recordExportLayer(result.layer, result);
+    } else if (!top.length) {
+      throw new FormaError("the file doesn't create any shapes — write a shape like Sphere(r: 10mm), or use 'export'");
+    } else {
+      for (const s of top) {
+        if (s.layer.exportable && s.layer.name === 'default') this.recordExportLayer(BUILTIN_LAYERS.default, s);
+      }
+      result = combine(top, 'the file', null);
+    }
     if (result.is2d && !allow2d) {
       throw new FormaError('the result is a flat 2D shape, which cannot be printed — make it 3D with .extrude(height: 5mm) or .revolve()');
     }
     return result;
+  }
+
+  private recordLayerEntry(layer: LayerValue, shape: Shape): void {
+    if (!this.layerMeta.has(layer.name)) this.layerMeta.set(layer.name, layer);
+    let list = this.layerEntries.get(layer.name);
+    if (!list) { list = []; this.layerEntries.set(layer.name, list); }
+    const colored = layer.color && shape.color === null ? shape.derive({ color: layer.color }) : shape;
+    list.push(colored);
+  }
+
+  private recordExportLayer(layer: LayerValue, shape: Shape): void {
+    if (!this.layerMeta.has(layer.name)) this.layerMeta.set(layer.name, layer);
+    let list = this.exportLayerShapes.get(layer.name);
+    if (!list) { list = []; this.exportLayerShapes.set(layer.name, list); }
+    list.push(shape);
+  }
+
+  private resolveColorArg(v: Value, apos: Pos): string {
+    let cname = v instanceof Enum ? v.name : typeof v === 'string' ? v : null;
+    if (cname === null) throw new FormaError('color must be a color name (like .blue) or "#rrggbb"', apos);
+    if (!cname.startsWith('#')) {
+      if (!(cname in COLORS)) {
+        throw new FormaError(`unknown color '${cname}'${suggest(cname, Object.keys(COLORS))}. Available: ${Object.keys(COLORS).join(', ')}`, apos);
+      }
+      return COLORS[cname];
+    }
+    if (Array.from(cname).length !== 7 || !/^#[0-9a-fA-F]{6}$/.test(cname)) {
+      throw new FormaError('colors in hex look like "#ff8800"', apos);
+    }
+    return cname;
+  }
+
+  private resolveLayerTarget(v: Value, pos: Pos): LayerValue {
+    if (v instanceof LayerValue) return v;
+    if (v instanceof Enum) {
+      const builtins = Object.keys(BUILTIN_LAYERS);
+      if (v.name in BUILTIN_LAYERS) return BUILTIN_LAYERS[v.name as keyof typeof BUILTIN_LAYERS];
+      throw new FormaError(`unknown built-in layer '.${v.name}'${suggest(v.name, builtins)}. Available: ${builtins.map((b) => '.' + b).join(', ')}`, pos);
+    }
+    throw new FormaError('.layer needs a Layer(...) value or a built-in layer (.default, .debug, .reference, .hidden)', pos);
+  }
+
+  private applyLayerToShape(shape: Shape, layer: LayerValue): Shape {
+    if (layer.overlay) {
+      this.recordLayerEntry(layer, shape);
+      // Overlay shapes (like .debug) still participate in booleans on .default
+      return shape;
+    }
+    if (!layer.exportable) {
+      this.recordLayerEntry(layer, shape);
+      const colored = layer.color && shape.color === null ? shape.derive({ color: layer.color, layer }) : shape.derive({ layer });
+      return colored;
+    }
+    const next = layer.color && shape.color === null ? shape.derive({ color: layer.color, layer }) : shape.derive({ layer });
+    if (layer.name !== 'default') this.recordExportLayer(layer, next);
+    return next;
   }
 
   private doImport(st: Node, env: Env): void {
@@ -717,12 +788,23 @@ export class Interp {
 
   private bUnion(argv: Arg[], clo: Closure | null, pos: Pos): Value {
     const shapes = this.children('Union', argv, clo, pos);
-    const is2d = checkSameKind(shapes, 'Union', pos);
-    return new Shape(csgUnion(shapes.map((s) => s.world())), undefined, undefined, null, is2d);
+    const active = shapes.filter((s) => s.layer.exportable || s.layer.overlay);
+    if (!active.length) return new Shape([]);
+    const is2d = checkSameKind(active, 'Union', pos);
+    const hasCustomExport = active.some((s) => s.layer.exportable && s.layer.name !== 'default');
+    if (hasCustomExport) {
+      for (const s of active) {
+        if (s.layer.exportable && s.layer.name === 'default') this.recordExportLayer(BUILTIN_LAYERS.default, s);
+      }
+      // Mark combined result with a sentinel so top-level run() doesn't re-record the merged union as 'default'
+      return new Shape(csgUnion(active.map((s) => s.world())), undefined, undefined, null, is2d, null,
+        new LayerValue('__merged__', null, 1, true, false, true));
+    }
+    return new Shape(csgUnion(active.map((s) => s.world())), undefined, undefined, null, is2d);
   }
 
   private bDifference(argv: Arg[], clo: Closure | null, pos: Pos): Value {
-    const shapes = this.children('Difference', argv, clo, pos);
+    const shapes = this.children('Difference', argv, clo, pos).filter((s) => s.layer.exportable || s.layer.overlay);
     if (!shapes.length) throw new FormaError('Difference needs at least one shape', pos);
     const is2d = checkSameKind(shapes, 'Difference', pos);
     const base = shapes[0].world();
@@ -732,11 +814,40 @@ export class Interp {
   }
 
   private bIntersection(argv: Arg[], clo: Closure | null, pos: Pos): Value {
-    const shapes = this.children('Intersection', argv, clo, pos);
+    const shapes = this.children('Intersection', argv, clo, pos).filter((s) => s.layer.exportable || s.layer.overlay);
     if (!shapes.length) throw new FormaError('Intersection needs at least one shape', pos);
     const is2d = checkSameKind(shapes, 'Intersection', pos);
     const sets = shapes.map((s, i) => (is2d && i > 0 ? stretchZ(s.world()) : s.world()));
     return new Shape(csgIntersectMany(sets), undefined, undefined, null, is2d);
+  }
+
+  private bLayer(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    const a = new Args('Layer', argv, pos, ['name', 'color', 'opacity', 'export', 'overlay', 'visible'], ['name']);
+    let layer: LayerValue;
+    const rawName = a.raw('name');
+    const namePos = a.at('name');
+    if (rawName instanceof LayerValue) {
+      layer = rawName;
+    } else if (rawName instanceof Enum) {
+      layer = this.resolveLayerTarget(rawName, namePos);
+    } else if (typeof rawName === 'string') {
+      const name = rawName.trim();
+      if (!name) throw new FormaError('Layer: name must not be empty', namePos);
+      const color = a.has('color') ? this.resolveColorArg(a.raw('color'), a.at('color')) : null;
+      const opacity = a.number('opacity', 1);
+      if (!(opacity >= 0 && opacity <= 1)) throw new FormaError('Layer: opacity must be between 0 and 1', a.at('opacity'));
+      const overlay = a.flag('overlay', false);
+      const exportable = a.has('export') ? a.flag('export', true) : !overlay;
+      const visible = a.flag('visible', true);
+      layer = new LayerValue(name, color, opacity, exportable, overlay, visible);
+    } else {
+      throw new FormaError('Layer needs a name in quotes, like Layer("Lid", color: .blue)', namePos);
+    }
+    if (clo !== null) {
+      const shapes = this.runClosure(clo);
+      return shapes.map((s) => this.applyLayerToShape(s, layer));
+    }
+    return layer;
   }
 
   private bHull(argv: Arg[], clo: Closure | null, pos: Pos): Value {
@@ -1562,20 +1673,18 @@ export class Interp {
       }
       const [, v, apos] = argv[0];
       const a = new Args('.color', argv.slice(1), pos, ['opacity']);
-      let cname = v instanceof Enum ? v.name : typeof v === 'string' ? v : null;
-      if (cname === null) throw new FormaError('.color needs a color name or "#rrggbb"', apos);
-      if (!cname.startsWith('#')) {
-        if (!(cname in COLORS)) {
-          throw new FormaError(`unknown color '${cname}'${suggest(cname, Object.keys(COLORS))}. Available: ${Object.keys(COLORS).join(', ')}`, apos);
-        }
-        cname = COLORS[cname];
-      } else if (Array.from(cname).length !== 7 || !/^#[0-9a-fA-F]{6}$/.test(cname)) {
-        throw new FormaError('colors in hex look like "#ff8800"', apos);
-      }
+      let cname = this.resolveColorArg(v, apos);
       const op = a.number('opacity', 1);
       if (!(op >= 0 && op <= 1)) throw new FormaError('.color: opacity must be between 0 and 1', a.at('opacity'));
       if (op < 1) cname += pyRound(op * 255).toString(16).padStart(2, '0');
       return obj.derive({ color: cname });
+    }
+    if (name === 'layer') {
+      if (argv.length !== 1 || argv[0][0] !== null) {
+        throw new FormaError('.layer needs one layer, like .layer(.debug), .layer(.reference) or .layer(myLayer)', pos);
+      }
+      const target = this.resolveLayerTarget(argv[0][1], argv[0][2]);
+      return this.applyLayerToShape(obj, target);
     }
     if (name === 'extrude' || name === 'revolve' || name === 'offset') {
       if (!flat) throw new FormaError(`.${name} works on 2D shapes (Circle, Rect, Polygon); this shape is already 3D`, pos);
