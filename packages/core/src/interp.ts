@@ -1008,8 +1008,9 @@ export class Interp {
     const z0 = a.flag('center') ? -h / 2 : 0;
     const polys = shape.world();
     if (twist === 0 && sx === 1 && sy === 1) {
-      return new Shape(polys.map((p) => makePoly(p.v.map(([x, y, z]) => [x, y, z * h + z0] as Vec3), p.c))
-        .filter((p): p is Poly => p !== null));
+      const extruded = polys.map((p) => makePoly(p.v.map(([x, y, z]) => [x, y, z * h + z0] as Vec3), p.c))
+        .filter((p): p is Poly => p !== null);
+      return new Shape(extruded, undefined, undefined, null, false, { kind: 'extrude', profilePolys: polys, h, z0 });
     }
     const step = { draft: 10, normal: 5, fine: 2 }[quality.name];
     const ns = a.number('slices', null);

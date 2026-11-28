@@ -305,5 +305,19 @@ const tEmptyErr = build({ host, file: null, source: 'Text("   ")' });
 check('Text rejects empty string', !tEmptyErr.report.ok && tEmptyErr.report.error.message.includes('must not be empty'),
   JSON.stringify(tEmptyErr.report.error));
 
+// Extruded angled polygon & Text 3D fillet/chamfer (all edge angles + holes)
+const hexChamf = build({ host, file: null, source: 'Polygon(sides: 6, r: 15mm).extrude(height: 8mm).chamfer(2mm, edges: .top)' });
+check('Extruded hexagon chamfer(.top) bevels all 6 angled edges',
+  hexChamf.report.ok && hexChamf.report.watertight && Math.abs(hexChamf.report.volume_mm3 - 4505.8) < 5,
+  JSON.stringify(hexChamf.report));
+
+const textFillet = build({
+  host, file: null,
+  source: 'let f = Font(size: 12mm, weight: .bold)\nText("FO", font: f).extrude(height: 1.4mm).fillet(r: 0.4mm, edges: .top)',
+});
+check('Extruded Text fillet(.top) bevels curves, diagonals & holes',
+  textFillet.report.ok && textFillet.report.watertight && textFillet.report.size_mm[2] === 1.4 && textFillet.report.volume_mm3 < 100,
+  JSON.stringify(textFillet.report));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

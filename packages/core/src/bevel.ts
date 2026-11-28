@@ -2,7 +2,7 @@
 
 import { FormaError, Pos } from './errors.js';
 import { bboxOf, makePoly, Poly, prism2d, primBox, segmentsFor, Vec2, Vec3 } from './geometry.js';
-import { manifoldChamfer2d, manifoldDifference, manifoldFillet2d, manifoldHull3d } from './manifold.js';
+import { manifoldChamfer2d, manifoldContours2d, manifoldDifference, manifoldFillet2d, manifoldHull3d } from './manifold.js';
 
 export const EDGE_SELECTORS = [
   'all', 'top', 'bottom', 'vertical', 'horizontal',
@@ -31,6 +31,12 @@ export type ShapeMeta =
       r1: number; r2: number; h: number; seg: number; z0: number;
       topBevel?: CapBevel;
       bottomBevel?: CapBevel;
+    }
+  | {
+      kind: 'extrude';
+      profilePolys: Poly[];
+      h: number;
+      z0: number;
     };
 
 /** The 12 edges of an axis-aligned box, encoded as axis + sign bits (0 = min, 1 = max). */
@@ -299,6 +305,113 @@ function buildBeveledCone(
   return out;
 }
 
+/**
+ * Build contour-following 3D bevel cutters for every edge (at any angle, including curves and holes)
+ * of a 2D extrusion along its top (z = z1) and/or bottom (z = z0) cap.
+ */
+function buildExtrudeEdgeCutters(
+  rings: Vec2[][], z0: number, z1: number,
+  wantsTop: boolean, wantsBot: boolean,
+  kind: BevelKind, size: number, seg: number,
+): Poly[][] {
+  const eps = Math.max(size * 0.25, 0.15);
+  const steps = kind === 'fillet' ? Math.max(2, Math.min(4, Math.ceil(seg / 4))) : 1;
+
+  // Cross-section profile in (d, z) for a cap at zCap with sign sz (+1 for top, -1 for bottom):
+  // d < 0 is inside the solid, d > 0 is outside the solid.
+  const makeProfile = (zCap: number, sz: 1 | -1): [number, number][] => {
+    const pts: [number, number][] = [
+      [eps, zCap + sz * eps],
+      [-size, zCap + sz * eps],
+    ];
+    if (kind === 'chamfer') {
+      pts.push([-size, zCap], [0, zCap - sz * size]);
+    } else {
+      for (let k = 0; k <= steps; k++) {
+        const a = (Math.PI / 2) * (1 - k / steps); // PI/2 -> 0
+        pts.push([-size + size * Math.cos(a), zCap - sz * (size - size * Math.sin(a))]);
+      }
+    }
+    pts.push([eps, zCap - sz * size]);
+    if (sz < 0) pts.reverse();
+    return pts;
+  };
+
+  const capProfiles: [number, number][][] = [];
+  if (wantsTop) capProfiles.push(makeProfile(z1, 1));
+  if (wantsBot) capProfiles.push(makeProfile(z0, -1));
+
+  const cutters: Poly[][] = [];
+
+  for (const ring of rings) {
+    const n = ring.length;
+    if (n < 3) continue;
+
+    // Outward unit normal for each edge (works for both CCW outer contours and CW holes)
+    const normals: Vec2[] = new Array(n);
+    const lengths: number[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = ring[i], b = ring[(i + 1) % n];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      lengths[i] = len;
+      normals[i] = len > 1e-9 ? [dy / len, -dx / len] : [0, 0];
+    }
+
+    // Mitered vertex normal (clamped to avoid spikes at sharp acute tips)
+    const miters: Vec2[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const n0 = normals[(i - 1 + n) % n];
+      const n1 = normals[i];
+      const bx = n0[0] + n1[0], by = n0[1] + n1[1];
+      const blen = Math.hypot(bx, by);
+      if (blen < 1e-6) {
+        miters[i] = n1;
+      } else {
+        const dot = (bx * n1[0] + by * n1[1]) / blen;
+        const scale = Math.min(2.0, 1 / Math.max(dot, 0.5));
+        miters[i] = [(bx / blen) * scale, (by / blen) * scale];
+      }
+    }
+
+    for (const prof of capProfiles) {
+      const m = prof.length;
+      for (let i = 0; i < n; i++) {
+        if (lengths[i] < 1e-6) continue;
+        const a = ring[i], b = ring[(i + 1) % n];
+        const ma = miters[i], mb = miters[(i + 1) % n];
+        const nrm = normals[i];
+
+        // Check if mitered inner edge inverts on very short segments; fall back to unmitered normal if so
+        const tx = (b[0] - a[0]) / lengths[i], ty = (b[1] - a[1]) / lengths[i];
+        const axIn = a[0] - size * ma[0], ayIn = a[1] - size * ma[1];
+        const bxIn = b[0] - size * mb[0], byIn = b[1] - size * mb[1];
+        const useMiter = (bxIn - axIn) * tx + (byIn - ayIn) * ty > lengths[i] * 0.05;
+        const va = useMiter ? ma : nrm;
+        const vb = useMiter ? mb : nrm;
+
+        const loopA: Vec3[] = prof.map(([d, z]) => [a[0] + d * va[0], a[1] + d * va[1], z]);
+        const loopB: Vec3[] = prof.map(([d, z]) => [b[0] + d * vb[0], b[1] + d * vb[1], z]);
+
+        const edgePolys: Poly[] = [];
+        // (n, t, z) is right-handed -> (n, z, t) is left-handed, so prof (CCW in n,z) has normal -t at A and +t when reversed at B
+        const capA = makePoly(loopA);
+        const capB = makePoly(loopB.slice().reverse());
+        if (capA) edgePolys.push(capA);
+        if (capB) edgePolys.push(capB);
+        // Side quads connecting loopA to loopB with outward normals
+        for (let k = 0; k < m; k++) {
+          const kn = (k + 1) % m;
+          const q = makePoly([loopA[k], loopB[k], loopB[kn], loopA[kn]]);
+          if (q) edgePolys.push(q);
+        }
+        if (edgePolys.length >= 4) cutters.push(edgePolys);
+      }
+    }
+  }
+  return cutters;
+}
+
 /** Apply 2D fillet or chamfer to a 2D shape. */
 export function applyBevel2d(polys: Poly[], kind: BevelKind, size: number, segOverride: number | null, pos: Pos): Poly[] {
   const seg = segmentsFor(Math.max(size, 1), segOverride);
@@ -377,6 +490,39 @@ export function applyBevel3d(
     if (res === null) throw new FormaError(`${kind} failed on this Box`, pos);
     if (!res.length) throw new FormaError(`${kind}: ${kind === 'fillet' ? 'r' : 'size'} (${size}mm) is too large for this Box`, pos);
     return { polys: res, meta: null };
+  }
+
+  // ---- Extruded 2D shape path (Text, Polygon, SVG, etc. — follows all edges at any angle!) ----
+  if (meta?.kind === 'extrude') {
+    const { profilePolys, h, z0 } = meta;
+    const z1 = z0 + h;
+    const wantsTop = selectors.some((s) => s === 'all' || s === 'horizontal' || s === 'top');
+    const wantsBot = selectors.some((s) => s === 'all' || s === 'horizontal' || s === 'bottom');
+    const onlyVertical = selectors.every((s) => s === 'vertical' || s === 'z');
+
+    if (onlyVertical) {
+      const beveled2d = applyBevel2d(profilePolys, kind, size, segOverride, pos);
+      const extruded = beveled2d
+        .map((p) => makePoly(p.v.map(([x, y, z]): Vec3 => [x, y, z * h + z0]), p.c))
+        .filter((p): p is Poly => p !== null);
+      return { polys: extruded, meta: { kind: 'extrude', profilePolys: beveled2d, h, z0 } };
+    }
+
+    if (wantsTop || wantsBot) {
+      const maxH = wantsTop && wantsBot ? h / 2 : h;
+      if (size > maxH + 1e-6) {
+        throw new FormaError(`${kind}: ${kind === 'fillet' ? 'r' : 'size'} (${size}mm) is too large for height ${h}mm`, pos);
+      }
+      const rings = manifoldContours2d(profilePolys, true);
+      if (rings && rings.length) {
+        const effSize = Math.min(size, maxH - 1e-4);
+        const cutters = buildExtrudeEdgeCutters(rings, z0, z1, wantsTop, wantsBot, kind, effSize, seg);
+        if (cutters.length) {
+          const res = manifoldDifference(polys, cutters);
+          if (res && res.length) return { polys: res, meta: null };
+        }
+      }
+    }
   }
 
   // ---- Generic 3D solid fallback: bevel selected bounding-box edges ----
