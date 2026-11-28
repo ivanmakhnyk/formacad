@@ -109,8 +109,15 @@ export function build(opts: BuildOptions): BuildResult {
   try {
     const source = opts.source ?? readText(opts.host, opts.file!);
     const overrides = new Map<string, Value>();
-    for (const [name, text] of Object.entries(opts.defines ?? {})) overrides.set(name, parseOverride(opts.host, name, text));
-    const interp = new Interp({ host: opts.host, path: opts.file, overrides });
+    const rawOverrides = new Map<string, string>();
+    for (const [name, text] of Object.entries(opts.defines ?? {})) {
+      try {
+        overrides.set(name, parseOverride(opts.host, name, text));
+      } catch {
+        rawOverrides.set(name, text);
+      }
+    }
+    const interp = new Interp({ host: opts.host, path: opts.file, overrides, rawOverrides });
     const shape = interp.run(new Parser(lex(source, opts.file)).program(), Boolean(opts.allow2d));
 
     // Assemble per-layer meshes (exportable custom layers + default + non-export/overlay layers)

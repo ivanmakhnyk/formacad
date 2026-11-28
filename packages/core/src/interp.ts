@@ -203,9 +203,12 @@ export interface InterpOptions {
   /** Absolute path of the main file (used for relative imports); null for unsaved code. */
   path?: string | null;
   overrides?: Map<string, Value>;
+  /** Raw -D override strings (used when a string param is given an unquoted value like -D label=Hello). */
+  rawOverrides?: Map<string, string>;
 }
 
 export interface ParamMeta {
+  type?: 'string';
   min?: string;
   max?: string;
   step?: string;
@@ -215,6 +218,7 @@ export interface ParamMeta {
 export class Interp {
   host: Host;
   overrides: Map<string, Value>;
+  rawOverrides: Map<string, string>;
   modules = new Map<string, Module>();
   loading: string[] = [];
   moduleDepth = 0;
@@ -236,6 +240,7 @@ export class Interp {
   constructor(opts: InterpOptions) {
     this.host = opts.host;
     this.overrides = opts.overrides ?? new Map();
+    this.rawOverrides = opts.rawOverrides ?? new Map();
     const table: Record<string, (argv: Arg[], clo: Closure | null, pos: Pos) => Value> = {
       Box: this.bBox, Circle: this.bCircle, Cone: this.bCone, Cylinder: this.bCylinder, Difference: this.bDifference,
       Extrude: this.bExtrude, Font: this.bFont, ForEach: this.bForEach, Hull: this.bHull, Import: this.bImport,
@@ -263,7 +268,7 @@ export class Interp {
 
   run(prog: Node[], allow2d = false): Shape {
     const declared = prog.filter((st) => st[0] === 'param').map((st) => st[2]);
-    for (const name of this.overrides.keys()) {
+    for (const name of new Set([...this.overrides.keys(), ...this.rawOverrides.keys()])) {
       if (!declared.includes(name)) throw new FormaError(`-D ${name}: there is no 'param ${name}' in the file${suggest(name, declared)}`);
     }
     const top: Shape[] = [];
@@ -431,7 +436,19 @@ export class Interp {
       env.define(st[2], this.eval(st[3], env), pos); // params of a library are just constants
     } else if (kind === 'param') {
       const name = st[2];
-      const val = this.overrides.has(name) ? this.overrides.get(name)! : this.eval(st[3], env);
+      const defVal = this.eval(st[3], env);
+      let val: Value;
+      if (this.overrides.has(name)) {
+        val = this.overrides.get(name)!;
+      } else if (this.rawOverrides.has(name)) {
+        if (typeof defVal === 'string') {
+          val = this.rawOverrides.get(name)!;
+        } else {
+          throw new FormaError(`-D ${name}: can't read value '${this.rawOverrides.get(name)}'`, pos);
+        }
+      } else {
+        val = defVal;
+      }
       const constraint = st[4] ?? null;
       if (constraint) {
         if (constraint.kind === 'range') {
@@ -472,6 +489,10 @@ export class Interp {
           }
           this.paramMeta.set(name, { options: opts.map(show) });
         }
+      }
+      if (typeof defVal === 'string' || typeof val === 'string') {
+        const existing = this.paramMeta.get(name) ?? {};
+        this.paramMeta.set(name, { ...existing, type: 'string' });
       }
       this.params.set(name, val);
       env.define(name, val, pos);

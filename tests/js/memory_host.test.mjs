@@ -679,5 +679,22 @@ check('struct unknown field suggests did-you-mean',
   !stTypo.report.ok && stTypo.report.error.message.includes("did you mean 'width'"),
   JSON.stringify(stTypo.report.error));
 
+// Unquoted text param overrides (Playground & CLI -D label=Hello World)
+const strParamUnquoted = build({
+  host, file: null,
+  defines: { label: 'Hello World', badge: 'DEV' },
+  source: [
+    'param label = "Forma"',
+    'param badge = "PRO" in ["PRO", "DEV", "LAB"]',
+    'assert(label == "Hello World" && badge == "DEV", "unquoted text param failed")',
+    'Text(label, size: 8mm).extrude(height: 2mm)',
+  ].join('\n'),
+});
+check('unquoted text param override works and sets param_meta.type = string',
+  strParamUnquoted.report.ok && strParamUnquoted.report.watertight
+  && strParamUnquoted.report.param_meta?.label?.type === 'string'
+  && strParamUnquoted.report.param_meta?.badge?.type === 'string',
+  JSON.stringify(strParamUnquoted.report.error ?? strParamUnquoted.report));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

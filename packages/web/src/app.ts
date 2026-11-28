@@ -420,7 +420,7 @@ class Playground {
     });
   }
 
-  private renderParams(params: Record<string, string>, meta: Record<string, { min?: string; max?: string; step?: string; options?: string[] }> = {}): void {
+  private renderParams(params: Record<string, string>, meta: Record<string, { type?: string; min?: string; max?: string; step?: string; options?: string[] }> = {}): void {
     const names = Object.keys(params);
     const panel = $('#params-panel');
     panel.hidden = !names.length;
@@ -440,12 +440,18 @@ class Playground {
       + '<button class="link" id="params-reset">Reset to the values in the code</button>';
   }
 
-  private paramControl(name: string, value: string, meta?: { min?: string; max?: string; step?: string; options?: string[] }): string {
+  private paramControl(name: string, value: string, meta?: { type?: string; min?: string; max?: string; step?: string; options?: string[] }): string {
     const id = `param-${name}`;
+    const isStr = meta?.type === 'string';
     if (meta?.options && meta.options.length) {
       const opts = meta.options.map((o) => `<option value="${escapeHtml(o)}"${o === value ? ' selected' : ''}>${escapeHtml(o)}</option>`).join('');
       return `<label class="param" for="${id}"><span>${escapeHtml(name)}</span>`
-        + `<select id="${id}" data-param="${name}" data-kind="select">${opts}</select>`
+        + `<select id="${id}" data-param="${name}" data-kind="${isStr ? 'str-select' : 'select'}">${opts}</select>`
+        + `<output data-out="${name}">${escapeHtml(value)}</output></label>`;
+    }
+    if (isStr) {
+      return `<label class="param" for="${id}"><span>${escapeHtml(name)}</span>`
+        + `<input type="text" id="${id}" data-param="${name}" data-kind="str" value="${escapeHtml(value)}">`
         + `<output data-out="${name}">${escapeHtml(value)}</output></label>`;
     }
     const m = /^(-?\d+(?:\.\d+)?)(mm|deg|mm²|mm³)?$/.exec(value);
@@ -587,13 +593,21 @@ class Playground {
       const inp = e.target as HTMLInputElement;
       const name = inp.dataset.param;
       if (!name) return;
-      let value: string;
-      if (inp.dataset.kind === 'bool') value = inp.checked ? 'true' : 'false';
-      else if (inp.dataset.kind === 'expr' || inp.dataset.kind === 'select') value = inp.value;
-      else value = inp.value + (inp.dataset.unit ?? '');
-      this.defines[name] = value;
+      let defineVal: string;
+      let displayVal: string;
+      if (inp.dataset.kind === 'bool') {
+        defineVal = displayVal = inp.checked ? 'true' : 'false';
+      } else if (inp.dataset.kind === 'str' || inp.dataset.kind === 'str-select') {
+        displayVal = inp.value;
+        defineVal = JSON.stringify(inp.value);
+      } else if (inp.dataset.kind === 'expr' || inp.dataset.kind === 'select') {
+        defineVal = displayVal = inp.value;
+      } else {
+        defineVal = displayVal = inp.value + (inp.dataset.unit ?? '');
+      }
+      this.defines[name] = defineVal;
       const out = $('#params').querySelector(`[data-out="${name}"]`);
-      if (out) out.textContent = value;
+      if (out) out.textContent = displayVal;
       clearTimeout(this.buildTimer);
       this.buildTimer = window.setTimeout(() => this.build(), 120);
     });
