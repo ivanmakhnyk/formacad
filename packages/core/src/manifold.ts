@@ -3,7 +3,7 @@
 // Falls back cleanly to null (letting geometry.ts use the pure-JS BSP kernel) if WASM is unavailable
 // or if an input mesh is non-manifold (e.g., an unclosed imported STL/OBJ).
 
-import type { Manifold, ManifoldToplevel } from 'manifold-3d';
+import type { CrossSection, JoinType, Manifold, ManifoldToplevel } from 'manifold-3d';
 import { Poly, Vec3 } from './geometry.js';
 
 let wasm: ManifoldToplevel | null = null;
@@ -269,5 +269,139 @@ export function manifoldHull3d(points: Vec3[]): Poly[] | null {
     return null;
   } finally {
     if (m) try { m.delete(); } catch { /* ignore */ }
+  }
+}
+
+/** Helper: convert a Manifold CrossSection to Forma's 2D thin prism (z = 0..1). */
+function crossSectionToPrism(cs: CrossSection, color: string | null): Poly[] {
+  if (cs.isEmpty()) return [];
+  let extruded: Manifold | null = null;
+  try {
+    extruded = cs.extrude(1);
+    if (extruded.status() !== 'NoError' || extruded.isEmpty()) return [];
+    const polys = manifoldToPolys(extruded);
+    if (color !== null) for (const p of polys) p.c = color;
+    return polys;
+  } finally {
+    if (extruded) try { extruded.delete(); } catch { /* ignore */ }
+  }
+}
+
+function uniformColor(polys: Poly[]): string | null {
+  if (!polys.length) return null;
+  const c = polys[0].c;
+  if (c === null) return null;
+  for (let i = 1; i < polys.length; i++) if (polys[i].c !== c) return null;
+  return c;
+}
+
+/** 2D offset (grow/shrink) of a Forma 2D shape (z = 0..1 prism) via Manifold CrossSection (Clipper2). */
+export function manifoldOffset2d(
+  polys: Poly[],
+  delta: number,
+  join: 'round' | 'miter' | 'square',
+  miterLimit: number,
+  circularSegments: number,
+): Poly[] | null {
+  if (!wasm) return null;
+  if (!polys.length) return [];
+  if (Math.abs(delta) < 1e-12) return polys.slice();
+  let m: Manifold | null = null;
+  let cs: CrossSection | null = null;
+  let off: CrossSection | null = null;
+  let simp: CrossSection | null = null;
+  try {
+    m = polysToManifold(polys);
+    if (!m) return null;
+    cs = m.slice(0.5);
+    if (cs.isEmpty()) return [];
+    const joinType: JoinType = join === 'miter' ? 'Miter' : join === 'square' ? 'Square' : 'Round';
+    off = cs.offset(delta, joinType, miterLimit, circularSegments);
+    simp = off.simplify(1e-6);
+    return crossSectionToPrism(simp, uniformColor(polys));
+  } catch {
+    return null;
+  } finally {
+    if (simp) try { simp.delete(); } catch { /* ignore */ }
+    if (off) try { off.delete(); } catch { /* ignore */ }
+    if (cs) try { cs.delete(); } catch { /* ignore */ }
+    if (m) try { m.delete(); } catch { /* ignore */ }
+  }
+}
+
+/** 3D -> 2D horizontal cross-section slice at height z. Returns a Forma 2D prism (z = 0..1). */
+export function manifoldSlice(polys: Poly[], z: number): Poly[] | null {
+  if (!wasm) return null;
+  if (!polys.length) return [];
+  let m: Manifold | null = null;
+  let cs: CrossSection | null = null;
+  try {
+    m = polysToManifold(polys);
+    if (!m) return null;
+    cs = m.slice(z);
+    return crossSectionToPrism(cs, uniformColor(polys));
+  } catch {
+    return null;
+  } finally {
+    if (cs) try { cs.delete(); } catch { /* ignore */ }
+    if (m) try { m.delete(); } catch { /* ignore */ }
+  }
+}
+
+/** 3D -> 2D silhouette projection onto the XY plane. Returns a Forma 2D prism (z = 0..1). */
+export function manifoldProject(polys: Poly[]): Poly[] | null {
+  if (!wasm) return null;
+  if (!polys.length) return [];
+  let m: Manifold | null = null;
+  let cs: CrossSection | null = null;
+  try {
+    m = polysToManifold(polys);
+    if (!m) return null;
+    cs = m.project();
+    return crossSectionToPrism(cs, uniformColor(polys));
+  } catch {
+    return null;
+  } finally {
+    if (cs) try { cs.delete(); } catch { /* ignore */ }
+    if (m) try { m.delete(); } catch { /* ignore */ }
+  }
+}
+
+/** Minkowski sum of 2 or more shapes (3D or 2D thin prisms). */
+export function manifoldMinkowski(sets: Poly[][], is2d: boolean): Poly[] | null {
+  if (!wasm) return null;
+  const nonEmpty = sets.filter((s) => s.length > 0);
+  if (!nonEmpty.length) return [];
+  if (nonEmpty.length === 1) return nonEmpty[0].slice();
+  const allocated: Manifold[] = [];
+  let cs: CrossSection | null = null;
+  try {
+    const first = polysToManifold(nonEmpty[0]);
+    if (!first) return null;
+    let acc: Manifold = first;
+    allocated.push(acc);
+    for (let i = 1; i < nonEmpty.length; i++) {
+      const next = polysToManifold(nonEmpty[i]);
+      if (!next) return null;
+      allocated.push(next);
+      const sum = acc.minkowskiSum(next);
+      allocated.push(sum);
+      if (sum.status() !== 'NoError') return null;
+      acc = sum;
+    }
+    const color = uniformColor(nonEmpty[0]);
+    if (is2d) {
+      // N prisms of z = 0..1 summed have z = 0..N; slice at N/2 to recover exact 2D Minkowski sum.
+      cs = acc.slice(nonEmpty.length / 2);
+      return crossSectionToPrism(cs, color);
+    }
+    const out = manifoldToPolys(acc);
+    if (color !== null) for (const p of out) p.c = color;
+    return out;
+  } catch {
+    return null;
+  } finally {
+    if (cs) try { cs.delete(); } catch { /* ignore */ }
+    disposeAll(allocated);
   }
 }

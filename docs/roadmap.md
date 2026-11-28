@@ -6,8 +6,9 @@ Status as of November 2026. Update this file when a feature lands.
 
 - Language: units with dimension checking, `let`, `param`, `func`, `component` + `children`, `for`, `if`, `? :`,
   lists with `.map` / `.filter`, `stride`, `assert`, `print`, `export`, `import ... as`.
-- 3D: `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`; `Union`, `Difference`, `Intersection`, `Hull`.
-- 2D: `Circle`, `Rect`, `Polygon` (with holes); `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`.
+- 3D: `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`; `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`.
+- 2D: `Circle`, `Rect`, `Polygon` (with holes); `.offset(r:/delta:, join:)`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`; 3D → 2D `.slice(z:)` and `.project()`.
+- Manifold WASM geometry backend in the TypeScript engine (fast guaranteed-manifold booleans, hulls, offsets, slices, projections, Minkowski sums).
 - Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.mirror`, `.color`; size, volume, area, bbox.
 - Import: STL, OBJ (+MTL colours), SVG, 3MF (with colours).
 - Output: STL (CLI and website), 3MF with colours (website), JSON report, watertight check,

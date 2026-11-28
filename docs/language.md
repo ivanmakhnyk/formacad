@@ -43,6 +43,7 @@ Trigonometry needs an angle with units: `sin(30deg)`, not `sin(30)`.
 | `Cylinder` | `r:`/`d:`, `h:`, `segments:`, `center:` | base at Z = 0 |
 | `Cone` | `r1:`/`d1:`, `r2:`/`d2:` (default 0), `h:` | base at Z = 0 |
 | `Torus` | `r:`/`d:` (ring), `tube:` (thickness) | centred at (0, 0, 0) |
+| `Polyhedron` | `points: [[x, y, z], ...]`, `faces: [[i0, i1, i2, ...], ...]` | arbitrary closed mesh |
 
 ## 2D shapes and extrusion
 | Shape | Parameters |
@@ -59,7 +60,11 @@ Circle(d: 30mm).extrude(height: 5mm)                          // straight extrus
 star.extrude(height: 40mm, twist: 90deg, scale: 0.5)          // with twist and taper
 profile.revolve()                                             // spin around the Z axis (x = radius, y = height)
 profile.revolve(angle: 180deg)                                // part of a turn
-Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // the same as a block
+Rect(size: 20mm).offset(r: 3mm).extrude(height: 4mm)          // grow/shrink 2D outline (rounded corners)
+Rect(size: 20mm).offset(delta: -2mm, join: .miter)            // sharp offset (.round, .miter, .square)
+part.slice(z: 10mm).extrude(height: 2mm)                      // 3D → 2D cross-section at z
+part.project().extrude(height: 2mm)                           // 3D → 2D silhouette on the XY plane
+Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // block forms: Extrude, Revolve, Offset, Slice, Project
 ```
 
 ## Shape methods
@@ -79,6 +84,7 @@ Union { a; b }           // join
 Difference { a; b; c }   // cut all the following shapes out of the first one
 Intersection { a; b }    // keep only the common part
 Hull { a; b }            // convex hull: "shrink-wrap" the shapes (works for 2D too)
+Minkowski { a; b }       // Minkowski sum: e.g. round a Box with a Sphere (works for 2D too)
 ```
 
 A classic trick: a plate with rounded corners is a `Hull` of four cylinders (see `examples/bracket.forma`).
@@ -183,6 +189,6 @@ so an AI assistant can read it and fix the code by itself.
 ## Current limitations
 
 - The kernel is mesh-based (like OpenSCAD's): there are no chamfers, fillets on arbitrary edges or STEP export yet.
-- Not yet available: `text`, `minkowski`, `offset`, `polyhedron` and versioned packages (local files only).
+- Not yet available: `text`, 2D SVG/DXF export and versioned packages (local files only).
 - 3MF export (with colours) is available on the website; the command line writes STL only.
 - See [roadmap.md](roadmap.md) for what is planned.

@@ -10,7 +10,7 @@ import {
   openEdges, Poly, pointInOutline, prism2d, primBox, primCone, primSphere, primTorus, pyRound, quality,
   rotAxis, rotX, rotY, rotZ, segmentsFor, signedArea, sliceZ, stretchZ, cleanOutline, Vec2, Vec3, volume,
 } from './geometry.js';
-import { manifoldHull3d } from './manifold.js';
+import { manifoldHull3d, manifoldMinkowski, manifoldOffset2d, manifoldProject, manifoldSlice } from './manifold.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
 import {
@@ -24,7 +24,7 @@ export const COLORS: Record<string, string> = {
   gray: '#8a9099', grey: '#8a9099', silver: '#c4cad2', gold: '#d4a72c',
 };
 
-export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'mirror', 'color', 'extrude', 'revolve'];
+export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'mirror', 'color', 'extrude', 'revolve', 'offset', 'slice', 'project'];
 
 const REQUIRED = Symbol('required');
 type Def<T> = T | typeof REQUIRED;
@@ -219,7 +219,9 @@ export class Interp {
     const table: Record<string, (argv: Arg[], clo: Closure | null, pos: Pos) => Value> = {
       Box: this.bBox, Circle: this.bCircle, Cone: this.bCone, Cylinder: this.bCylinder, Difference: this.bDifference,
       Extrude: this.bExtrude, ForEach: this.bForEach, Hull: this.bHull, Import: this.bImport,
-      Intersection: this.bIntersection, Polygon: this.bPolygon, Rect: this.bRect, Revolve: this.bRevolve,
+      Intersection: this.bIntersection, Minkowski: this.bMinkowski, Offset: this.bOffset,
+      Polygon: this.bPolygon, Polyhedron: this.bPolyhedron, Project: this.bProject,
+      Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
       Sphere: this.bSphere, Torus: this.bTorus, Union: this.bUnion,
       abs: this.bAbs, acos: this.bAcos, asin: this.bAsin, assert: this.bAssert, atan: this.bAtan, atan2: this.bAtan2,
       ceil: this.bCeil, concat: this.bConcat, cos: this.bCos, cross: this.bCross, dot: this.bDot, exp: this.bExp,
@@ -659,6 +661,53 @@ export class Interp {
     return new Shape(primTorus(R, t, seg, Math.max(8, segmentsFor(t))));
   }
 
+  private bPolyhedron(argv: Arg[], _c: Closure | null, pos: Pos): Value {
+    const a = new Args('Polyhedron', argv, pos, ['points', 'faces'], ['points', 'faces']);
+    const rawPts = a.raw('points');
+    const ptsPos = a.at('points');
+    if (!isList(rawPts)) throw new FormaError('Polyhedron: points: must be a list like [[0mm, 0mm, 0mm], ...]', ptsPos);
+    const pts: Vec3[] = rawPts.map((p, i) => {
+      if (!(isList(p) && p.length === 3 && p.every((c) => isQ(c) && (c.dim === null || c.dim === 'len')))) {
+        throw new FormaError(`Polyhedron: point ${i} must be [x, y, z] with three lengths, got ${show(p)}`, ptsPos);
+      }
+      return [(p[0] as Q).v, (p[1] as Q).v, (p[2] as Q).v] as Vec3;
+    });
+    if (pts.length < 4) throw new FormaError('Polyhedron needs at least 4 points', ptsPos);
+    const rawFaces = a.raw('faces');
+    const facesPos = a.at('faces');
+    if (!isList(rawFaces)) throw new FormaError('Polyhedron: faces: must be a list of index lists like [[0, 1, 2], ...]', facesPos);
+    if (rawFaces.length < 4) throw new FormaError('Polyhedron needs at least 4 faces', facesPos);
+    let polys: Poly[] = [];
+    rawFaces.forEach((f, fi) => {
+      if (!isList(f) || f.length < 3) {
+        throw new FormaError(`Polyhedron: face ${fi} must be a list of at least 3 point indices`, facesPos);
+      }
+      const verts: Vec3[] = f.map((idxVal) => {
+        if (!isQ(idxVal) || idxVal.dim !== null || !isWhole(idxVal.v)) {
+          throw new FormaError(`Polyhedron: face ${fi} indices must be whole numbers, got ${show(idxVal)}`, facesPos);
+        }
+        const idx = idxVal.v;
+        if (idx < 0 || idx >= pts.length) {
+          throw new FormaError(`Polyhedron: face ${fi} index ${idx} is out of range (0..${pts.length - 1})`, facesPos);
+        }
+        return pts[idx];
+      });
+      const poly = makePoly(verts);
+      if (poly) polys.push(poly);
+    });
+    if (!polys.length) throw new FormaError('Polyhedron has no valid faces', pos);
+    const holes = openEdges(polys);
+    if (holes === 0 && volume(polys) < -1e-9) {
+      polys = polys.map((p) => p.flipped());
+    } else if (holes > 0) {
+      this.log.push({
+        line: pos[0], kind: 'warning',
+        text: `Polyhedron is not a closed mesh (${holes} open edges) — Difference/Union with it may give wrong results`,
+      });
+    }
+    return new Shape(polys);
+  }
+
   // ---- builtins: combining -----------------------------------------------------------------
 
   private bUnion(argv: Arg[], clo: Closure | null, pos: Pos): Value {
@@ -701,6 +750,16 @@ export class Interp {
     const tris = convexHull3d(pts);
     if (tris === null) throw new FormaError('Hull: the shapes are flat — a 3D hull needs some thickness', pos);
     return new Shape(tris.map((t) => makePoly(t)).filter((p): p is Poly => p !== null));
+  }
+
+  private bMinkowski(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    const shapes = this.children('Minkowski', argv, clo, pos);
+    if (!shapes.length) throw new FormaError('Minkowski needs at least one shape inside { }', pos);
+    const is2d = checkSameKind(shapes, 'Minkowski', pos);
+    if (shapes.length === 1) return shapes[0];
+    const polys = manifoldMinkowski(shapes.map((s) => s.world()), is2d);
+    if (polys === null) throw new FormaError('Minkowski requires closed (manifold) shapes', pos);
+    return new Shape(polys, undefined, undefined, null, is2d);
   }
 
   private bForEach(argv: Arg[], clo: Closure | null, pos: Pos): Value {
@@ -907,12 +966,67 @@ export class Interp {
     return combine(shapes, name, pos);
   }
 
+  private solidChildren(name: string, clo: Closure | null, pos: Pos): Shape {
+    if (clo === null) throw new FormaError(`${name} needs 3D shapes inside { }`, pos);
+    const shapes = this.runClosure(clo);
+    if (!shapes.length) throw new FormaError(`${name} { } is empty`, pos);
+    if (shapes.some((s) => s.is2d)) throw new FormaError(`${name} { } takes 3D shapes (Box, Sphere, Cylinder, ...)`, pos);
+    return combine(shapes, name, pos);
+  }
+
+  private doOffset(shape: Shape, argv: Arg[], pos: Pos): Shape {
+    const a = new Args('offset', argv, pos, ['r', 'delta', 'join', 'miterLimit', 'segments'], ['r']);
+    if (a.has('r') && a.has('delta')) throw new FormaError('offset: give either r: or delta:, not both', pos);
+    if (!a.has('r') && !a.has('delta')) {
+      throw new FormaError("offset needs 'r:' (rounded) or 'delta:' (sharp), like .offset(r: 2mm)", pos);
+    }
+    const isRoundDefault = a.has('r');
+    const amount = isRoundDefault ? a.length('r') : a.length('delta');
+    const joinVal = a.raw('join', new Enum(isRoundDefault ? 'round' : 'miter'));
+    if (!(joinVal instanceof Enum) || !['round', 'miter', 'square'].includes(joinVal.name)) {
+      throw new FormaError('offset: join: must be .round, .miter or .square', a.has('join') ? a.at('join') : pos);
+    }
+    const miterLimit = a.number('miterLimit', 2);
+    if (miterLimit < 2) throw new FormaError('offset: miterLimit: must be at least 2', a.at('miterLimit'));
+    const seg = segmentsFor(Math.max(Math.abs(amount), 1), a.number('segments', null));
+    const polys = manifoldOffset2d(shape.world(), amount, joinVal.name as 'round' | 'miter' | 'square', miterLimit, seg);
+    if (polys === null) throw new FormaError('offset failed — check that the 2D shape is valid', pos);
+    return new Shape(polys, undefined, undefined, null, true);
+  }
+
+  private doSlice(shape: Shape, argv: Arg[], pos: Pos): Shape {
+    const a = new Args('slice', argv, pos, ['z'], ['z']);
+    const z = a.length('z', 0);
+    const polys = manifoldSlice(shape.world(), z);
+    if (polys === null) throw new FormaError('slice requires a closed (manifold) 3D shape', pos);
+    return new Shape(polys, undefined, undefined, null, true);
+  }
+
+  private doProject(shape: Shape, argv: Arg[], pos: Pos): Shape {
+    new Args('project', argv, pos, [], []);
+    const polys = manifoldProject(shape.world());
+    if (polys === null) throw new FormaError('project requires a closed (manifold) 3D shape', pos);
+    return new Shape(polys, undefined, undefined, null, true);
+  }
+
   private bExtrude(argv: Arg[], clo: Closure | null, pos: Pos): Value {
     return this.doExtrude(this.flatChildren('Extrude', clo, pos), argv, pos);
   }
 
   private bRevolve(argv: Arg[], clo: Closure | null, pos: Pos): Value {
     return this.doRevolve(this.flatChildren('Revolve', clo, pos), argv, pos);
+  }
+
+  private bOffset(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    return this.doOffset(this.flatChildren('Offset', clo, pos), argv, pos);
+  }
+
+  private bSlice(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    return this.doSlice(this.solidChildren('Slice', clo, pos), argv, pos);
+  }
+
+  private bProject(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    return this.doProject(this.solidChildren('Project', clo, pos), argv, pos);
   }
 
   // ---- import of files ----------------------------------------------------------------------
@@ -1243,9 +1357,15 @@ export class Interp {
       if (op < 1) cname += pyRound(op * 255).toString(16).padStart(2, '0');
       return obj.derive({ color: cname });
     }
-    if (name === 'extrude' || name === 'revolve') {
+    if (name === 'extrude' || name === 'revolve' || name === 'offset') {
       if (!flat) throw new FormaError(`.${name} works on 2D shapes (Circle, Rect, Polygon); this shape is already 3D`, pos);
-      return name === 'extrude' ? this.doExtrude(obj, argv, pos) : this.doRevolve(obj, argv, pos);
+      if (name === 'extrude') return this.doExtrude(obj, argv, pos);
+      if (name === 'revolve') return this.doRevolve(obj, argv, pos);
+      return this.doOffset(obj, argv, pos);
+    }
+    if (name === 'slice' || name === 'project') {
+      if (flat) throw new FormaError(`.${name} works on 3D shapes; this shape is already 2D`, pos);
+      return name === 'slice' ? this.doSlice(obj, argv, pos) : this.doProject(obj, argv, pos);
     }
     throw new FormaError(`internal: method '${name}'`, pos);
   }

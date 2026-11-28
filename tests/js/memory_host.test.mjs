@@ -55,5 +55,88 @@ const mh = build({
 check('manifold 3D hull', mh.report.ok && mh.report.watertight && mh.report.size_mm[0] > 29.8 && mh.report.size_mm[2] === 10,
   JSON.stringify(mh.report));
 
+// 2D offset
+const offRound = build({
+  host, file: null,
+  source: 'Rect(size: 20mm).offset(r: 3mm).extrude(height: 5mm)',
+});
+check('2D offset(r:) rounded grow', offRound.report.ok && offRound.report.watertight
+  && Math.abs(offRound.report.size_mm[0] - 26) < 0.05 && Math.abs(offRound.report.size_mm[2] - 5) < 0.01,
+  JSON.stringify(offRound.report));
+
+const offMiter = build({
+  host, file: null,
+  source: 'Rect(size: 20mm).offset(delta: -2mm, join: .miter).extrude(height: 4mm)',
+});
+check('2D offset(delta:, join: .miter) shrink', offMiter.report.ok && offMiter.report.watertight
+  && JSON.stringify(offMiter.report.size_mm) === JSON.stringify([16, 16, 4]),
+  JSON.stringify(offMiter.report));
+
+const offErr = build({ host, file: null, source: 'Box(size: 10mm).offset(r: 1mm)' });
+check('offset rejects 3D shape', !offErr.report.ok && offErr.report.error.message.includes('2D shapes'),
+  JSON.stringify(offErr.report.error));
+
+// 3D -> 2D slice & project
+const sl = build({
+  host, file: null,
+  source: 'Cone(r1: 10mm, r2: 0mm, h: 20mm).slice(z: 10mm).extrude(height: 2mm)',
+});
+check('3D slice(z:) cross-section', sl.report.ok && sl.report.watertight
+  && Math.abs(sl.report.size_mm[0] - 10) < 0.1 && sl.report.size_mm[2] === 2,
+  JSON.stringify(sl.report));
+
+const pr = build({
+  host, file: null,
+  source: 'Union { Box(size: 10mm); Box(size: 10mm).at(x: 15mm, z: 20mm) }.project().extrude(height: 3mm)',
+});
+check('3D project() silhouette', pr.report.ok && pr.report.watertight
+  && JSON.stringify(pr.report.size_mm) === JSON.stringify([25, 10, 3]),
+  JSON.stringify(pr.report));
+
+const prErr = build({ host, file: null, source: 'Circle(r: 5mm).project()' });
+check('project rejects 2D shape', !prErr.report.ok && prErr.report.error.message.includes('3D shapes'),
+  JSON.stringify(prErr.report.error));
+
+// Minkowski (3D & 2D)
+const mk3 = build({
+  host, file: null,
+  source: 'Minkowski { Box(size: 10mm); Sphere(r: 2mm) }',
+});
+check('Minkowski 3D rounded box', mk3.report.ok && mk3.report.watertight
+  && Math.abs(mk3.report.size_mm[0] - 14) < 0.1 && Math.abs(mk3.report.size_mm[2] - 14) < 0.1,
+  JSON.stringify(mk3.report));
+
+const mk2 = build({
+  host, file: null,
+  source: 'Minkowski { Rect(size: 10mm); Circle(r: 2mm) }.extrude(height: 3mm)',
+});
+check('Minkowski 2D rounded rect', mk2.report.ok && mk2.report.watertight
+  && Math.abs(mk2.report.size_mm[0] - 14) < 0.1 && mk2.report.size_mm[2] === 3,
+  JSON.stringify(mk2.report));
+
+// Polyhedron (tetrahedron + auto-flip inverted winding + bounds error)
+const ph = build({
+  host, file: null,
+  source: 'Polyhedron(points: [[0mm, 0mm, 0mm], [10mm, 0mm, 0mm], [0mm, 10mm, 0mm], [0mm, 0mm, 10mm]], faces: [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]])',
+});
+check('Polyhedron tetrahedron', ph.report.ok && ph.report.watertight
+  && JSON.stringify(ph.report.size_mm) === JSON.stringify([10, 10, 10])
+  && Math.abs(ph.report.volume_mm3 - 166.7) < 0.2,
+  JSON.stringify(ph.report));
+
+const phFlip = build({
+  host, file: null,
+  source: 'Polyhedron(points: [[0mm, 0mm, 0mm], [10mm, 0mm, 0mm], [0mm, 10mm, 0mm], [0mm, 0mm, 10mm]], faces: [[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]])',
+});
+check('Polyhedron auto-flips inward winding', phFlip.report.ok && phFlip.report.watertight && phFlip.report.volume_mm3 > 166,
+  JSON.stringify(phFlip.report));
+
+const phErr = build({
+  host, file: null,
+  source: 'Polyhedron(points: [[0,0,0],[1,0,0],[0,1,0],[0,0,1]], faces: [[0,1,9],[0,1,3],[1,2,3],[2,0,3]])',
+});
+check('Polyhedron out-of-range face index error', !phErr.report.ok && phErr.report.error.message.includes('out of range'),
+  JSON.stringify(phErr.report.error));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;
