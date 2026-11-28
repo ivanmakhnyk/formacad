@@ -513,6 +513,7 @@ export class Interp {
     switch (k) {
       case 'num': return new Q(e[2], e[3]);
       case 'str': case 'bool': return e[2];
+      case 'fstr': return (e[2] as Node[]).map((part) => show(this.eval(part, env))).join('');
       case 'name': {
         if (env.has(e[2])) return env.lookup(e[2]);
         throw new FormaError(`unknown name '${e[2]}'${suggest(e[2], env.names())}`, pos);
@@ -525,7 +526,18 @@ export class Interp {
       }
       case 'index': {
         const obj = this.eval(e[2], env), idx = this.eval(e[3], env);
-        if (!isList(obj)) throw new FormaError(`only lists can be indexed with [ ], got ${typename(obj)}`, pos);
+        if (typeof obj === 'string') {
+          if (!isQ(idx) || idx.dim !== null || !isWhole(idx.v)) {
+            throw new FormaError(`a text index must be a whole number like [0], got ${show(idx)}`, pos);
+          }
+          const chars = Array.from(obj);
+          const i = idx.v;
+          if (!(i >= 0 && i < chars.length)) {
+            throw new FormaError(`index ${i} is outside the text (it has ${chars.length} characters, so use 0...${Math.max(0, chars.length - 1)})`, pos);
+          }
+          return chars[i];
+        }
+        if (!isList(obj)) throw new FormaError(`only lists and text can be indexed with [ ], got ${typename(obj)}`, pos);
         if (!isQ(idx) || idx.dim !== null || !isWhole(idx.v)) {
           throw new FormaError(`a list index must be a whole number like [0], got ${show(idx)}`, pos);
         }
@@ -663,6 +675,17 @@ export class Interp {
         if (i >= obj.length) throw new FormaError(`this list has ${obj.length} items, so it has no .${name}`, pos);
         return obj[i];
       }
+    }
+    if (typeof obj === 'string') {
+      const chars = Array.from(obj);
+      if (name === 'count') return new Q(chars.length);
+      if (name === 'first' || name === 'last') {
+        if (!chars.length) throw new FormaError('the text is empty', pos);
+        return name === 'first' ? chars[0] : chars[chars.length - 1];
+      }
+      const sm = ['upper', 'lower', 'trim', 'split', 'replace', 'chars', 'contains', 'startsWith', 'endsWith'];
+      if (sm.includes(name)) throw new FormaError(`'${name}' is a method — call it like .${name}(...)`, pos);
+      throw new FormaError(`text has no property '${name}'${suggest(name, ['count', 'first', 'last', ...sm])}`, pos);
     }
     if (isQ(obj) && name in UNITS && UNITS[name][1] === obj.dim) return new Q(obj.v / UNITS[name][0]); // size.mm
     throw new FormaError(`${typename(obj)} has no property '${name}'`, pos);
@@ -1626,6 +1649,59 @@ export class Interp {
         if (keepIt) out.push(x);
       }
       return out;
+    }
+    if (typeof obj === 'string') {
+      if (clo !== null) throw new FormaError(`.${name} on text doesn't take a { } block`, pos);
+      if (name === 'upper' || name === 'lower' || name === 'trim' || name === 'chars') {
+        if (argv.length) throw new FormaError(`.${name}() takes no arguments`, pos);
+        if (name === 'upper') return obj.toUpperCase();
+        if (name === 'lower') return obj.toLowerCase();
+        if (name === 'trim') return obj.trim();
+        return Array.from(obj);
+      }
+      if (name === 'split') {
+        const a = new Args('.split', argv, pos, ['by', 'sep'], ['by']);
+        const sepVal = a.has('by') ? a.raw('by') : a.raw('sep');
+        if (typeof sepVal !== 'string') throw new FormaError('.split needs a separator text, like .split(",")', pos);
+        return sepVal === '' ? Array.from(obj) : obj.split(sepVal);
+      }
+      if (name === 'contains' || name === 'startsWith' || name === 'endsWith') {
+        const a = new Args('.' + name, argv, pos, ['text'], ['text']);
+        const sub = a.raw('text');
+        if (typeof sub !== 'string') throw new FormaError(`.${name} needs text`, pos);
+        if (name === 'contains') return obj.includes(sub);
+        if (name === 'startsWith') return obj.startsWith(sub);
+        return obj.endsWith(sub);
+      }
+      if (name === 'replace') {
+        const a = new Args('.replace', argv, pos, ['old', 'with', 'regex', 'pattern', 'flags'], ['old', 'with']);
+        const repl = a.raw('with');
+        if (typeof repl !== 'string') throw new FormaError('.replace needs replacement text (with: "...")', pos);
+        if (a.has('regex') || a.has('pattern')) {
+          if (a.has('old')) throw new FormaError('.replace: use either old: or regex:, not both', pos);
+          const pat = a.has('regex') ? a.raw('regex') : a.raw('pattern');
+          if (typeof pat !== 'string') throw new FormaError('.replace: regex: must be text', pos);
+          const flags = a.raw('flags', 'g');
+          if (typeof flags !== 'string') throw new FormaError('.replace: flags: must be text like "gi"', pos);
+          try {
+            return obj.replace(new RegExp(pat, flags), repl);
+          } catch (e: any) {
+            throw new FormaError(`.replace: invalid regular expression '${pat}': ${e?.message ?? e}`, pos);
+          }
+        }
+        const old = a.raw('old');
+        if (typeof old !== 'string') throw new FormaError('.replace needs text to find, like .replace("a", "b") or .replace(regex: "\\\\d+", with: "#")', pos);
+        return old === '' ? obj : obj.split(old).join(repl);
+      }
+      const sm = ['upper', 'lower', 'trim', 'split', 'replace', 'chars', 'contains', 'startsWith', 'endsWith'];
+      throw new FormaError(`text has no method '${name}'${suggest(name, sm)}. Available: ${sm.join(', ')}`, pos);
+    }
+    if (isList(obj) && name === 'join') {
+      if (clo !== null) throw new FormaError(".join doesn't take a { } block", pos);
+      const a = new Args('.join', argv, pos, ['by', 'sep'], ['by']);
+      const sep = a.has('by') ? a.raw('by') : a.has('sep') ? a.raw('sep') : '';
+      if (typeof sep !== 'string') throw new FormaError('.join separator must be text, like .join(", ")', pos);
+      return obj.map(show).join(sep);
     }
     if (!(obj instanceof Shape)) {
       if (isList(obj) && obj.length && obj.every((x) => x instanceof Shape) && SHAPE_METHODS.includes(name)) {

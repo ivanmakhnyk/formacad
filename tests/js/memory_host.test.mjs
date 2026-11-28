@@ -534,5 +534,37 @@ check('param range unit mismatch fails clearly',
   !pUnitErr.report.ok && pUnitErr.report.error.message.includes("units don't match"),
   JSON.stringify(pUnitErr.report.error));
 
+// String interpolation, concatenation, methods, indexing, and regex replace
+const strOps = build({
+  host, file: null,
+  source: [
+    'let size = 3',
+    'let w = 20mm',
+    'let s1 = "M\\(size)-\\(w)"',
+    'assert(s1 == "M3-20mm", "interp failed: " + s1)',
+    'assert(("  forma  ").trim().upper() == "FORMA", "trim/upper failed")',
+    'assert("HELLO".lower() == "hello", "lower failed")',
+    'assert("Привіт".count == 6 && "Привіт"[0] == "П" && "Привіт".last == "т", "unicode count/index failed")',
+    'assert("a,b,c".split(",").join("-") == "a-b-c", "split/join failed")',
+    'assert("abc".chars().count == 3, "chars failed")',
+    'assert("M3x12".contains("3x") && "M3x12".startsWith("M3") && "M3x12".endsWith("12"), "predicates failed")',
+    'assert("a-b-a".replace("a", "X") == "X-b-X", "plain replace failed")',
+    'assert("M3 x 12mm".replace(regex: "\\\\d+", with: "#") == "M# x #mm", "regex replace failed")',
+    'assert("Foo-42".replace(regex: "([a-z]+)-(\\\\d+)", with: "$2:$1", flags: "gi") == "42:Foo", "regex groups/flags failed")',
+    'Text(s1, size: 8mm).extrude(height: 2mm)',
+  ].join('\n'),
+});
+check('string interpolation, methods, indexing, and regex replace',
+  strOps.report.ok && strOps.report.watertight,
+  JSON.stringify(strOps.report.error ?? strOps.report));
+
+const strBadRegex = build({
+  host, file: null,
+  source: 'let s = "abc".replace(regex: "[unclosed", with: "x")\nBox(size: 10mm)',
+});
+check('invalid regex in .replace reports clear error',
+  !strBadRegex.report.ok && strBadRegex.report.error.message.includes('invalid regular expression'),
+  JSON.stringify(strBadRegex.report.error));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

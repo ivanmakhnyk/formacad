@@ -1,5 +1,5 @@
 import { FormaError, Pos } from './errors.js';
-import { Tok } from './lexer.js';
+import { lex, Tok } from './lexer.js';
 
 /**
  * AST nodes are arrays: [kind, pos, ...fields] — the same shape as in the Python reference engine.
@@ -379,6 +379,19 @@ export class Parser {
     const k = tok.kind;
     if (k === 'num') return ['num', tok.pos, tok.val[0], tok.val[1]];
     if (k === 'str') return ['str', tok.pos, tok.val];
+    if (k === 'fstr') {
+      const parts = (tok.val as Array<{ kind: 'lit'; text: string } | { kind: 'expr'; text: string; pos: Pos }>).map((part) => {
+        if (part.kind === 'lit') return ['str', tok.pos, part.text];
+        if (!part.text.trim()) throw new FormaError('empty interpolation \\() inside text', part.pos);
+        const sub = new Parser(lex(part.text, part.pos[2]));
+        const expr = sub.expr();
+        if (sub.peek().kind !== 'eof') {
+          throw new FormaError(`unexpected ${sub.peek().desc()} inside \\( ... )`, part.pos);
+        }
+        return expr;
+      });
+      return ['fstr', tok.pos, parts];
+    }
     if (k === 'kw' && (tok.val === 'true' || tok.val === 'false')) return ['bool', tok.pos, tok.val === 'true'];
     if (k === 'id') return ['name', tok.pos, tok.val];
     if (k === 'op') {

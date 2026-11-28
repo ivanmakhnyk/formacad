@@ -15,7 +15,7 @@ const isDigit = (c: string) => c >= '0' && c <= '9';
 const isAlpha = (c: string) => /^\p{L}$/u.test(c);
 const isAlnum = (c: string) => /^[\p{L}\p{N}]$/u.test(c);
 
-export type TokKind = 'num' | 'str' | 'id' | 'kw' | 'op' | 'eof';
+export type TokKind = 'num' | 'str' | 'fstr' | 'id' | 'kw' | 'op' | 'eof';
 
 export class Tok {
   constructor(public kind: TokKind, public val: any, public pos: Pos, public nl: boolean) {}
@@ -23,6 +23,7 @@ export class Tok {
   desc(): string {
     if (this.kind === 'eof') return 'end of file';
     if (this.kind === 'str') return `text "${this.val}"`;
+    if (this.kind === 'fstr') return 'interpolated text';
     if (this.kind === 'num') return `number '${this.val[2]}'`;
     return `'${this.val}'`;
   }
@@ -82,10 +83,41 @@ export function lex(source: string, file: string | null = null): Tok[] {
     } else if (c === '"') {
       i++;
       const buf: string[] = [];
+      let parts: Array<{ kind: 'lit'; text: string } | { kind: 'expr'; text: string; pos: Pos }> | null = null;
       for (;;) {
         if (i >= n || src[i] === '\n') throw new FormaError('text started with " is never closed', pos);
         if (src[i] === '\\' && i + 1 < n) {
           const e = src[i + 1];
+          if (e === '(') {
+            if (!parts) parts = [];
+            if (buf.length) { parts.push({ kind: 'lit', text: buf.join('') }); buf.length = 0; }
+            const exprPos: Pos = [line, col + (i - start) + 2, file];
+            i += 2;
+            const eBuf: string[] = [];
+            let depth = 1;
+            let inStr = false;
+            while (i < n && depth > 0) {
+              if (src[i] === '\n') throw new FormaError('unclosed \\( ... ) inside text', exprPos);
+              if (inStr) {
+                if (src[i] === '\\' && i + 1 < n) { eBuf.push(src[i], src[i + 1]); i += 2; continue; }
+                if (src[i] === '"') inStr = false;
+                eBuf.push(src[i]);
+                i++;
+                continue;
+              }
+              if (src[i] === '"') { inStr = true; eBuf.push(src[i]); i++; continue; }
+              if (src[i] === '(') depth++;
+              else if (src[i] === ')') {
+                depth--;
+                if (depth === 0) { i++; break; }
+              }
+              eBuf.push(src[i]);
+              i++;
+            }
+            if (depth !== 0) throw new FormaError('unclosed \\( ... ) inside text', exprPos);
+            parts.push({ kind: 'expr', text: eBuf.join(''), pos: exprPos });
+            continue;
+          }
           buf.push(e === 'n' ? '\n' : e === 't' ? '\t' : e);
           i += 2;
           continue;
@@ -94,7 +126,12 @@ export function lex(source: string, file: string | null = null): Tok[] {
         buf.push(src[i]);
         i++;
       }
-      toks.push(new Tok('str', buf.join(''), pos, nl));
+      if (parts) {
+        if (buf.length) parts.push({ kind: 'lit', text: buf.join('') });
+        toks.push(new Tok('fstr', parts, pos, nl));
+      } else {
+        toks.push(new Tok('str', buf.join(''), pos, nl));
+      }
     } else if (isAlpha(c) || c === '_') {
       while (i < n && (isAlnum(src[i]) || src[i] === '_')) i++;
       const word = src.slice(start, i).join('');

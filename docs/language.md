@@ -191,6 +191,21 @@ sizes.map { s in s * 2 }    sizes.filter { s in s > 15mm }    concat(a, b)
 Note: `+` and `-` on lists work element by element, like vectors (`[1mm, 2mm] + [3mm, 4mm]` = `[4mm, 6mm]`).
 To join lists, use `concat`.
 
+### Text & strings
+```swift
+let label = "M\(size) — \(width)x\(depth)"       // Swift-style \(expr) interpolation
+let full  = "Part " + label                      // + concatenation with values or strings
+
+label.count    label[0]    label.first    label.last
+"  Forma  ".trim().upper()                       // "FORMA"
+"A,B,C".split(",").join(" · ")                   // "A · B · C"
+"abc".chars()                                    // ["a", "b", "c"]
+"M3x12".contains("M3")                           // true (also .startsWith, .endsWith)
+"v1-old".replace("old", "new")                   // "v1-new" (plain replace)
+"M3 x 12mm".replace(regex: "\\d+", with: "#")    // "M# x #mm" (RegExp; default flags: "g")
+"foo-12".replace(regex: "([a-z]+)-(\\d+)", with: "$2:$1", flags: "gi")
+```
+
 ## Functions and components
 ```swift
 func hyp(a: Length, b: Length) -> Length {   // a function returns a value
