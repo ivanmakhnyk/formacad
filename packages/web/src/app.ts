@@ -2,7 +2,7 @@
 
 import { CodeEditor } from './editor.js';
 import { Viewer, ViewName } from './viewer.js';
-import type { BuildRequest, BuildResponse } from './protocol.js';
+import type { BuildRequest, BuildResponse, WorkerResponse } from './protocol.js';
 import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
 import { decodeProject, encodeProject } from './share.js';
 import { escapeHtml } from './highlight.js';
@@ -220,7 +220,15 @@ class Playground {
     }
     if (!this.worker) {
       this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-      this.worker.onmessage = (e: MessageEvent<BuildResponse>) => this.onResult(e.data);
+      this.worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
+        if ('export2d' in e.data) {
+          const { export2d, bytes, error } = e.data;
+          if (error || !bytes) this.toast('2D export failed: ' + (error || 'unknown error'));
+          else download(this.baseName() + '.' + export2d, bytes, export2d === 'svg' ? 'image/svg+xml' : 'application/dxf');
+          return;
+        }
+        this.onResult(e.data);
+      };
       this.worker.onerror = (e) => {
         this.busy = false;
         this.setBusy(false);
@@ -388,6 +396,7 @@ class Playground {
     const m = this.lastMesh;
     if (kind === 'stl') download(this.baseName() + '.stl', stlFromMesh(m.positions, m.normals), 'model/stl');
     if (kind === '3mf') download(this.baseName() + '.3mf', threeMfFromMesh(m.positions, m.triangleColors, this.baseName(), DEFAULT_COLOR), 'model/3mf');
+    if (kind === 'svg' || kind === 'dxf') this.worker?.postMessage({ export2d: kind });
   }
 
   private async share(): Promise<void> {

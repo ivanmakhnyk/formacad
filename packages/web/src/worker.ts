@@ -1,19 +1,37 @@
 // Runs the Forma engine in a Web Worker so the page stays responsive during long builds.
 
-import { build, MemoryHost } from '../../core/src/index.js';
-import type { BuildRequest, BuildResponse } from './protocol.js';
+import { build, dxfBytes, MemoryHost, Poly, svgBytes } from '../../core/src/index.js';
+import type { BuildResponse, Export2dResponse, WorkerRequest } from './protocol.js';
 import { PROJECT_ROOT } from './protocol.js';
 
 const ctx: any = self;
+let lastPolys: Poly[] | null = null;
+let lastIs2d = false;
 
-ctx.onmessage = (ev: MessageEvent<BuildRequest>) => {
-  const req = ev.data;
+ctx.onmessage = (ev: MessageEvent<WorkerRequest>) => {
+  const msg = ev.data;
+  if ('export2d' in msg) {
+    let res: Export2dResponse;
+    try {
+      if (!lastPolys) throw new Error('no model to export');
+      const bytes = msg.export2d === 'svg' ? svgBytes(lastPolys, lastIs2d) : dxfBytes(lastPolys, lastIs2d);
+      res = { export2d: msg.export2d, bytes };
+      ctx.postMessage(res, [bytes.buffer]);
+    } catch (e: any) {
+      res = { export2d: msg.export2d, error: String(e?.msg ?? e?.message ?? e) };
+      ctx.postMessage(res);
+    }
+    return;
+  }
+  const req = msg;
   const files: Record<string, string | Uint8Array> = {};
   for (const [rel, data] of Object.entries(req.files)) files[PROJECT_ROOT + rel] = data;
   let res: BuildResponse;
   try {
     const host = new MemoryHost(files, PROJECT_ROOT);
-    const { report, polys } = build({ host, file: PROJECT_ROOT + req.main, defines: req.defines, quality: req.quality });
+    const { report, polys, is2d } = build({ host, file: PROJECT_ROOT + req.main, defines: req.defines, quality: req.quality });
+    lastPolys = report.ok ? polys : null;
+    lastIs2d = Boolean(is2d);
     if (report.error?.file) report.error.file = report.error.file.replace(PROJECT_ROOT, '');
     res = { id: req.id, report };
     if (report.ok && polys) {

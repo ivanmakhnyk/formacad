@@ -162,6 +162,8 @@ page({
         <div class="menu-items">
           <button data-export="stl">STL<small>For any slicer</small></button>
           <button data-export="3mf">3MF<small>Keeps colours, for multi-colour printing</small></button>
+          <button data-export="svg">SVG<small>2D outline in mm, for laser cutters</small></button>
+          <button data-export="dxf">DXF<small>2D CAD outline in mm (AutoCAD R12)</small></button>
           <button data-export="png">PNG<small>Picture of the current view</small></button>
           <button data-export="forma">.forma<small>The code of the open file</small></button>
         </div>

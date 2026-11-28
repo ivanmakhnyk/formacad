@@ -11,7 +11,7 @@ Status as of November 2026. Update this file when a feature lands.
 - Manifold WASM geometry backend in the TypeScript engine (fast guaranteed-manifold booleans, hulls, offsets, slices, projections, Minkowski sums).
 - Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.mirror`, `.color`; size, volume, area, bbox.
 - Import: STL, OBJ (+MTL colours), SVG, 3MF (with colours).
-- Output: STL and 3MF with colours (CLI and website), JSON report, watertight check,
+- Output: STL, 3MF with colours, and 2D SVG/DXF in mm (CLI and website), JSON report, watertight check,
   4-view preview picture (Python engine).
 - Two engines with identical behaviour (Python reference, TypeScript main) and shared tests.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, parameter sliders, export, share links),

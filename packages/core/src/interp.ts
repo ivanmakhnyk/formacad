@@ -241,7 +241,7 @@ export class Interp {
 
   // ---- running -------------------------------------------------------------------------
 
-  run(prog: Node[]): Shape {
+  run(prog: Node[], allow2d = false): Shape {
     const declared = prog.filter((st) => st[0] === 'param').map((st) => st[2]);
     for (const name of this.overrides.keys()) {
       if (!declared.includes(name)) throw new FormaError(`-D ${name}: there is no 'param ${name}' in the file${suggest(name, declared)}`);
@@ -252,7 +252,7 @@ export class Interp {
     if (this.exported !== null) result = this.exported;
     else if (!top.length) throw new FormaError("the file doesn't create any shapes — write a shape like Sphere(r: 10mm), or use 'export'");
     else result = combine(top, 'the file', null);
-    if (result.is2d) {
+    if (result.is2d && !allow2d) {
       throw new FormaError('the result is a flat 2D shape, which cannot be printed — make it 3D with .extrude(height: 5mm) or .revolve()');
     }
     return result;

@@ -7,6 +7,7 @@ The complete description of the language. For a short project overview, see the 
 ```bash
 node build/cli/src/forma.js examples/snowman.forma                      # writes examples/snowman.stl
 node build/cli/src/forma.js examples/snowman.forma -o snowman.3mf       # writes 3MF with colours
+node build/cli/src/forma.js examples/keychain.forma -o keychain.svg     # writes 2D SVG (or .dxf) in mm
 node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm   # override a param
 node build/cli/src/forma.js examples/twisted_vase.forma -D twist=180deg # twist it more
 node build/cli/src/forma.js model.forma --check --json                  # check only, JSON report (for tools and AI)
@@ -190,5 +191,5 @@ so an AI assistant can read it and fix the code by itself.
 ## Current limitations
 
 - The kernel is mesh-based (like OpenSCAD's): there are no chamfers, fillets on arbitrary edges or STEP export yet.
-- Not yet available: `text`, 2D SVG/DXF export and versioned packages (local files only).
+- Not yet available: `text` and versioned packages (local files only).
 - See [roadmap.md](roadmap.md) for what is planned.

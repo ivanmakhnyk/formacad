@@ -2,7 +2,7 @@
 // Forma command line — the same options and JSON report as the Python reference engine.
 //   node forma.js model.forma [-o out.stl] [-D name=value]... [--quality draft|normal|fine] [--check] [--json]
 
-import { build, BuildReport, FormaError, Host, parseDefine, relative, stlBytes, threeMfBytes } from '../../core/src/index.js';
+import { build, BuildReport, dxfBytes, FormaError, Host, parseDefine, relative, stlBytes, svgBytes, threeMfBytes } from '../../core/src/index.js';
 
 const proc: any = (globalThis as any).process;
 const fs: any = proc.getBuiltinModule('fs');
@@ -27,7 +27,7 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
-  -o, --output OUTPUT   STL or 3MF output path (default: .stl next to the source)
+  -o, --output OUTPUT   STL, 3MF, SVG or DXF output path (default: .stl next to the source)
   -D DEFINES            override a param: -D size=40mm
   --quality {draft,normal,fine}
   --check               evaluate only, don't write files
@@ -65,7 +65,10 @@ function main(argv: string[]): number {
 
   const report: BuildReport & { file: string; output?: string | null; preview?: null } = { ok: false, file };
   const abs = toSlash(nodePath.resolve(file));
+  const outExt = (output ?? '').toLowerCase();
+  const is2dExport = !check && (outExt.endsWith('.svg') || outExt.endsWith('.dxf'));
   let polys: import('../../core/src/index.js').Poly[] | null = null;
+  let is2d = false;
   try {
     const defs: Record<string, string> = {};
     for (const d of defines) {
@@ -75,9 +78,10 @@ function main(argv: string[]): number {
     if (!diskHost.isFile(abs)) {
       report.error = { message: `[Errno 2] No such file or directory: '${file}'`, line: null, column: null, file: null };
     } else {
-      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any });
+      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport });
       Object.assign(report, result.report);
       polys = result.polys;
+      is2d = Boolean(result.is2d);
     }
   } catch (e) {
     if (!(e instanceof FormaError)) throw e;
@@ -87,9 +91,14 @@ function main(argv: string[]): number {
     let out: string | null = null;
     if (!check) {
       out = output ?? file.replace(/\.[^./\\]*$/, '') + '.stl';
-      if (out.toLowerCase().endsWith('.3mf')) {
+      const lower = out.toLowerCase();
+      if (lower.endsWith('.3mf')) {
         const name = nodePath.basename(out).replace(/\.3mf$/i, '') || 'Forma model';
         fs.writeFileSync(out, threeMfBytes(polys!, name));
+      } else if (lower.endsWith('.svg')) {
+        fs.writeFileSync(out, svgBytes(polys!, is2d));
+      } else if (lower.endsWith('.dxf')) {
+        fs.writeFileSync(out, dxfBytes(polys!, is2d));
       } else {
         fs.writeFileSync(out, stlBytes(polys!));
       }

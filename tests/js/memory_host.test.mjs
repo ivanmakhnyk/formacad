@@ -1,6 +1,6 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
-import { build, isManifoldReady, MemoryHost, stlBytes, threeMfBytes } from '../../build/core/src/index.js';
+import { build, dxfText, isManifoldReady, MemoryHost, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
 
 const host = new MemoryHost({
   '/project/lib/parts.forma': 'func half(x: Length) -> Length { x / 2 }\ncomponent Peg(h: Length = 5mm) { Cylinder(d: 4mm, h: h) }',
@@ -152,6 +152,32 @@ check('3MF export round-trip preserves geometry & colors',
   && JSON.stringify(m3Back.report.size_mm) === JSON.stringify([10, 10, 16])
   && m3Colors.has('#d64541') && m3Colors.has('#3a78c9'),
   JSON.stringify({ report: m3Back.report, colors: [...m3Colors] }));
+
+// 2D SVG & DXF export (with hole) + SVG round-trip
+const plate2d = build({
+  host, file: null, allow2d: true,
+  source: 'Difference { Rect(size: 30mm); Circle(r: 5mm) }',
+});
+check('allow2d builds flat 2D shape', plate2d.report.ok && plate2d.is2d === true, JSON.stringify(plate2d.report));
+
+const svgOut = svgText(plate2d.polys, true);
+const svgHost = new MemoryHost({ '/p/plate.svg': svgOut, '/p/main.forma': 'Import("plate.svg").extrude(height: 4mm)' }, '/p/');
+const svgBack = build({ host: svgHost, file: '/p/main.forma' });
+check('SVG export round-trip preserves size & hole',
+  svgBack.report.ok && svgBack.report.watertight
+  && Math.abs(svgBack.report.size_mm[0] - 30) < 0.05 && Math.abs(svgBack.report.size_mm[1] - 30) < 0.05
+  && svgBack.report.size_mm[2] === 4 && Math.abs(svgBack.report.volume_mm3 - 3290) < 25,
+  JSON.stringify(svgBack.report));
+
+const dxfOut = dxfText(plate2d.polys, true);
+const polyCount = (dxfOut.match(/\nPOLYLINE\n/g) ?? []).length;
+check('DXF export R12 with outer + hole polylines',
+  dxfOut.includes('AC1009') && dxfOut.includes('$INSUNITS') && polyCount === 2 && dxfOut.trimEnd().endsWith('EOF'),
+  `polylines=${polyCount}`);
+
+const svg3d = svgText(m3.polys, false);
+check('SVG export auto-projects 3D shape', svg3d.includes('width="10mm"') && svg3d.includes('height="10mm"'),
+  svg3d.slice(0, 180));
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

@@ -21,6 +21,7 @@ export type { LogEntry } from './interp.js';
 export { Shape, Q, show, typename } from './values.js';
 export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
 export { threeMfBytes } from './threemf.js';
+export { svgText, svgBytes, dxfText, dxfBytes } from './export2d.js';
 export { isManifoldReady } from './manifold.js';
 export type { Vec3, QualityName } from './geometry.js';
 export { MemoryHost, normalize, join, dirname, basename, relative, isAbsolute } from './host.js';
@@ -37,6 +38,8 @@ export interface BuildOptions {
   /** Param overrides as written on the command line: { height: "120mm" }. */
   defines?: Record<string, string>;
   quality?: QualityName;
+  /** Allow flat 2D results (e.g. when exporting to SVG or DXF). */
+  allow2d?: boolean;
 }
 
 export interface BuildError { message: string; line: number | null; column: number | null; file: string | null }
@@ -59,6 +62,8 @@ export interface BuildResult {
   report: BuildReport;
   /** The finished mesh (T-junctions repaired), when ok. */
   polys: Poly[] | null;
+  /** True if the built result is a flat 2D shape (only when allow2d is true). */
+  is2d?: boolean;
 }
 
 function parseOverride(host: Host, name: string, text: string): Value {
@@ -84,7 +89,7 @@ export function build(opts: BuildOptions): BuildResult {
     const overrides = new Map<string, Value>();
     for (const [name, text] of Object.entries(opts.defines ?? {})) overrides.set(name, parseOverride(opts.host, name, text));
     const interp = new Interp({ host: opts.host, path: opts.file, overrides });
-    const shape = interp.run(new Parser(lex(source, opts.file)).program());
+    const shape = interp.run(new Parser(lex(source, opts.file)).program(), Boolean(opts.allow2d));
     let polys = shape.world();
     const bb = bboxOf(polys);
     if (bb === null) throw new FormaError('the result is empty — check your Difference/Intersection');
@@ -97,6 +102,7 @@ export function build(opts: BuildOptions): BuildResult {
     for (const [k, v] of interp.params) params[k] = show(v);
     return {
       polys,
+      is2d: shape.is2d,
       report: {
         ok: true,
         size_mm: [0, 1, 2].map((k) => pyRoundTo(bb[1][k] - bb[0][k], 3)) as [number, number, number],

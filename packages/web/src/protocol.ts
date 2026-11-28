@@ -26,4 +26,17 @@ export interface BuildResponse {
   crash?: string;
 }
 
+export interface Export2dRequest {
+  export2d: 'svg' | 'dxf';
+}
+
+export interface Export2dResponse {
+  export2d: 'svg' | 'dxf';
+  bytes?: Uint8Array;
+  error?: string;
+}
+
+export type WorkerRequest = BuildRequest | Export2dRequest;
+export type WorkerResponse = BuildResponse | Export2dResponse;
+
 export const PROJECT_ROOT = '/project/';

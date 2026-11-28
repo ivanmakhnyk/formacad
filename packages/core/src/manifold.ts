@@ -4,7 +4,7 @@
 // or if an input mesh is non-manifold (e.g., an unclosed imported STL/OBJ).
 
 import type { CrossSection, JoinType, Manifold, ManifoldToplevel } from 'manifold-3d';
-import { Poly, Vec3 } from './geometry.js';
+import { Poly, Vec2, Vec3 } from './geometry.js';
 
 let wasm: ManifoldToplevel | null = null;
 const colorToId = new Map<string | null, number>();
@@ -403,5 +403,25 @@ export function manifoldMinkowski(sets: Poly[][], is2d: boolean): Poly[] | null 
   } finally {
     if (cs) try { cs.delete(); } catch { /* ignore */ }
     disposeAll(allocated);
+  }
+}
+
+/** Extract 2D contours (Vec2[][], outer CCW / hole CW) from a 2D prism or 3D projection. */
+export function manifoldContours2d(polys: Poly[], is2d: boolean): Vec2[][] | null {
+  if (!wasm) return null;
+  if (!polys.length) return [];
+  let m: Manifold | null = null;
+  let cs: CrossSection | null = null;
+  try {
+    m = polysToManifold(polys);
+    if (!m) return null;
+    cs = is2d ? m.slice(0.5) : m.project();
+    if (cs.isEmpty()) return [];
+    return cs.toPolygons() as Vec2[][];
+  } catch {
+    return null;
+  } finally {
+    if (cs) try { cs.delete(); } catch { /* ignore */ }
+    if (m) try { m.delete(); } catch { /* ignore */ }
   }
 }
