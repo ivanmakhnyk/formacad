@@ -97,7 +97,27 @@ export class Parser {
         this.next();
         const name = this.expectId(`a name after ${kw}`).val;
         this.expectOp('=', ` after '${kw} ${name}'`);
-        return [kw, tok.pos, name, this.expr()];
+        const valExpr = this.expr();
+        let constraint: any = null;
+        if (kw === 'param' && !this.peek().nl && this.peek().kind === 'kw' && this.peek().val === 'in') {
+          this.next();
+          const spec = this.expr();
+          if (spec[0] === 'range') {
+            if (!spec[4]) throw new FormaError("use inclusive '...' for param ranges (for example 10mm...50mm)", spec[1]);
+            let stepExpr: Node | null = null;
+            if (!this.peek().nl && this.isOp(',')) {
+              this.next();
+              const label = this.expectId("expected 'step:' after ',' in param range");
+              if (label.val !== 'step') throw new FormaError(`unknown param option '${label.val}' (expected 'step')`, label.pos);
+              this.expectOp(':', " after 'step'");
+              stepExpr = this.expr();
+            }
+            constraint = { kind: 'range', min: spec[2], max: spec[3], step: stepExpr };
+          } else {
+            constraint = { kind: 'options', expr: spec };
+          }
+        }
+        return [kw, tok.pos, name, valExpr, constraint];
       }
       if (kw === 'component') {
         this.next();

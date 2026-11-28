@@ -46,6 +46,7 @@ class Playground {
   private active = 'main.forma';
   private defines: Record<string, string> = {};
   private paramValues: Record<string, string> = {};
+  private paramMetaKey = '';
   private manifest: Manifest = { examples: [], library: [] };
   private lastMesh: BuildResponse['mesh'] | null = null;
   private lastLayers: LayerTransfer[] = [];
@@ -343,7 +344,7 @@ class Playground {
       + `<span>${(r.volume_mm3! / 1000).toFixed(1)} cm³</span><span>${r.triangles!.toLocaleString('en')} triangles</span>`
       + `<span class="${r.watertight ? 'ok' : 'warn'}">${r.watertight ? '✓ ready to print' : `⚠ ${r.open_edges} open edges`}</span>`
       + `<span class="muted">${r.seconds!.toFixed(2)} s</span>`;
-    this.renderParams(r.params ?? {});
+    this.renderParams(r.params ?? {}, (r as any).param_meta ?? {});
     this.showConsole((r.log ?? []).map((e) => ({ kind: e.kind ?? 'print', text: `line ${e.line}: ${e.text}`, line: e.line })));
   }
 
@@ -419,13 +420,15 @@ class Playground {
     });
   }
 
-  private renderParams(params: Record<string, string>): void {
+  private renderParams(params: Record<string, string>, meta: Record<string, { min?: string; max?: string; step?: string; options?: string[] }> = {}): void {
     const names = Object.keys(params);
     const panel = $('#params-panel');
     panel.hidden = !names.length;
     const box = $('#params');
-    const sameSet = names.join('|') === Object.keys(this.paramValues).join('|') && box.childElementCount;
+    const metaKey = JSON.stringify(meta);
+    const sameSet = names.join('|') === Object.keys(this.paramValues).join('|') && metaKey === this.paramMetaKey && box.childElementCount;
     this.paramValues = { ...params };
+    this.paramMetaKey = metaKey;
     if (sameSet) {
       for (const n of names) { // keep the controls (and the focus); only refresh the shown values
         const out = box.querySelector(`[data-out="${n}"]`);
@@ -433,12 +436,18 @@ class Playground {
       }
       return;
     }
-    box.innerHTML = names.map((n) => this.paramControl(n, params[n])).join('')
+    box.innerHTML = names.map((n) => this.paramControl(n, params[n], meta[n])).join('')
       + '<button class="link" id="params-reset">Reset to the values in the code</button>';
   }
 
-  private paramControl(name: string, value: string): string {
+  private paramControl(name: string, value: string, meta?: { min?: string; max?: string; step?: string; options?: string[] }): string {
     const id = `param-${name}`;
+    if (meta?.options && meta.options.length) {
+      const opts = meta.options.map((o) => `<option value="${escapeHtml(o)}"${o === value ? ' selected' : ''}>${escapeHtml(o)}</option>`).join('');
+      return `<label class="param" for="${id}"><span>${escapeHtml(name)}</span>`
+        + `<select id="${id}" data-param="${name}" data-kind="select">${opts}</select>`
+        + `<output data-out="${name}">${escapeHtml(value)}</output></label>`;
+    }
     const m = /^(-?\d+(?:\.\d+)?)(mm|deg|mm²|mm³)?$/.exec(value);
     if (value === 'true' || value === 'false') {
       return `<label class="param"><span>${escapeHtml(name)}</span><input type="checkbox" data-param="${name}" data-kind="bool" ${value === 'true' ? 'checked' : ''}><output data-out="${name}">${value}</output></label>`;
@@ -449,9 +458,13 @@ class Playground {
     const v = parseFloat(m[1]);
     const unit = m[2] === 'mm²' || m[2] === 'mm³' ? '' : (m[2] ?? '');
     const isInt = !m[2] && Number.isInteger(v);
-    const max = unit === 'deg' ? Math.max(360, v) : Math.max(Math.abs(v) * 3, v + 10, 1);
-    const min = v < 0 ? -max : 0;
-    const step = isInt ? 1 : Math.abs(v) >= 20 ? 1 : 0.1;
+    const parseNum = (s?: string) => (s ? parseFloat(s) : NaN);
+    const metaMin = parseNum(meta?.min);
+    const metaMax = parseNum(meta?.max);
+    const metaStep = parseNum(meta?.step);
+    const max = Number.isFinite(metaMax) ? metaMax : (unit === 'deg' ? Math.max(360, v) : Math.max(Math.abs(v) * 3, v + 10, 1));
+    const min = Number.isFinite(metaMin) ? metaMin : (v < 0 ? -max : 0);
+    const step = Number.isFinite(metaStep) ? metaStep : (isInt ? 1 : Math.abs(v) >= 20 ? 1 : 0.1);
     return `<label class="param" for="${id}"><span>${escapeHtml(name)}</span>`
       + `<input type="range" id="${id}" data-param="${name}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${v}">`
       + `<output data-out="${name}">${escapeHtml(value)}</output></label>`;
@@ -576,7 +589,7 @@ class Playground {
       if (!name) return;
       let value: string;
       if (inp.dataset.kind === 'bool') value = inp.checked ? 'true' : 'false';
-      else if (inp.dataset.kind === 'expr') value = inp.value;
+      else if (inp.dataset.kind === 'expr' || inp.dataset.kind === 'select') value = inp.value;
       else value = inp.value + (inp.dataset.unit ?? '');
       this.defines[name] = value;
       const out = $('#params').querySelector(`[data-out="${name}"]`);

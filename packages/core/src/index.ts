@@ -7,7 +7,7 @@
 import { FormaError } from './errors.js';
 import { lex } from './lexer.js';
 import { Parser } from './parser.js';
-import { Interp, LogEntry } from './interp.js';
+import { Interp, LogEntry, ParamMeta } from './interp.js';
 import { bboxOf, csgUnion, fixTJunctions, openEdges, Poly, pyRoundTo, QualityName, setQuality, triangleCount, volume } from './geometry.js';
 import { Host, readText } from './host.js';
 import { BUILTIN_LAYERS, LayerValue, show, Value } from './values.js';
@@ -18,7 +18,7 @@ export type { Pos } from './errors.js';
 export { lex, Tok } from './lexer.js';
 export { Parser } from './parser.js';
 export { Interp, COLORS, SHAPE_METHODS } from './interp.js';
-export type { LogEntry } from './interp.js';
+export type { LogEntry, ParamMeta } from './interp.js';
 export { Shape, FontValue, LayerValue, BUILTIN_LAYERS, Q, show, typename } from './values.js';
 export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
 export { threeMfBytes } from './threemf.js';
@@ -72,6 +72,7 @@ export interface BuildReport {
   open_edges?: number;
   layers?: LayerInfo[];
   params?: Record<string, string>;
+  param_meta?: Record<string, ParamMeta>;
   log?: LogEntry[];
   seconds?: number;
   error?: BuildError;
@@ -170,6 +171,8 @@ export function build(opts: BuildOptions): BuildResult {
     }
     const params: Record<string, string> = {};
     for (const [k, v] of interp.params) params[k] = show(v);
+    const paramMeta: Record<string, ParamMeta> = {};
+    for (const [k, m] of interp.paramMeta) paramMeta[k] = m;
     const layerInfos: LayerInfo[] = layers.map(({ polys: _p, ...info }) => info);
     return {
       polys,
@@ -188,6 +191,7 @@ export function build(opts: BuildOptions): BuildResult {
         open_edges: holes,
         layers: layerInfos,
         params,
+        ...(interp.paramMeta.size ? { param_meta: paramMeta } : {}),
         log: interp.log,
         seconds: pyRoundTo((Date.now() - t0) / 1000, 2),
       },

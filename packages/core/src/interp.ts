@@ -203,6 +203,13 @@ export interface InterpOptions {
   overrides?: Map<string, Value>;
 }
 
+export interface ParamMeta {
+  min?: string;
+  max?: string;
+  step?: string;
+  options?: string[];
+}
+
 export class Interp {
   host: Host;
   overrides: Map<string, Value>;
@@ -211,6 +218,7 @@ export class Interp {
   moduleDepth = 0;
   callEnv: Env | null = null;
   params = new Map<string, Value>();
+  paramMeta = new Map<string, ParamMeta>();
   log: LogEntry[] = [];
   exported: Shape | null = null;
   /** Shapes collected per layer for multi-layer preview and --layer export. */
@@ -422,6 +430,47 @@ export class Interp {
     } else if (kind === 'param') {
       const name = st[2];
       const val = this.overrides.has(name) ? this.overrides.get(name)! : this.eval(st[3], env);
+      const constraint = st[4] ?? null;
+      if (constraint) {
+        if (constraint.kind === 'range') {
+          const lo = this.eval(constraint.min, env);
+          const hi = this.eval(constraint.max, env);
+          if (!(val instanceof Q) || !(lo instanceof Q) || !(hi instanceof Q)) {
+            throw new FormaError(`param '${name}' range bounds and value must be numbers or quantities`, pos);
+          }
+          if (val.dim !== lo.dim || lo.dim !== hi.dim) {
+            throw new FormaError(`param '${name}' range units don't match: ${typename(val)} vs ${typename(lo)}...${typename(hi)}`, pos);
+          }
+          if (lo.v >= hi.v) {
+            throw new FormaError(`param '${name}' min (${show(lo)}) must be less than max (${show(hi)})`, pos);
+          }
+          let stepStr: string | undefined;
+          if (constraint.step) {
+            const stVal = this.eval(constraint.step, env);
+            if (!(stVal instanceof Q) || stVal.dim !== val.dim || stVal.v <= 0) {
+              throw new FormaError(`param '${name}' step must be a positive ${typename(val)}`, pos);
+            }
+            stepStr = show(stVal);
+          }
+          if (val.v < lo.v || val.v > hi.v) {
+            throw new FormaError(`param '${name}' = ${show(val)} is outside ${show(lo)}...${show(hi)}`, pos);
+          }
+          this.paramMeta.set(name, stepStr ? { min: show(lo), max: show(hi), step: stepStr } : { min: show(lo), max: show(hi) });
+        } else if (constraint.kind === 'options') {
+          const opts = this.eval(constraint.expr, env);
+          if (!isList(opts) || opts.length === 0) {
+            throw new FormaError(`param '${name}' options after 'in' must be a non-empty list`, pos);
+          }
+          const eq = (a: Value, b: Value) =>
+            (a instanceof Q && b instanceof Q && a.dim === b.dim && a.v === b.v)
+            || (a instanceof Enum && b instanceof Enum && a.name === b.name)
+            || pyEquals(a, b);
+          if (!opts.some((o) => eq(val, o))) {
+            throw new FormaError(`param '${name}' = ${show(val)} must be one of: ${opts.map(show).join(', ')}`, pos);
+          }
+          this.paramMeta.set(name, { options: opts.map(show) });
+        }
+      }
       this.params.set(name, val);
       env.define(name, val, pos);
     } else if (kind === 'component') {

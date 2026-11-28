@@ -22,12 +22,17 @@ node build/cli/src/forma.js --list-std                                    # list
 
 ```swift
 // A comment
-let wall = 2mm                 // a value (cannot be changed)
-param height = 90mm            // a parameter; override it with -D height=...
+let wall = 2mm                                           // a value (cannot be changed)
+param height = 90mm                                      // a parameter; override with -D height=...
+param width  = 60mm in 20mm...150mm, step: 5mm           // optional min...max range & step for sliders
+param style  = .round in [.round, .square, .hex]         // optional list of choices → dropdown
 
 Sphere(r: 10mm)                // every shape in the file becomes part of the model
 Box(width: 20mm, depth: 10mm, height: 5mm).at(x: 30mm)
 ```
+
+- When `in min...max` (with optional `, step: ...`) or `in [...]` is omitted on a `param`, the playground infers slider bounds automatically from the default value.
+- Out-of-range defaults or `-D` overrides (or unit mismatches like `1mm...5deg`) are reported as build errors.
 
 ## Units
 

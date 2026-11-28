@@ -156,7 +156,9 @@ function runOnce(opts: CliOpts): number {
       const ordered: Record<string, unknown> = {
         ok: true, file, output: out, preview: previewOut, size_mm: report.size_mm, bbox_mm: report.bbox_mm,
         volume_mm3: report.volume_mm3, triangles: report.triangles, watertight: report.watertight,
-        open_edges: report.open_edges, layers: report.layers, params: report.params, log: report.log, seconds: report.seconds,
+        open_edges: report.open_edges, layers: report.layers, params: report.params,
+        ...(report.param_meta ? { param_meta: report.param_meta } : {}),
+        log: report.log, seconds: report.seconds,
       };
       if (exportedFiles.length) ordered.outputs = exportedFiles;
       if (json) {

@@ -478,5 +478,61 @@ check('unknown std/ library suggests did-you-mean',
   !stdBad.report.ok && stdBad.report.error.message.includes('std/fasteners.forma'),
   JSON.stringify(stdBad.report.error));
 
+// param ranges, step, and choice lists (Option A)
+const pRange = build({
+  host, file: null,
+  source: [
+    'param height = 90mm in 30mm...200mm, step: 5mm',
+    'param style = .round in [.round, .square]',
+    'style == .round ? Cylinder(d: 20mm, h: height) : Box(width: 20mm, depth: 20mm, height: height)',
+  ].join('\n'),
+});
+check('param in min...max, step: and in [...] populate param_meta',
+  pRange.report.ok
+  && pRange.report.param_meta?.height?.min === '30mm'
+  && pRange.report.param_meta?.height?.max === '200mm'
+  && pRange.report.param_meta?.height?.step === '5mm'
+  && JSON.stringify(pRange.report.param_meta?.style?.options) === JSON.stringify(['.round', '.square']),
+  JSON.stringify(pRange.report));
+
+const pOverrideOk = build({
+  host, file: null,
+  defines: { height: '120mm', style: '.square' },
+  source: [
+    'param height = 90mm in 30mm...200mm, step: 5mm',
+    'param style = .round in [.round, .square]',
+    'style == .round ? Cylinder(d: 20mm, h: height) : Box(width: 20mm, depth: 20mm, height: height)',
+  ].join('\n'),
+});
+check('param -D override within range & options succeeds',
+  pOverrideOk.report.ok && pOverrideOk.report.size_mm[2] === 120,
+  JSON.stringify(pOverrideOk.report));
+
+const pOutOfRange = build({
+  host, file: null,
+  defines: { height: '250mm' },
+  source: 'param height = 90mm in 30mm...200mm\nCylinder(d: 20mm, h: height)',
+});
+check('param -D override outside min...max fails clearly',
+  !pOutOfRange.report.ok && pOutOfRange.report.error.message.includes('outside 30mm...200mm'),
+  JSON.stringify(pOutOfRange.report.error));
+
+const pBadOpt = build({
+  host, file: null,
+  defines: { style: '.hex' },
+  source: 'param style = .round in [.round, .square]\nBox(size: 10mm)',
+});
+check('param -D override not in options list fails clearly',
+  !pBadOpt.report.ok && pBadOpt.report.error.message.includes('must be one of'),
+  JSON.stringify(pBadOpt.report.error));
+
+const pUnitErr = build({
+  host, file: null,
+  source: 'param height = 90mm in 30deg...200deg\nCylinder(d: 20mm, h: height)',
+});
+check('param range unit mismatch fails clearly',
+  !pUnitErr.report.ok && pUnitErr.report.error.message.includes("units don't match"),
+  JSON.stringify(pUnitErr.report.error));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

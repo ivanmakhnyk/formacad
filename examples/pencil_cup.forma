@@ -2,10 +2,10 @@
 // The params can be changed from the command line:
 //   node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm -D holes=12
 
-param diameter = 70mm
-param height = 90mm
-param wall = 3mm
-param holes = 8
+param diameter = 70mm in 40mm...120mm, step: 2mm
+param height = 90mm in 40mm...180mm, step: 5mm
+param wall = 3mm in 1.5mm...8mm, step: 0.5mm
+param holes = 8 in 0...16
 
 component Cup(diameter: Length, height: Length, wall: Length, holes: Number) {
     let ring = diameter / 2 - 1.5 * wall
