@@ -52,6 +52,7 @@ packages/core/src/
   manifold.ts            Manifold WASM geometry backend
   geometry.ts bevel.ts   mesh utilities, T-junction repair, watertight check, fillets/chamfers, STL
   ttf.ts                 TrueType font parser (bundled Roboto Regular/Bold + custom .ttf)
+  surface.ts             PNG/DAT heightmap decoder and watertight Surface mesh builder
   threemf.ts export2d.ts 3MF (with colours), 2D SVG/DXF exporters
   importers.ts           STL, OBJ(+MTL), SVG, 3MF readers (xml.ts, inflate.ts for zip)
   errors.ts difflib.ts   errors with positions and "did you mean" hints
@@ -62,6 +63,7 @@ packages/web/src/        website: app.ts, editor.ts (own textarea-overlay editor
                          viewer.ts (WebGL), worker.ts (engine in a Web Worker), exporters.ts (STL, 3MF),
                          share.ts (model compressed into the URL hash), markdown.ts (docs pages)
 packages/web/site/       static files and style.css
+packages/vscode/         VSCode extension: grammar, diagnostics, autocompletion, 3D WebGL preview, export
 scripts/                 build-site.mjs (site, libraries, examples manifest, llms.txt), std-docs.mjs, serve.mjs, render-thumbnails.mjs
 examples/                example models; lib/ = fastener library; assets/ = files to import
 tests/                   run_tests.mjs, golden.json, errors/, js/ (API), web/ (Playwright smoke test, optional)

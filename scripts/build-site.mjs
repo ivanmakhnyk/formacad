@@ -250,9 +250,9 @@ page({
     <div class="card"><span class="icon">📏</span><h3>Real units</h3><p><code>25mm</code>, <code>45deg</code>, <code>mm²</code>. Adding a length to an angle is an error, not a silent bug.</p></div>
     <div class="card"><span class="icon">🧩</span><h3>Readable by design</h3><p>Named arguments, components and familiar Swift-like syntax. <code>.at()</code> and <code>.rotate()</code> work in any order.</p></div>
     <div class="card"><span class="icon">🤖</span><h3>Made for AI too</h3><p>Errors with line, column and a fix hint, a JSON report and a compact reference that fits in a prompt.</p></div>
-    <div class="card"><span class="icon">🎛️</span><h3>Parameters → sliders</h3><p>Every <code>param</code> becomes a slider in the playground. Change a size, watch the model update.</p></div>
-    <div class="card"><span class="icon">📦</span><h3>Import anything</h3><p>STL, OBJ, 3MF from your slicer and SVG outlines — use them as parts, cut them, extrude them.</p></div>
-    <div class="card"><span class="icon">🖨️</span><h3>Ready to print</h3><p>Meshes are repaired and checked for holes. Export STL, or 3MF with colours for multi-colour printers.</p></div>
+    <div class="card"><span class="icon">🎛️</span><h3>Parameters → sliders</h3><p>Every <code>param</code> becomes a slider or dropdown (with optional <code>in min...max, step:</code> or <code>in [...]</code>).</p></div>
+    <div class="card"><span class="icon">📦</span><h3>Import anything</h3><p>STL, OBJ, 3MF from your slicer, SVG outlines, and PNG heightmaps (<code>Surface</code>) — ready for booleans.</p></div>
+    <div class="card"><span class="icon">🖨️</span><h3>Ready to print</h3><p>Manifold-guaranteed closed meshes. Export STL, 3MF with colours, or 2D SVG/DXF — in browser, CLI, or VSCode.</p></div>
   </div>
 </section>
 
@@ -518,9 +518,9 @@ write('llms.txt', `# Forma
 
 > Forma is a Swift-style language for 3D-printable models powered by TypeScript + Manifold WASM.
 > A .forma file describes a part with 3D/2D shapes (Sphere, Box, Cylinder, Cone, Torus, Polyhedron,
-> Circle, Rect, Polygon, Text + Font), checked units (mm, deg), booleans (Union, Difference,
-> Intersection, Hull, Minkowski), fillets/chamfers, layers, bounded params, functions, and 8 built-in
-> standard libraries (std/*.forma). Outputs: STL, 3MF (with colours), 2D SVG/DXF, and 4-view PNG previews.
+> Surface, Circle, Rect, Polygon, Text + Font), checked units (mm, deg), booleans (Union, Difference,
+> Intersection, Hull, Minkowski), fillets/chamfers, layers, bounded params, deterministic Random(seed:),
+> functions, and 8 built-in standard libraries (std/*.forma). Outputs: STL, 3MF (with colours), 2D SVG/DXF, and 4-view PNG previews.
 
 Engine and examples: ${REPO}
 Playground (runs in the browser): play.html
@@ -545,6 +545,8 @@ Rules that are easy to get wrong:
 - Single-expression functions return implicitly; multi-statement functions (e.g. with \`assert\` or \`let\`) need explicit \`return\`.
 - Bounded parameters: \`param wall = 2mm in 1.2mm...6mm, step: 0.2mm\` and dropdowns \`param style = .round in [.round, .square]\`.
 - Strings support Swift interpolation \`"M\\(size)"\`, \`+\` concatenation, \`.count\`, indexing \`s[0]\`, and \`.replace(regex: "\\\\d+", with: "#")\`.
+- Deterministic randomness: \`let rng = Random(seed: 42)\` with unit-aware \`rng.next(in: 2mm...10mm)\`, \`rng.int(in: 1...6)\`, \`rng.bool()\`, \`rng.pick([...])\`, \`rng.list(count: 10, in: 2mm...8mm)\`.
+- Heightmaps / lithophanes / wave surfaces: \`Surface("photo.png", width: 100mm, height: 3mm, base: 0.8mm, invert: true)\` or \`Surface(width: 60mm, depth: 60mm, base: 2mm) { x, y in ... }\`.
 - Prefer built-in \`std/*.forma\` libraries over hand-coding gears, threads, screw holes, enclosures, or Gridfinity from scratch.
 - Built-in colours: \`.white\`, \`.black\`, \`.red\`, \`.orange\`, \`.yellow\`, \`.green\`, \`.blue\`, \`.purple\`, \`.pink\`, \`.brown\`, \`.gray\`, \`.silver\`, \`.gold\`, or hex \`"#rrggbb"\`.
 - Use \`.layer(.reference)\` for non-exported fit-check guides (PCBs, bolts, bearings) and \`Layer("Lid", color: .blue)\` for multi-part models (\`--export-layers DIR\`).

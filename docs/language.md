@@ -55,6 +55,14 @@ Trigonometry needs an angle with units: `sin(30deg)`, not `sin(30)`.
 | `Polyhedron` | `points: [[x, y, z], ...]`, `faces: [[i0, i1, i2, ...], ...]` | arbitrary closed mesh |
 | `Surface` | `"photo.png"` / `"grid.dat"`, `heights: [[...]]`, or `{ x, y in ... }`; `width:`, `depth:`, `height:`, `base:`, `cols:`, `rows:`, `invert:`, `center:`, `maxRes:` | watertight heightmap solid standing on Z = 0 |
 
+```swift
+// Surface from a PNG lithophane, or from a math function { x, y in ... }
+Surface("photo.png", width: 100mm, height: 3mm, base: 0.8mm, invert: true)
+Surface(width: 60mm, depth: 60mm, cols: 32, rows: 32, base: 2mm) { x, y in
+    2mm * sin(x / 8mm * 180deg) * cos(y / 8mm * 180deg) + 2mm
+}
+```
+
 ## 2D shapes and extrusion
 | Shape | Parameters |
 |---|---|

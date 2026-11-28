@@ -19,14 +19,13 @@ Union {
 
 ## Features
 
-- **Language:** checked units (`mm`, `deg`, `mm²`), `let`, `param`, `func`, `component` with `children`,
-  `for`, `if`, `? :`, lists with `.map`/`.filter`, `stride`, `assert`, `print`, `import` of local & `std/*.forma` libraries.
-- **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`; `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`; `.fillet()`, `.chamfer()`, `.resize()`, and `Layer` (`.default`, `.debug`, `.reference`, `.hidden`, custom `Layer(...)`).
+- **Language:** checked units (`mm`, `deg`, `mm²`), `let`, `param` (with `in min...max, step:` ranges and `in [...]` dropdowns), `func`, `component` with `children`,
+  `for`, `if`, `? :`, lists with `.map`/`.filter`/`.join`, Swift-style string interpolation `"\(expr)"` & regex `.replace`, deterministic `Random(seed:)`, `stride`, `assert`, `print`, `import` of local & `std/*.forma` libraries.
+- **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`, `Surface` (PNG lithophanes/heightmaps, `.dat`/`.csv`, and `{ x, y in ... }` math closures); `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`; `.fillet()`, `.chamfer()`, `.resize()`, and `Layer` (`.default`, `.debug`, `.reference`, `.hidden`, custom `Layer(...)`).
 - **2D:** `Circle`, `Rect`, `Polygon`, `Text` + `Font` (bundled multilingual Roboto + custom `.ttf`), `.offset()`, 3D → 2D `.slice()`/`.project()`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`.
-- **Standard libraries:** 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) ready in CLI and Playground.
-- **Import & Export:** import STL, OBJ (+MTL), 3MF, SVG; export STL, 3MF (with colours), 2D SVG/DXF in mm, 4-view PNG previews, and per-layer batch export (`--export-layers`).
-- **For people and AI:** errors with line, column and a hint ("did you mean 'Sphere'?"), a JSON report,
-  a closed-mesh check, and `llms.txt`.
+- **Standard libraries:** 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) ready in CLI, VSCode, and Playground.
+- **Import & Export:** import STL, OBJ (+MTL), 3MF, SVG, PNG/DAT heightmaps; export STL, 3MF (with colours), 2D SVG/DXF in mm, 4-view PNG previews, and per-layer batch export (`--export-layers`).
+- **Editor & AI:** VSCode extension (`packages/vscode`: highlighting, live diagnostics, autocompletion, 3D WebGL preview, export), errors with line/column/hint, JSON report, and `llms.txt`.
 
 ## Quick start
 
@@ -73,9 +72,10 @@ To enable publishing once: repository **Settings → Pages → Build and deploym
 ## Layout
 
 ```
-packages/core/       the TypeScript + Manifold WASM engine: language, geometry, fonts, import/export
-packages/cli/        command line for Node (STL, 3MF, SVG, DXF, --check --json)
+packages/core/       the TypeScript + Manifold WASM engine: language, geometry, fonts, std/*.forma, import/export
+packages/cli/        command line for Node (STL, 3MF, SVG, DXF, --export-layers, --preview, --watch, --json)
 packages/web/        the website: playground app (editor, viewer, worker), styles
+packages/vscode/     VSCode extension: highlighting, live diagnostics, completion, 3D WebGL preview, export
 scripts/             site build, local preview server, gallery thumbnail renderer
 examples/            examples; lib/ is a fastener library, assets/ holds files to import
 tests/run_tests.mjs  golden example and error tests
