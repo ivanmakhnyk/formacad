@@ -112,6 +112,12 @@ write('js/vendor/manifold-3d/manifold.wasm', fs.readFileSync(path.join(ROOT, 'no
 copyDir('docs/images', 'images', (n) => /\.(png|jpg|svg|webp)$/.test(n));
 copyDir('examples', 'examples');
 
+const diskHost = {
+  readBytes: (p) => new Uint8Array(fs.readFileSync(p)),
+  isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
+  cwd: () => ROOT.replace(/\\/g, '/'),
+};
+
 const titleCase = (id) => id.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 const examples = fs.readdirSync(path.join(ROOT, 'examples')).filter((f) => f.endsWith('.forma')).sort().map((f) => {
   const id = f.replace(/\.forma$/, '');
@@ -126,8 +132,17 @@ const examples = fs.readdirSync(path.join(ROOT, 'examples')).filter((f) => f.end
   const m = /^([^:—]+?)\s*[:—]\s*(.*)$/.exec(description);
   if (m && m[1].split(' ').length <= 5) { title = m[1].trim(); description = m[2].trim(); }
   description = description.charAt(0).toUpperCase() + description.slice(1);
-  const thumb = fs.existsSync(path.join(ROOT, 'docs/images/gallery', id + '.png')) ? `images/gallery/${id}.png`
+  let thumb = fs.existsSync(path.join(ROOT, 'docs/images/gallery', id + '.png')) ? `images/gallery/${id}.png`
     : fs.existsSync(path.join(ROOT, 'docs/images', id + '.png')) ? `images/${id}.png` : null;
+  if (!thumb) {
+    const abs = path.join(ROOT, 'examples', f).replace(/\\/g, '/');
+    const built = core.build({ host: diskHost, file: abs });
+    if (!built.report.ok || !built.polys) {
+      throw new Error(`example ${f} failed during preview render: ${JSON.stringify(built.report.error)}`);
+    }
+    thumb = `images/gallery/${id}.png`;
+    write(thumb, renderPreviewPng(built.polys, 800, 600));
+  }
   return { id, title, description, main: f, image: thumb, lines: src.split('\n').length };
 });
 const library = [];
@@ -281,6 +296,7 @@ ${shell((() => {
 const rewrite = (href) => {
   if (href === '../README.md' || href === 'README.md') return './';
   if (/language\.md$/.test(href)) return 'docs.html';
+  if (/^(roadmap|design)\.md$/.test(href)) return `${REPO}/blob/main/docs/${href}`;
   return href;
 };
 const docs = renderMarkdown(read('docs/language.md'), rewrite);
@@ -565,6 +581,23 @@ page({
   file: '404.html', active: '', title: 'Page not found — Forma', description: 'Page not found',
   body: `<main class="page narrow"><h1>Page not found</h1><p class="lead">This page does not exist. Try the <a href="./">home page</a> or the <a href="play.html">playground</a>.</p></main>`,
 });
+
+// ---- integrity check (no missing previews or broken local links) -------------------------------------
+
+const brokenLinks = [];
+for (const f of fs.readdirSync(OUT).filter((n) => n.endsWith('.html'))) {
+  const html = fs.readFileSync(path.join(OUT, f), 'utf8');
+  for (const m of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    const u = m[1];
+    if (/^(https?:|mailto:|#|\.\.?\/?$)/.test(u)) continue;
+    const clean = u.split(/[?#]/)[0];
+    if (clean && !fs.existsSync(path.join(OUT, clean))) brokenLinks.push(`${f} -> ${u}`);
+  }
+}
+const missingThumbs = examples.filter((e) => !e.image || !fs.existsSync(path.join(OUT, e.image))).map((e) => e.id);
+if (brokenLinks.length || missingThumbs.length) {
+  throw new Error(`Site check failed:\n  broken links: ${JSON.stringify(brokenLinks)}\n  missing previews: ${JSON.stringify(missingThumbs)}`);
+}
 
 const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
 console.log(`site-dist/: ${count(OUT)} files, ${examples.length} examples, ${STD_DOCS.length} libraries`);
