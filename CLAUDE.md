@@ -23,7 +23,7 @@ Read these first:
    Errors point at the start of the call or label, not at `(`.
 6. **Keep the language small and readable.** A non-programmer should understand a model by reading it.
    Prefer named arguments, units, and one obvious way to do things.
-7. **Code is the user's property.** No open-source license has been added on purpose; don't add one.
+7. **License:** Forma is licensed under **Apache-2.0** (`LICENSE`). Keep license notices intact.
 8. The site is only published if tests pass (`.github/workflows/pages.yml`). CI compiles with TypeScript 5,
    so don't rely on newer TypeScript features (e.g. iterate a `FileList` with `Array.from`).
 

@@ -82,3 +82,7 @@ docs/                language reference and images (docs/images/gallery: website
 npm test                               # build + core API tests + golden/error tests
 node tests/run_tests.mjs --update      # re-record golden.json after intentional changes
 ```
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
