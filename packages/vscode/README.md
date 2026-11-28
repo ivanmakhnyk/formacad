@@ -1,0 +1,29 @@
+# Forma CAD for Visual Studio Code
+
+First-class support for [Forma](https://ivanmakhnyk.github.io/formacad/) (`.forma`) 3D CAD files in VSCode:
+
+- **Syntax highlighting** (`.forma` TextMate grammar with units, built-in shapes, methods, and string interpolation `\(...)`)
+- **Live diagnostics** as you type — errors and *"did you mean"* hints underlined inline and in the Problems panel
+- **Autocompletion** for shapes, booleans, `.methods`, and built-in `import "std/*.forma"` standard libraries
+- **Interactive 3D WebGL Preview** side panel (`Forma: Open 3D Preview`) with orbit/pan/zoom, view presets, multi-layer toggles, and live printability stats
+- **One-click export** to **STL**, **3MF (with colours)**, **2D SVG**, and **2D DXF**
+
+## Developing locally
+
+```bash
+# From the repository root:
+npm install
+npm run build
+npm run build:vscode
+```
+
+Then open `packages/vscode` in VSCode and press **F5** to launch an Extension Development Host window.
+
+## Packaging a `.vsix`
+
+```bash
+cd packages/vscode
+npx @vscode/vsce package
+```
+
+Install the resulting `.vsix` in VSCode via **Extensions → `...` → Install from VSIX...**.

@@ -12,5 +12,6 @@
     "rootDir": "packages",
     "skipLibCheck": true
   },
-  "include": ["packages/*/src/**/*.ts"]
+  "include": ["packages/*/src/**/*.ts"],
+  "exclude": ["packages/vscode"]
 }

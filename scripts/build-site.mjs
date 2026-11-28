@@ -481,16 +481,15 @@ const { report, polys } = build({ host, file: '/main.forma' });
 if (report.ok) fs.writeFileSync('sphere.stl', stlBytes(polys));`)}
 
   <h2 id="vscode">Visual Studio Code</h2>
-  <p>A dedicated Forma extension (highlighting, inline errors, autocompletion and a 3D preview) is in progress.
-  Until then, two settings give you most of it.</p>
-  <h3>Syntax highlighting</h3>
-  <p>Forma looks like Swift, so VSCode's Swift highlighting works well. Add to your <code>settings.json</code>:</p>
-${shell(`"files.associations": {
-    "*.forma": "swift"
-}`)}
-  <h3>Errors in the Problems panel</h3>
-  <p>Add this task to <code>.vscode/tasks.json</code> (with <code>npm install -g formacad</code>). Run it with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>:
-  the model is built and every error appears in the Problems panel, linked to its line.</p>
+  <p>The dedicated Forma VSCode extension lives in <code>packages/vscode/</code> and provides <code>.forma</code> syntax highlighting,
+  live inline errors as you type, autocompletion (including <code>std/*.forma</code> libraries), an interactive 3D WebGL preview side panel,
+  and one-click STL/3MF/SVG/DXF export.</p>
+${shell(`git clone ${REPO}.git && cd formacad
+npm install && npm run build && npm run build:vscode
+cd packages/vscode && npx @vscode/vsce package   # creates forma-vscode-0.1.0.vsix`)}
+  <p>Install the generated <code>.vsix</code> via <strong>Extensions → … → Install from VSIX</strong>, or open <code>packages/vscode</code> in VSCode and press <kbd>F5</kbd>.</p>
+  <h3>Lightweight task setup (without the extension)</h3>
+  <p>Alternatively, associate <code>*.forma</code> with Swift in <code>settings.json</code> and add a build task to <code>.vscode/tasks.json</code>:</p>
 ${shell(`{
   "version": "2.0.0",
   "tasks": [{

@@ -1,0 +1,91 @@
+{
+  "name": "forma-vscode",
+  "displayName": "Forma CAD",
+  "description": "Syntax highlighting, live errors, autocompletion, 3D WebGL preview, and STL/3MF/SVG/DXF export for Forma (.forma) 3D models.",
+  "version": "0.1.0",
+  "publisher": "ivanmakhnyk",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ivanmakhnyk/formacad"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Visualization"
+  ],
+  "activationEvents": [
+    "onLanguage:forma"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "forma",
+        "aliases": ["Forma", "forma"],
+        "extensions": [".forma"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "forma",
+        "scopeName": "source.forma",
+        "path": "./syntaxes/forma.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "forma.openPreview",
+        "title": "Forma: Open 3D Preview",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "forma.exportStl",
+        "title": "Forma: Export STL"
+      },
+      {
+        "command": "forma.export3mf",
+        "title": "Forma: Export 3MF (with colours)"
+      },
+      {
+        "command": "forma.exportSvg",
+        "title": "Forma: Export 2D SVG"
+      },
+      {
+        "command": "forma.exportDxf",
+        "title": "Forma: Export 2D DXF"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "when": "resourceLangId == forma",
+          "command": "forma.openPreview",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Forma CAD",
+      "properties": {
+        "forma.quality": {
+          "type": "string",
+          "enum": ["draft", "normal", "fine"],
+          "default": "normal",
+          "description": "Curve smoothness for live diagnostics and 3D preview."
+        },
+        "forma.autoRebuild": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically rebuild diagnostics and 3D preview as you type."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p ."
+  }
+}

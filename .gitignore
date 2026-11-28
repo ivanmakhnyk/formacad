@@ -8,5 +8,7 @@ __pycache__/
 node_modules/
 dist/
 build/
+packages/vscode/out/
+*.vsix
 site-dist/
 .DS_Store

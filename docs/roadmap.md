@@ -15,6 +15,7 @@ Status as of November 2026. Update this file when a feature lands.
 - Standard library: 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) available in both CLI and browser Playground, with dedicated documentation and preview pages on the website.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, parameter sliders, export, share links),
   docs, libraries (overview + 8 library pages), gallery, tools, AI page, `llms.txt`. CI: tests on every push; site published only if they pass.
+- npm package (`formacad` on npmjs.org, Apache-2.0) and VSCode extension (`packages/vscode`: syntax highlighting, live diagnostics, autocompletion, interactive WebGL 3D preview panel, and STL/3MF/SVG/DXF export).
 
 ## Next — closing the gap with OpenSCAD
 
@@ -28,7 +29,6 @@ In suggested order:
 
 - **Packages**: npm/CocoaPods-style, versioned, with dependencies (`import "gears@1.2" as G`), a registry,
   a lock file. Today built-in `std/` and local files work.
-- **VSCode extension**: highlighting, errors as you type, preview panel, export — reusing `packages/core`.
 - **OpenSCAD converter** (to and from `.scad`) — postponed on purpose; revisit once the feature gap is smaller.
 - Make the language even easier for AI: keep `llms.txt` complete, add more examples with explanations.
 

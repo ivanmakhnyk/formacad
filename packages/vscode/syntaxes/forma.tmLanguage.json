@@ -1,0 +1,77 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Forma",
+  "scopeName": "source.forma",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#builtins" },
+    { "include": "#methods" },
+    { "include": "#labels" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.forma", "match": "//.*$" },
+        { "name": "comment.block.forma", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.forma",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "meta.embedded.line.forma",
+          "begin": "\\\\\\(",
+          "end": "\\)",
+          "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.forma" } },
+          "endCaptures": { "0": { "name": "punctuation.section.embedded.end.forma" } },
+          "patterns": [{ "include": "$self" }]
+        },
+        { "name": "constant.character.escape.forma", "match": "\\\\." }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.forma", "match": "\\b\\d+(?:\\.\\d+)?(?:mm|cm|m|deg|rad)?\\b" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.forma", "match": "\\b(?:if|else|for|in|return|import|export|as)\\b" },
+        { "name": "storage.type.forma", "match": "\\b(?:let|param|func|component)\\b" },
+        { "name": "constant.language.boolean.forma", "match": "\\b(?:true|false)\\b" },
+        { "name": "constant.language.forma", "match": "\\b(?:pi|children)\\b" }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.class.forma",
+          "match": "\\b(?:Box|Cube|Sphere|Cylinder|Cone|Torus|Polyhedron|Surface|Circle|Rect|Square|Polygon|Text|Font|Layer|Random|Union|Group|Difference|Intersection|Hull|Minkowski|Extrude|Revolve|Offset|Slice|Project|Import|ForEach)\\b"
+        },
+        {
+          "name": "support.function.forma",
+          "match": "\\b(?:abs|sign|min|max|floor|ceil|round|sqrt|pow|exp|log|log10|sin|cos|tan|asin|acos|atan|atan2|norm|dot|cross|stride|concat|assert|print)\\b"
+        },
+        {
+          "name": "entity.name.type.forma",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "methods": {
+      "patterns": [
+        { "name": "entity.name.function.member.forma", "match": "(?<=\\.)[a-zA-Z_][a-zA-Z0-9_]*" }
+      ]
+    },
+    "labels": {
+      "patterns": [
+        { "name": "variable.parameter.forma", "match": "\\b[a-zA-Z_][a-zA-Z0-9_]*(?=\\s*:)" }
+      ]
+    }
+  }
+}
