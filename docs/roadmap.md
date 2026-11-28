@@ -6,7 +6,7 @@ Status as of November 2026. Update this file when a feature lands.
 
 - Language: units with dimension checking, `let`, `param` (with optional `in min...max, step:` ranges and `in [...]` dropdown choices), `func`, `component` + `children`, `for`, `if`, `? :`,
   lists with `.map` / `.filter` / `.join`, Swift-style string interpolation `"\(expr)"`, Unicode string indexing & methods (including regex `.replace`), deterministic `Random(seed:)` (unit-aware `.next`, `.int`, `.bool`, `.pick`, `.list`), `stride`, `assert`, `print`, `export`, `import ... as`.
-- 3D: `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`; `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`.
+- 3D: `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`, `Surface` (PNG lithophanes/heightmaps, `.dat`/`.csv` grids, inline `heights:`, and `{ x, y in ... }` math closures); `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`.
 - 2D: `Circle`, `Rect`, `Polygon` (with holes), `Text` + reusable `Font` (bundled multilingual Roboto Regular/Bold + custom `.ttf`); `.offset(r:/delta:, join:)`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`; 3D → 2D `.slice(z:)` and `.project()`.
 - Manifold WASM geometry backend in the TypeScript engine (fast guaranteed-manifold booleans, hulls, offsets, slices, projections, Minkowski sums).
 - Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.resize(x:, y:, z:, auto:)`, `.mirror`, `.color`, `.layer(...)` (built-in `.default`/`.debug`/`.reference`/`.hidden` + reusable `Layer(...)`, Playground Layers panel, CLI `--layer` & `--export-layers`), `.fillet(r:, edges:)`, `.chamfer(size:, edges:)`; size, volume, area, bbox.
@@ -21,7 +21,7 @@ Status as of November 2026. Update this file when a feature lands.
 In suggested order:
 
 1. Smaller items: list search, string helpers (`chr`/`ord`), type checks,
-   `surface` (height map), `multmatrix`, DXF import, PDF/OFF/AMF export.
+   `multmatrix`, DXF import, PDF/OFF/AMF export.
 2. Animation: a time variable and frame export (like OpenSCAD's `$t`).
 
 ## Ecosystem

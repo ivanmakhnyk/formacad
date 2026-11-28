@@ -53,6 +53,7 @@ Trigonometry needs an angle with units: `sin(30deg)`, not `sin(30)`.
 | `Cone` | `r1:`/`d1:`, `r2:`/`d2:` (default 0), `h:` | base at Z = 0 |
 | `Torus` | `r:`/`d:` (ring), `tube:` (thickness) | centred at (0, 0, 0) |
 | `Polyhedron` | `points: [[x, y, z], ...]`, `faces: [[i0, i1, i2, ...], ...]` | arbitrary closed mesh |
+| `Surface` | `"photo.png"` / `"grid.dat"`, `heights: [[...]]`, or `{ x, y in ... }`; `width:`, `depth:`, `height:`, `base:`, `cols:`, `rows:`, `invert:`, `center:`, `maxRes:` | watertight heightmap solid standing on Z = 0 |
 
 ## 2D shapes and extrusion
 | Shape | Parameters |

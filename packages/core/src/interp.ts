@@ -16,6 +16,7 @@ import { getBundledFont, layoutText, parseTtfBytes, TtfFont } from './ttf.js';
 import { getStdSource, listStdModules } from './std.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
+import { buildSurfaceMesh, decodePngGray, downsampleGrid, parseHeightText } from './surface.js';
 import {
   Arg, BBox, BUILTIN_LAYERS, Builtin, Closure, Component, dimExp, Enum, Env, EXP_DIM, flattenShapes, FontValue,
   RandomValue, RangeValue,
@@ -241,7 +242,7 @@ export class Interp {
       Intersection: this.bIntersection, Layer: this.bLayer, Minkowski: this.bMinkowski, Offset: this.bOffset,
       Polygon: this.bPolygon, Polyhedron: this.bPolyhedron, Project: this.bProject,
       Random: this.bRandom, Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
-      Sphere: this.bSphere, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
+      Sphere: this.bSphere, Surface: this.bSurface, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
       abs: this.bAbs, acos: this.bAcos, asin: this.bAsin, assert: this.bAssert, atan: this.bAtan, atan2: this.bAtan2,
       ceil: this.bCeil, concat: this.bConcat, cos: this.bCos, cross: this.bCross, dot: this.bDot, exp: this.bExp,
       floor: this.bFloor, log: this.bLog, log10: this.bLog10, max: this.bMax, min: this.bMin, norm: this.bNorm,
@@ -938,6 +939,122 @@ export class Interp {
       return [lo, hi];
     }
     return [defLo, defHi];
+  }
+
+  private bSurface(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    const a = new Args(
+      'Surface', argv, pos,
+      ['file', 'heights', 'width', 'depth', 'height', 'base', 'cols', 'rows', 'invert', 'center', 'maxRes'],
+      ['file'],
+    );
+    const base = a.length('base', 1);
+    if (base < 0) throw new FormaError('Surface: base: must not be negative', a.at('base'));
+    const center = a.flag('center', true);
+    const invert = a.flag('invert', false);
+
+    // Mode 1: math closure Surface(width:, depth:, cols:, rows:, base:) { x, y in ... }
+    if (clo !== null) {
+      if (a.has('file') || a.has('heights')) {
+        throw new FormaError("Surface: don't pass file/heights when using a { x, y in ... } block", pos);
+      }
+      const width = a.positive('width', a.length('width', 50));
+      const depth = a.positive('depth', a.length('depth', width));
+      const cols = Math.trunc(a.number('cols', 32));
+      const rows = Math.trunc(a.number('rows', cols));
+      if (cols < 2 || rows < 2) throw new FormaError('Surface: cols: and rows: must be at least 2', pos);
+      const x0 = center ? -width / 2 : 0;
+      const y0 = center ? -depth / 2 : 0;
+      const vals = new Float64Array(cols * rows);
+      let maxV = -Infinity;
+      for (let r = 0; r < rows; r++) {
+        const y = y0 + (r / (rows - 1)) * depth;
+        for (let c = 0; c < cols; c++) {
+          const x = x0 + (c / (cols - 1)) * width;
+          const v = this.lenOf(this.closureValue(clo, [new Q(x, 'len'), new Q(y, 'len')]), 'Surface', clo.pos);
+          vals[r * cols + c] = v;
+          if (v > maxV) maxV = v;
+        }
+      }
+      const polys = buildSurfaceMesh(cols, rows, (c, r) => {
+        const v = vals[r * cols + c];
+        return base + (invert ? maxV - v : v);
+      }, width, depth, center);
+      return new Shape(polys);
+    }
+
+    // Mode 2: inline 2D heights: [[...], ...]
+    if (a.has('heights')) {
+      if (a.has('file')) throw new FormaError('Surface: pass either a file or heights:, not both', pos);
+      const raw = a.raw('heights');
+      const hpos = a.at('heights');
+      if (!isList(raw) || raw.length < 2) throw new FormaError('Surface: heights: needs a 2D list of at least 2x2 values', hpos);
+      const rows = raw.length;
+      if (!isList(raw[0]) || raw[0].length < 2) throw new FormaError('Surface: each row in heights: needs at least 2 values', hpos);
+      const cols = raw[0].length;
+      const vals = new Float64Array(cols * rows);
+      let maxV = -Infinity;
+      for (let r = 0; r < rows; r++) {
+        const row = raw[r];
+        if (!isList(row) || row.length !== cols) {
+          throw new FormaError(`Surface: heights: row ${r} has different length than row 0 (${cols})`, hpos);
+        }
+        for (let c = 0; c < cols; c++) {
+          const v = this.lenOf(row[c], 'Surface heights', hpos);
+          vals[r * cols + c] = v;
+          if (v > maxV) maxV = v;
+        }
+      }
+      const width = a.positive('width', a.length('width', (cols - 1) * 1));
+      const depth = a.positive('depth', a.length('depth', (rows - 1) * 1));
+      const polys = buildSurfaceMesh(cols, rows, (c, r) => {
+        const v = vals[r * cols + c];
+        return base + (invert ? maxV - v : v);
+      }, width, depth, center);
+      return new Shape(polys);
+    }
+
+    // Mode 3: PNG or DAT/CSV file
+    const rel = a.raw('file');
+    if (typeof rel !== 'string') {
+      throw new FormaError('Surface needs a PNG/DAT file path, heights: [[...]], or a { x, y in ... } block', pos);
+    }
+    const dir = (this.callEnv && this.callEnv.vars.has(' dir') ? this.callEnv.vars.get(' dir') : this.globals.vars.get(' dir')) as string;
+    const full = join(dir, rel);
+    if (!this.host.isFile(full)) throw new FormaError(`Surface: can't find '${rel}' (looked for ${full})`, a.at('file'));
+    const maxRes = Math.max(8, Math.trunc(a.number('maxRes', 160)));
+    const ext = extname(full).toLowerCase();
+
+    if (ext === '.png') {
+      const grid = downsampleGrid(decodePngGray(this.host.readBytes(full), pos), maxRes);
+      const width = a.positive('width', a.length('width', grid.width));
+      const depth = a.positive('depth', a.length('depth', width * (grid.height / grid.width)));
+      const height = a.positive('height', a.length('height', 5));
+      const polys = buildSurfaceMesh(grid.width, grid.height, (c, r) => {
+        // Flip Y so row 0 (top of PNG) maps to +Y
+        const lum = grid.data[(grid.height - 1 - r) * grid.width + c];
+        return base + (invert ? 1 - lum : lum) * height;
+      }, width, depth, center);
+      return new Shape(polys);
+    }
+
+    const grid = downsampleGrid(parseHeightText(readText(this.host, full), pos), maxRes);
+    const width = a.positive('width', a.length('width', grid.width));
+    const depth = a.positive('depth', a.length('depth', grid.height));
+    let minV = Infinity, maxV = -Infinity;
+    for (let i = 0; i < grid.data.length; i++) {
+      if (grid.data[i] < minV) minV = grid.data[i];
+      if (grid.data[i] > maxV) maxV = grid.data[i];
+    }
+    const hasHeight = a.has('height');
+    const targetH = hasHeight ? a.positive('height', a.length('height')) : 0;
+    const span = maxV - minV;
+    const polys = buildSurfaceMesh(grid.width, grid.height, (c, r) => {
+      const rawV = grid.data[(grid.height - 1 - r) * grid.width + c];
+      const norm = span > 1e-12 ? (rawV - minV) / span : 0;
+      const h = hasHeight ? (invert ? 1 - norm : norm) * targetH : (invert ? maxV - rawV : rawV);
+      return base + h;
+    }, width, depth, center);
+    return new Shape(polys);
   }
 
   private bUnion(argv: Arg[], clo: Closure | null, pos: Pos): Value {

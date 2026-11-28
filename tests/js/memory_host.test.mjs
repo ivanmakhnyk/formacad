@@ -1,6 +1,7 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
 import { build, dxfText, isManifoldReady, MemoryHost, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
+import { renderPreviewPng } from '../../build/cli/src/preview.js';
 import { STD_DOCS } from '../../scripts/std-docs.mjs';
 
 const host = new MemoryHost({
@@ -598,6 +599,50 @@ const rngUnitErr = build({
 check('Random range rejects mismatched units',
   !rngUnitErr.report.ok && rngUnitErr.report.error.message.includes('same units'),
   JSON.stringify(rngUnitErr.report.error));
+
+// Surface: math closure, inline heights, .dat file, and PNG heightmap
+const surfClosure = build({
+  host, file: null,
+  source: 'Surface(width: 40mm, depth: 30mm, cols: 16, rows: 12, base: 2mm) { x, y in 3mm * sin(x / 10mm * 180deg) + 3mm }',
+});
+check('Surface math closure builds watertight solid with expected size',
+  surfClosure.report.ok && surfClosure.report.watertight
+  && Math.abs(surfClosure.report.size_mm[0] - 40) < 0.05
+  && Math.abs(surfClosure.report.size_mm[1] - 30) < 0.05
+  && surfClosure.report.size_mm[2] > 7.5 && surfClosure.report.size_mm[2] <= 8.05,
+  JSON.stringify(surfClosure.report));
+
+const surfHeights = build({
+  host, file: null,
+  source: 'Surface(heights: [[0mm, 2mm, 0mm], [2mm, 6mm, 2mm], [0mm, 2mm, 0mm]], width: 20mm, depth: 20mm, base: 1mm)',
+});
+check('Surface inline heights: builds watertight pyramid',
+  surfHeights.report.ok && surfHeights.report.watertight
+  && JSON.stringify(surfHeights.report.size_mm) === JSON.stringify([20, 20, 7]),
+  JSON.stringify(surfHeights.report));
+
+const surfDatHost = new MemoryHost({
+  '/project/grid.dat': '# sample grid\n0 1 0\n1 4 1\n0 1 0\n',
+  '/project/main.forma': 'Surface("grid.dat", width: 30mm, depth: 20mm, height: 8mm, base: 2mm)',
+}, '/project/');
+const surfDat = build({ host: surfDatHost, file: '/project/main.forma' });
+check('Surface .dat file builds watertight solid scaled to height:',
+  surfDat.report.ok && surfDat.report.watertight
+  && JSON.stringify(surfDat.report.size_mm) === JSON.stringify([30, 20, 10]),
+  JSON.stringify(surfDat.report));
+
+const samplePng = renderPreviewPng(u.polys, 64, 48);
+const surfPngHost = new MemoryHost({
+  '/project/relief.png': samplePng,
+  '/project/main.forma': 'Surface("relief.png", width: 40mm, height: 3mm, base: 1mm, invert: true, maxRes: 32)',
+}, '/project/');
+const surfPng = build({ host: surfPngHost, file: '/project/main.forma' });
+check('Surface PNG image decodes, preserves aspect ratio, and builds watertight',
+  surfPng.report.ok && surfPng.report.watertight
+  && Math.abs(surfPng.report.size_mm[0] - 40) < 0.05
+  && Math.abs(surfPng.report.size_mm[1] - 30) < 0.5
+  && surfPng.report.size_mm[2] > 1.5 && surfPng.report.size_mm[2] <= 4.05,
+  JSON.stringify(surfPng.report));
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;
