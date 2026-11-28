@@ -8,6 +8,7 @@ The complete description of the language. For a short project overview, see the 
 node build/cli/src/forma.js examples/snowman.forma                      # writes examples/snowman.stl
 node build/cli/src/forma.js examples/snowman.forma -o snowman.3mf       # writes 3MF with colours
 node build/cli/src/forma.js examples/keychain.forma -o keychain.svg     # writes 2D SVG (or .dxf) in mm
+node build/cli/src/forma.js examples/snowman.forma --preview snowman.png # + 4-view preview picture
 node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm   # override a param
 node build/cli/src/forma.js examples/twisted_vase.forma -D twist=180deg # twist it more
 node build/cli/src/forma.js model.forma --check --json                  # check only, JSON report (for tools and AI)

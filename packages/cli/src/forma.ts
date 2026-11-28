@@ -3,6 +3,7 @@
 //   node forma.js model.forma [-o out.stl] [-D name=value]... [--quality draft|normal|fine] [--check] [--json]
 
 import { build, BuildReport, dxfBytes, FormaError, Host, parseDefine, relative, stlBytes, svgBytes, threeMfBytes } from '../../core/src/index.js';
+import { renderPreviewPng } from './preview.js';
 
 const proc: any = (globalThis as any).process;
 const fs: any = proc.getBuiltinModule('fs');
@@ -18,7 +19,7 @@ const diskHost: Host = {
   cwd: () => toSlash(proc.cwd()),
 };
 
-const USAGE = `usage: forma [-h] [-o OUTPUT] [-D DEFINES] [--quality {draft,normal,fine}] [--check] [--json] file
+const USAGE = `usage: forma [-h] [-o OUTPUT] [-D DEFINES] [--quality {draft,normal,fine}] [--preview PNG] [--check] [--json] file
 
 Forma: build 3D models from Swift-style code.
 
@@ -30,6 +31,7 @@ options:
   -o, --output OUTPUT   STL, 3MF, SVG or DXF output path (default: .stl next to the source)
   -D DEFINES            override a param: -D size=40mm
   --quality {draft,normal,fine}
+  --preview PNG         write a 4-view preview PNG (3D, Front, Right, Top)
   --check               evaluate only, don't write files
   --json                machine-readable report (for tools and AI)`;
 
@@ -40,7 +42,7 @@ function fail(msg: string): never {
 }
 
 function main(argv: string[]): number {
-  let file: string | null = null, output: string | null = null, quality = 'normal';
+  let file: string | null = null, output: string | null = null, preview: string | null = null, quality = 'normal';
   let check = false, json = false;
   const defines: string[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -53,7 +55,7 @@ function main(argv: string[]): number {
     else if (a === '--quality') quality = value();
     else if (a === '--check') check = true;
     else if (a === '--json') json = true;
-    else if (a === '--preview') fail('--preview is not available in the JavaScript engine yet');
+    else if (a === '--preview') preview = value();
     else if (a.startsWith('-')) fail(`unrecognized arguments: ${a}`);
     else if (file === null) file = a;
     else fail(`unrecognized arguments: ${a}`);
@@ -63,7 +65,7 @@ function main(argv: string[]): number {
     fail(`argument --quality: invalid choice: '${quality}' (choose from 'draft', 'normal', 'fine')`);
   }
 
-  const report: BuildReport & { file: string; output?: string | null; preview?: null } = { ok: false, file };
+  const report: BuildReport & { file: string; output?: string | null; preview?: string | null } = { ok: false, file };
   const abs = toSlash(nodePath.resolve(file));
   const outExt = (output ?? '').toLowerCase();
   const is2dExport = !check && (outExt.endsWith('.svg') || outExt.endsWith('.dxf'));
@@ -103,8 +105,13 @@ function main(argv: string[]): number {
         fs.writeFileSync(out, stlBytes(polys!));
       }
     }
+    let previewOut: string | null = null;
+    if (preview) {
+      previewOut = preview;
+      fs.writeFileSync(previewOut, renderPreviewPng(polys!));
+    }
     const ordered = {
-      ok: true, file, output: out, preview: null, size_mm: report.size_mm, bbox_mm: report.bbox_mm,
+      ok: true, file, output: out, preview: previewOut, size_mm: report.size_mm, bbox_mm: report.bbox_mm,
       volume_mm3: report.volume_mm3, triangles: report.triangles, watertight: report.watertight,
       open_edges: report.open_edges, params: report.params, log: report.log, seconds: report.seconds,
     };
@@ -123,6 +130,7 @@ function main(argv: string[]): number {
     const params = Object.entries(report.params!);
     if (params.length) proc.stdout.write('  params:    ' + params.map(([k, v]) => `${k} = ${v}`).join(', ') + '\n');
     if (out) proc.stdout.write('  wrote:     ' + out + '\n');
+    if (previewOut) proc.stdout.write('  preview:   ' + previewOut + '\n');
     return 0;
   }
   const err = report.error!;

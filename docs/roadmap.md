@@ -11,7 +11,7 @@ Status as of November 2026. Update this file when a feature lands.
 - Manifold WASM geometry backend in the TypeScript engine (fast guaranteed-manifold booleans, hulls, offsets, slices, projections, Minkowski sums).
 - Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.resize(x:, y:, z:, auto:)`, `.mirror`, `.color`, `.fillet(r:, edges:)`, `.chamfer(size:, edges:)`; size, volume, area, bbox.
 - Import: STL, OBJ (+MTL colours), SVG, 3MF (with colours).
-- Output: STL, 3MF with colours, and 2D SVG/DXF in mm (CLI and website), JSON report, watertight check.
+- Output: STL, 3MF with colours, 2D SVG/DXF in mm (CLI and website), 4-view PNG `--preview` (CLI), JSON report, watertight check.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, parameter sliders, export, share links),
   docs, gallery, tools, AI page, `llms.txt`. CI: tests on every push; site published only if they pass.
 
@@ -24,10 +24,6 @@ In suggested order:
 2. Smaller items: random numbers (`rands`), list search, string helpers (`chr`/`ord`), type checks,
    `surface` (height map), `multmatrix`, DXF import, PDF/OFF/AMF export.
 3. Animation: a time variable and frame export (like OpenSCAD's `$t`).
-
-## Engine
-
-- `--preview` in the CLI (4-view picture).
 
 ## Ecosystem
 

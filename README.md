@@ -37,6 +37,7 @@ npm run build            # builds build/
 node build/cli/src/forma.js examples/snowman.forma                    # → examples/snowman.stl
 node build/cli/src/forma.js examples/snowman.forma -o snowman.3mf     # → 3MF with colours
 node build/cli/src/forma.js examples/keychain.forma -o keychain.svg   # → 2D SVG (or .dxf) in mm
+node build/cli/src/forma.js examples/snowman.forma --preview snowman.png # → 4-view PNG preview
 node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --json
 ```
 
