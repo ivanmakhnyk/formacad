@@ -19,7 +19,7 @@ export { lex, Tok } from './lexer.js';
 export { Parser } from './parser.js';
 export { Interp, COLORS, SHAPE_METHODS } from './interp.js';
 export type { LogEntry, ParamMeta } from './interp.js';
-export { Shape, FontValue, LayerValue, BUILTIN_LAYERS, Q, show, typename } from './values.js';
+export { Shape, FontValue, LayerValue, RangeValue, RandomValue, BUILTIN_LAYERS, Q, show, typename } from './values.js';
 export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
 export { threeMfBytes } from './threemf.js';
 export { svgText, svgBytes, dxfText, dxfBytes } from './export2d.js';

@@ -160,7 +160,39 @@ export class FontValue {
   }
 }
 
-export type Value = Q | boolean | string | Value[] | Shape | FontValue | LayerValue | Enum | Closure | Component | Builtin | BBox | Module | null;
+export class RangeValue {
+  constructor(public lo: Q, public hi: Q, public inclusive = true) {}
+
+  toString(): string {
+    return `${this.lo}${this.inclusive ? '...' : '..<'}${this.hi}`;
+  }
+}
+
+export class RandomValue {
+  private state: number;
+  readonly seed: number;
+
+  constructor(seed = 0) {
+    this.seed = seed;
+    let s = (Math.imul(Math.trunc(seed), 0x9e3779b1) ^ 0x6d2b79f5) >>> 0;
+    if (s === 0) s = 0x6d2b79f5;
+    this.state = s;
+  }
+
+  /** Next uniform float in [0, 1) using deterministic Mulberry32. */
+  nextUnit(): number {
+    this.state = (this.state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(this.state ^ (this.state >>> 15), 1 | this.state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  toString(): string {
+    return `Random(seed: ${this.seed})`;
+  }
+}
+
+export type Value = Q | boolean | string | Value[] | Shape | FontValue | LayerValue | RangeValue | RandomValue | Enum | Closure | Component | Builtin | BBox | Module | null;
 export type Arg = [string | null, Value, Pos];
 
 export class Env {
@@ -199,6 +231,8 @@ export function typename(v: Value): string {
   if (v instanceof Shape) return 'a shape';
   if (v instanceof FontValue) return 'a font';
   if (v instanceof LayerValue) return 'a layer';
+  if (v instanceof RangeValue) return 'a range';
+  if (v instanceof RandomValue) return 'a random generator';
   if (v instanceof Enum) return `the option '${v}'`;
   if (v instanceof Component || v instanceof Builtin || v instanceof Closure) return 'a function';
   if (v instanceof BBox) return 'a bounding box';
@@ -217,7 +251,7 @@ export function show(v: Value): string {
     return 'Shape(empty)';
   }
   if (v === null || v === undefined) return 'None';
-  if (v instanceof Q || v instanceof Enum || v instanceof FontValue || v instanceof LayerValue) return v.toString();
+  if (v instanceof Q || v instanceof Enum || v instanceof FontValue || v instanceof LayerValue || v instanceof RangeValue || v instanceof RandomValue) return v.toString();
   if (v instanceof Module) return `<module ${v.name}>`;
   return `<${typename(v)}>`;
 }

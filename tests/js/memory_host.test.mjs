@@ -566,5 +566,38 @@ check('invalid regex in .replace reports clear error',
   !strBadRegex.report.ok && strBadRegex.report.error.message.includes('invalid regular expression'),
   JSON.stringify(strBadRegex.report.error));
 
+// Deterministic Random(seed:) generator
+const rng1 = build({
+  host, file: null,
+  source: [
+    'let r1 = Random(seed: 42)',
+    'let r2 = Random(seed: 42)',
+    'let a = r1.next(in: 2mm...10mm)',
+    'let b = r2.next(in: 2mm...10mm)',
+    'assert(a == b && a >= 2mm && a <= 10mm, "determinism failed")',
+    'let ang = r1.next(in: 0deg...360deg)',
+    'assert(ang >= 0deg && ang <= 360deg, "angle range failed")',
+    'let n = r1.int(in: 1...6)',
+    'assert(n >= 1 && n <= 6 && n == floor(n), "int range failed")',
+    'let flag = r1.bool(chance: 1.0)',
+    'assert(flag == true, "bool failed")',
+    'let col = r1.pick([.red, .blue, .orange])',
+    'let arr = r1.list(count: 5, in: 3mm...6mm)',
+    'assert(arr.count == 5 && arr[0] >= 3mm && arr[0] <= 6mm, "list failed")',
+    'Sphere(r: a).color(col)',
+  ].join('\n'),
+});
+check('Random(seed:) is deterministic and unit-aware',
+  rng1.report.ok && rng1.report.watertight,
+  JSON.stringify(rng1.report.error ?? rng1.report));
+
+const rngUnitErr = build({
+  host, file: null,
+  source: 'let r = Random(seed: 1)\nlet x = r.next(in: 2mm...10deg)\nBox(size: 10mm)',
+});
+check('Random range rejects mismatched units',
+  !rngUnitErr.report.ok && rngUnitErr.report.error.message.includes('same units'),
+  JSON.stringify(rngUnitErr.report.error));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

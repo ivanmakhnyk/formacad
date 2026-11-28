@@ -18,6 +18,7 @@ import { basename, dirname, extname, Host, join, readText, stem } from './host.j
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
 import {
   Arg, BBox, BUILTIN_LAYERS, Builtin, Closure, Component, dimExp, Enum, Env, EXP_DIM, flattenShapes, FontValue,
+  RandomValue, RangeValue,
   FunctionValue, LayerValue, Module, Q, Shape, show, typename, Value,
 } from './values.js';
 
@@ -239,7 +240,7 @@ export class Interp {
       Extrude: this.bExtrude, Font: this.bFont, ForEach: this.bForEach, Hull: this.bHull, Import: this.bImport,
       Intersection: this.bIntersection, Layer: this.bLayer, Minkowski: this.bMinkowski, Offset: this.bOffset,
       Polygon: this.bPolygon, Polyhedron: this.bPolyhedron, Project: this.bProject,
-      Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
+      Random: this.bRandom, Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
       Sphere: this.bSphere, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
       abs: this.bAbs, acos: this.bAcos, asin: this.bAsin, assert: this.bAssert, atan: this.bAtan, atan2: this.bAtan2,
       ceil: this.bCeil, concat: this.bConcat, cos: this.bCos, cross: this.bCross, dot: this.bDot, exp: this.bExp,
@@ -492,6 +493,9 @@ export class Interp {
       this.exported = combine(shapes, 'export', pos);
     } else if (kind === 'for') {
       const seq = this.eval(st[3], env);
+      if (seq instanceof RangeValue) {
+        throw new FormaError(`'for' needs a whole-number range like 0..<4, or use stride(from: ${seq.lo}, to: ${seq.hi}, by: ...)`, pos);
+      }
       if (!isList(seq)) throw new FormaError(`'for' needs a list or range like 0..<4, got ${typename(seq)}`, pos);
       for (const item of seq) {
         const inner = new Env(env);
@@ -561,13 +565,17 @@ export class Interp {
       }
       case 'range': {
         const lo = this.eval(e[2], env), hi = this.eval(e[3], env);
-        for (const v of [lo, hi]) {
-          if (!isQ(v) || v.dim !== null || !isWhole(v.v)) throw new FormaError('ranges need whole plain numbers, like 0..<4', pos);
+        if (!isQ(lo) || !isQ(hi)) throw new FormaError('ranges need numbers or quantities, like 0..<4 or 2mm...10mm', pos);
+        if (lo.dim !== hi.dim) {
+          throw new FormaError(`range bounds must have the same units: ${typename(lo)} (${lo}) vs ${typename(hi)} (${hi})`, pos);
         }
-        const out: Q[] = [];
-        const end = (hi as Q).v + (e[4] ? 1 : 0);
-        for (let i = (lo as Q).v; i < end; i++) out.push(new Q(i));
-        return out;
+        if (lo.dim === null && isWhole(lo.v) && isWhole(hi.v)) {
+          const out: Q[] = [];
+          const end = hi.v + (e[4] ? 1 : 0);
+          for (let i = lo.v; i < end; i++) out.push(new Q(i));
+          return out;
+        }
+        return new RangeValue(lo, hi, Boolean(e[4]));
       }
       case 'bin': {
         const op: string = e[2];
@@ -675,6 +683,12 @@ export class Interp {
         if (i >= obj.length) throw new FormaError(`this list has ${obj.length} items, so it has no .${name}`, pos);
         return obj[i];
       }
+    }
+    if (obj instanceof RandomValue) {
+      if (name === 'seed') return new Q(obj.seed);
+      const rm = ['next', 'int', 'bool', 'pick', 'list'];
+      if (rm.includes(name)) throw new FormaError(`'${name}' is a method — call it like .${name}(...)`, pos);
+      throw new FormaError(`a random generator has no property '${name}'${suggest(name, ['seed', ...rm])}`, pos);
     }
     if (typeof obj === 'string') {
       const chars = Array.from(obj);
@@ -890,6 +904,41 @@ export class Interp {
   }
 
   // ---- builtins: combining -----------------------------------------------------------------
+
+  private bRandom(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    if (clo !== null) throw new FormaError("Random doesn't take a { } block", pos);
+    const a = new Args('Random', argv, pos, ['seed'], ['seed']);
+    const seed = a.number('seed', 0);
+    return new RandomValue(seed);
+  }
+
+  private randomBounds(method: string, argv: Arg[], pos: Pos, defLo = new Q(0), defHi = new Q(1)): [Q, Q] {
+    const a = new Args(method, argv, pos, ['in', 'min', 'max'], ['in']);
+    if (a.has('in')) {
+      if (a.has('min') || a.has('max')) throw new FormaError(`${method}: use either in: or min:/max:, not both`, pos);
+      const r = a.raw('in');
+      const rpos = a.at('in');
+      if (r instanceof RangeValue) {
+        if (r.lo.v > r.hi.v) throw new FormaError(`${method}: range min (${r.lo}) must not exceed max (${r.hi})`, rpos);
+        return [r.lo, r.hi];
+      }
+      if (isList(r) && r.length >= 2 && isQ(r[0]) && isQ(r[r.length - 1])) {
+        const lo = r[0] as Q, hi = r[r.length - 1] as Q;
+        if (lo.dim !== hi.dim) throw new FormaError(`${method}: range bounds must have matching units`, rpos);
+        return [lo, hi];
+      }
+      throw new FormaError(`${method}: in: expects a range like 2mm...10mm or 1...6`, rpos);
+    }
+    if (a.has('min') || a.has('max')) {
+      const lo = a.raw('min', defLo), hi = a.raw('max', defHi);
+      if (!isQ(lo) || !isQ(hi) || lo.dim !== hi.dim) {
+        throw new FormaError(`${method}: min: and max: must be numbers or quantities with matching units`, pos);
+      }
+      if (lo.v > hi.v) throw new FormaError(`${method}: min (${lo}) must not exceed max (${hi})`, pos);
+      return [lo, hi];
+    }
+    return [defLo, defHi];
+  }
 
   private bUnion(argv: Arg[], clo: Closure | null, pos: Pos): Value {
     const shapes = this.children('Union', argv, clo, pos);
@@ -1649,6 +1698,45 @@ export class Interp {
         if (keepIt) out.push(x);
       }
       return out;
+    }
+    if (obj instanceof RandomValue) {
+      if (clo !== null) throw new FormaError(`.${name} on Random doesn't take a { } block`, pos);
+      if (name === 'next') {
+        const [lo, hi] = this.randomBounds('.next', argv, pos);
+        return new Q(lo.v + obj.nextUnit() * (hi.v - lo.v), lo.dim);
+      }
+      if (name === 'int') {
+        const [lo, hi] = this.randomBounds('.int', argv, pos, new Q(0), new Q(1));
+        if (lo.dim !== null || hi.dim !== null || !isWhole(lo.v) || !isWhole(hi.v)) {
+          throw new FormaError(`.int needs whole plain numbers, like .int(in: 1...6), got ${lo}...${hi}`, pos);
+        }
+        const span = hi.v - lo.v + 1;
+        return new Q(lo.v + Math.floor(obj.nextUnit() * span));
+      }
+      if (name === 'bool') {
+        const a = new Args('.bool', argv, pos, ['chance'], ['chance']);
+        const chance = a.number('chance', 0.5);
+        if (chance < 0 || chance > 1) throw new FormaError('.bool: chance: must be between 0 and 1', pos);
+        return obj.nextUnit() < chance;
+      }
+      if (name === 'pick') {
+        const a = new Args('.pick', argv, pos, ['from', 'list'], ['from']);
+        const raw = a.has('from') ? a.raw('from') : a.raw('list');
+        if (!isList(raw) || raw.length === 0) throw new FormaError('.pick needs a non-empty list, like .pick([.red, .blue])', pos);
+        return raw[Math.floor(obj.nextUnit() * raw.length)];
+      }
+      if (name === 'list') {
+        const a = new Args('.list', argv, pos, ['count', 'in', 'min', 'max'], ['count', 'in']);
+        const count = a.number('count');
+        if (!isWhole(count) || count < 0) throw new FormaError('.list: count: must be a whole number >= 0', a.at('count'));
+        const subArgv = argv.filter(([lbl], idx) => lbl !== 'count' && !(lbl === null && idx === 0));
+        const [lo, hi] = this.randomBounds('.list', subArgv, pos);
+        const out: Q[] = [];
+        for (let i = 0; i < count; i++) out.push(new Q(lo.v + obj.nextUnit() * (hi.v - lo.v), lo.dim));
+        return out;
+      }
+      const rm = ['next', 'int', 'bool', 'pick', 'list'];
+      throw new FormaError(`Random has no method '${name}'${suggest(name, rm)}. Available: ${rm.join(', ')}`, pos);
     }
     if (typeof obj === 'string') {
       if (clo !== null) throw new FormaError(`.${name} on text doesn't take a { } block`, pos);

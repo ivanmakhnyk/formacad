@@ -234,6 +234,18 @@ Names follow Swift: `abs`, `sign`, `min`, `max`, `floor`, `ceil`, `round`, `sqrt
 `exp`, `log` (natural), `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`,
 `norm`, `dot`, `cross`, `pi`, and `%` (remainder).
 
+### Deterministic randomness (`Random`)
+```swift
+param seed = 42 in 1...999
+let rng = Random(seed: seed)               // deterministic PRNG (same seed → same mesh everywhere)
+
+let x = rng.next(in: -30mm...30mm)         // unit-aware float (Length, Angle, or Number; default 0...1)
+let n = rng.int(in: 1...6)                 // whole integer in inclusive range
+let b = rng.bool(chance: 0.3)              // true 30% of the time
+let c = rng.pick([.red, .blue, .orange])   // random element from a list
+let r = rng.list(count: 10, in: 2mm...8mm) // list of 10 random Lengths
+```
+
 ## Checks and output
 ```swift
 let part = Plate()
