@@ -319,22 +319,21 @@ function buildExtrudeEdgeCutters(
 
   // Cross-section profile in (d, z) for a cap at zCap with sign sz (+1 for top, -1 for bottom):
   // d < 0 is inside the solid, d > 0 is outside the solid.
+  // IMPORTANT: pts[0] = [eps, zCap + sz * eps] is ALWAYS kept at index 0 because it is the
+  // star-center of this concave L-shaped polygon (fan triangulation from pts[0] never crosses the arc).
   const makeProfile = (zCap: number, sz: 1 | -1): [number, number][] => {
-    const pts: [number, number][] = [
-      [eps, zCap + sz * eps],
-      [-size, zCap + sz * eps],
-    ];
+    const rest: [number, number][] = [[-size, zCap + sz * eps]];
     if (kind === 'chamfer') {
-      pts.push([-size, zCap], [0, zCap - sz * size]);
+      rest.push([-size, zCap], [0, zCap - sz * size]);
     } else {
       for (let k = 0; k <= steps; k++) {
         const a = (Math.PI / 2) * (1 - k / steps); // PI/2 -> 0
-        pts.push([-size + size * Math.cos(a), zCap - sz * (size - size * Math.sin(a))]);
+        rest.push([-size + size * Math.cos(a), zCap - sz * (size - size * Math.sin(a))]);
       }
     }
-    pts.push([eps, zCap - sz * size]);
-    if (sz < 0) pts.reverse();
-    return pts;
+    rest.push([eps, zCap - sz * size]);
+    if (sz < 0) rest.reverse();
+    return [[eps, zCap + sz * eps], ...rest];
   };
 
   const capProfiles: [number, number][][] = [];
@@ -374,36 +373,68 @@ function buildExtrudeEdgeCutters(
       }
     }
 
+    // Check if every edge in this ring can use mitered cross-sections without inverting
+    let allMiterValid = true;
+    const edgeMiterOk: boolean[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      if (lengths[i] < 1e-6) { edgeMiterOk[i] = false; allMiterValid = false; continue; }
+      const a = ring[i], b = ring[(i + 1) % n];
+      const ma = miters[i], mb = miters[(i + 1) % n];
+      const tx = (b[0] - a[0]) / lengths[i], ty = (b[1] - a[1]) / lengths[i];
+      const inProj = (b[0] - size * mb[0] - (a[0] - size * ma[0])) * tx
+        + (b[1] - size * mb[1] - (a[1] - size * ma[1])) * ty;
+      const outProj = (b[0] + eps * mb[0] - (a[0] + eps * ma[0])) * tx
+        + (b[1] + eps * mb[1] - (a[1] + eps * ma[1])) * ty;
+      const ok = inProj > lengths[i] * 0.05 && outProj > lengths[i] * 0.05;
+      edgeMiterOk[i] = ok;
+      if (!ok) allMiterValid = false;
+    }
+
     for (const prof of capProfiles) {
       const m = prof.length;
+      if (allMiterValid) {
+        // Seamless closed tubular ring: zero internal end-caps, exact shared vertices!
+        const loops: Vec3[][] = ring.map((pt, i) =>
+          prof.map(([d, z]): Vec3 => [pt[0] + d * miters[i][0], pt[1] + d * miters[i][1], z]));
+        const ringPolys: Poly[] = [];
+        for (let i = 0; i < n; i++) {
+          const loopA = loops[i];
+          const loopB = loops[(i + 1) % n];
+          for (let k = 0; k < m; k++) {
+            const kn = (k + 1) % m;
+            const t1 = makePoly([loopA[k], loopB[k], loopB[kn]]);
+            const t2 = makePoly([loopA[k], loopB[kn], loopA[kn]]);
+            if (t1) ringPolys.push(t1);
+            if (t2) ringPolys.push(t2);
+          }
+        }
+        if (ringPolys.length >= 4) cutters.push(ringPolys);
+        continue;
+      }
+
+      // Per-edge capped prisms (with explicit star-center fan triangles from loop[0] so concave caps never self-intersect)
       for (let i = 0; i < n; i++) {
         if (lengths[i] < 1e-6) continue;
         const a = ring[i], b = ring[(i + 1) % n];
-        const ma = miters[i], mb = miters[(i + 1) % n];
-        const nrm = normals[i];
-
-        // Check if mitered inner edge inverts on very short segments; fall back to unmitered normal if so
-        const tx = (b[0] - a[0]) / lengths[i], ty = (b[1] - a[1]) / lengths[i];
-        const axIn = a[0] - size * ma[0], ayIn = a[1] - size * ma[1];
-        const bxIn = b[0] - size * mb[0], byIn = b[1] - size * mb[1];
-        const useMiter = (bxIn - axIn) * tx + (byIn - ayIn) * ty > lengths[i] * 0.05;
-        const va = useMiter ? ma : nrm;
-        const vb = useMiter ? mb : nrm;
+        const va = edgeMiterOk[i] ? miters[i] : normals[i];
+        const vb = edgeMiterOk[i] ? miters[(i + 1) % n] : normals[i];
 
         const loopA: Vec3[] = prof.map(([d, z]) => [a[0] + d * va[0], a[1] + d * va[1], z]);
         const loopB: Vec3[] = prof.map(([d, z]) => [b[0] + d * vb[0], b[1] + d * vb[1], z]);
 
         const edgePolys: Poly[] = [];
-        // (n, t, z) is right-handed -> (n, z, t) is left-handed, so prof (CCW in n,z) has normal -t at A and +t when reversed at B
-        const capA = makePoly(loopA);
-        const capB = makePoly(loopB.slice().reverse());
-        if (capA) edgePolys.push(capA);
-        if (capB) edgePolys.push(capB);
-        // Side quads connecting loopA to loopB with outward normals
+        for (let k = 1; k < m - 1; k++) {
+          const ca = makePoly([loopA[0], loopA[k], loopA[k + 1]]);
+          const cb = makePoly([loopB[0], loopB[k + 1], loopB[k]]);
+          if (ca) edgePolys.push(ca);
+          if (cb) edgePolys.push(cb);
+        }
         for (let k = 0; k < m; k++) {
           const kn = (k + 1) % m;
-          const q = makePoly([loopA[k], loopB[k], loopB[kn], loopA[kn]]);
-          if (q) edgePolys.push(q);
+          const t1 = makePoly([loopA[k], loopB[k], loopB[kn]]);
+          const t2 = makePoly([loopA[k], loopB[kn], loopA[kn]]);
+          if (t1) edgePolys.push(t1);
+          if (t2) edgePolys.push(t2);
         }
         if (edgePolys.length >= 4) cutters.push(edgePolys);
       }
