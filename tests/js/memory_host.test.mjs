@@ -1,6 +1,6 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
-import { build, isManifoldReady, MemoryHost, stlBytes } from '../../build/core/src/index.js';
+import { build, isManifoldReady, MemoryHost, stlBytes, threeMfBytes } from '../../build/core/src/index.js';
 
 const host = new MemoryHost({
   '/project/lib/parts.forma': 'func half(x: Length) -> Length { x / 2 }\ncomponent Peg(h: Length = 5mm) { Cylinder(d: 4mm, h: h) }',
@@ -137,6 +137,21 @@ const phErr = build({
 });
 check('Polyhedron out-of-range face index error', !phErr.report.ok && phErr.report.error.message.includes('out of range'),
   JSON.stringify(phErr.report.error));
+
+// 3MF export round-trip with colors
+const m3 = build({
+  host, file: null,
+  source: 'Union { Box(size: 10mm).color(.red); Box(size: 6mm).at(z: 10mm).color(.blue) }',
+});
+const mfBytes = threeMfBytes(m3.polys, 'TwoColor');
+const mfHost = new MemoryHost({ '/p/part.3mf': mfBytes, '/p/main.forma': 'Import("part.3mf")' }, '/p/');
+const m3Back = build({ host: mfHost, file: '/p/main.forma' });
+const m3Colors = new Set((m3Back.polys ?? []).map((p) => p.c?.slice(0, 7).toLowerCase()));
+check('3MF export round-trip preserves geometry & colors',
+  m3Back.report.ok && m3Back.report.watertight
+  && JSON.stringify(m3Back.report.size_mm) === JSON.stringify([10, 10, 16])
+  && m3Colors.has('#d64541') && m3Colors.has('#3a78c9'),
+  JSON.stringify({ report: m3Back.report, colors: [...m3Colors] }));
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

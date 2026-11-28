@@ -20,6 +20,7 @@ export { Interp, COLORS, SHAPE_METHODS } from './interp.js';
 export type { LogEntry } from './interp.js';
 export { Shape, Q, show, typename } from './values.js';
 export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
+export { threeMfBytes } from './threemf.js';
 export { isManifoldReady } from './manifold.js';
 export type { Vec3, QualityName } from './geometry.js';
 export { MemoryHost, normalize, join, dirname, basename, relative, isAbsolute } from './host.js';

@@ -2,7 +2,7 @@
 // Forma command line — the same options and JSON report as the Python reference engine.
 //   node forma.js model.forma [-o out.stl] [-D name=value]... [--quality draft|normal|fine] [--check] [--json]
 
-import { build, BuildReport, FormaError, Host, parseDefine, relative, stlBytes } from '../../core/src/index.js';
+import { build, BuildReport, FormaError, Host, parseDefine, relative, stlBytes, threeMfBytes } from '../../core/src/index.js';
 
 const proc: any = (globalThis as any).process;
 const fs: any = proc.getBuiltinModule('fs');
@@ -27,7 +27,7 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
-  -o, --output OUTPUT   STL output path (default: next to the source)
+  -o, --output OUTPUT   STL or 3MF output path (default: .stl next to the source)
   -D DEFINES            override a param: -D size=40mm
   --quality {draft,normal,fine}
   --check               evaluate only, don't write files
@@ -87,7 +87,12 @@ function main(argv: string[]): number {
     let out: string | null = null;
     if (!check) {
       out = output ?? file.replace(/\.[^./\\]*$/, '') + '.stl';
-      fs.writeFileSync(out, stlBytes(polys!));
+      if (out.toLowerCase().endsWith('.3mf')) {
+        const name = nodePath.basename(out).replace(/\.3mf$/i, '') || 'Forma model';
+        fs.writeFileSync(out, threeMfBytes(polys!, name));
+      } else {
+        fs.writeFileSync(out, stlBytes(polys!));
+      }
     }
     const ordered = {
       ok: true, file, output: out, preview: null, size_mm: report.size_mm, bbox_mm: report.bbox_mm,
