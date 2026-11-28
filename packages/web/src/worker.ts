@@ -1,15 +1,21 @@
 // Runs the Forma engine in a Web Worker so the page stays responsive during long builds.
+// Note: core/index.js uses top-level await to initialize Manifold WASM. Registering `onmessage`
+// synchronously and dynamically importing core ensures the initial build message is never dropped
+// while WASM is loading.
 
-import { build, dxfBytes, MemoryHost, Poly, svgBytes } from '../../core/src/index.js';
+import type { Poly } from '../../core/src/index.js';
 import type { BuildResponse, Export2dResponse, WorkerRequest } from './protocol.js';
 import { PROJECT_ROOT } from './protocol.js';
 
 const ctx: any = self;
+const corePromise = import('../../core/src/index.js');
+
 let lastPolys: Poly[] | null = null;
 let lastIs2d = false;
+let queue: Promise<void> = Promise.resolve();
 
-ctx.onmessage = (ev: MessageEvent<WorkerRequest>) => {
-  const msg = ev.data;
+async function handleMessage(msg: WorkerRequest): Promise<void> {
+  const { build, dxfBytes, MemoryHost, svgBytes } = await corePromise;
   if ('export2d' in msg) {
     let res: Export2dResponse;
     try {
@@ -66,4 +72,8 @@ ctx.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     res = { id: req.id, report: { ok: false }, crash: String(e?.stack ?? e) };
   }
   ctx.postMessage(res, res.mesh ? [res.mesh.positions.buffer, res.mesh.normals.buffer] : []);
+}
+
+ctx.onmessage = (ev: MessageEvent<WorkerRequest>) => {
+  queue = queue.then(() => handleMessage(ev.data));
 };
