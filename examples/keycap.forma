@@ -1,0 +1,62 @@
+// Keycap: mechanical keyboard keycap with spherical finger dish, Cherry MX cross stem,
+// and a separate Legend layer for multi-colour 3MF printing.
+
+param legend = "ESC"
+param widthUnits = 1          // 1 = standard 1u (18mm), 1.5 = Tab, 2 = Backspace
+param height = 9.5mm
+param wall = 1.4mm
+
+let baseW = widthUnits * 18.0mm + (widthUnits - 1) * 1.05mm
+let baseD = 18.0mm
+let topW  = baseW - 4.4mm
+let topD  = baseD - 4.4mm
+
+let capLayer    = Layer("Cap", color: .black)
+let legendLayer = Layer("Legend", color: .orange)
+let keyFont     = Font(size: 4.8mm, weight: .bold)
+
+// Tapered rounded keycap outer shell
+let outerShell = Hull {
+    Rect(width: baseW, height: baseD).fillet(r: 1.6mm).extrude(height: 0.4mm)
+    Rect(width: topW, height: topD).fillet(r: 1.4mm).extrude(height: 0.4mm).at(z: height - 0.4mm)
+}
+
+// Hollowed interior cavity
+let innerCavity = Hull {
+    Rect(width: baseW - 2 * wall, height: baseD - 2 * wall).fillet(r: 1.0mm).extrude(height: 0.4mm).at(z: -0.2mm)
+    Rect(width: topW - 2 * wall, height: topD - 2 * wall).fillet(r: 0.8mm).extrude(height: 0.4mm).at(z: height - 2.4mm)
+}
+
+// Ergonomic spherical top dish
+let dishR = 28mm
+let dishDepth = 0.9mm
+let dish = Sphere(r: dishR, segments: 48).at(z: height - dishDepth + dishR)
+
+// Cherry MX "+" stem (4.1mm x 1.17mm cross inside a 5.5mm cylinder)
+let stemH = height - 2.0mm
+let stem = Difference {
+    Cylinder(d: 5.5mm, h: stemH).at(z: 0.6mm)
+    Box(width: 4.1mm, depth: 1.25mm, height: 4.5mm).at(z: 0.4mm)
+    Box(width: 1.25mm, depth: 4.1mm, height: 4.5mm).at(z: 0.4mm)
+}
+
+let capBody = Difference {
+    Union {
+        Difference { outerShell; innerCavity }
+        stem
+    }
+    dish
+}
+
+// Legend inset slightly into the dished top surface
+let legendText = Intersection {
+    Text(legend, font: keyFont)
+        .extrude(height: 2.0mm)
+        .at(z: height - dishDepth - 0.5mm)
+    outerShell
+}
+
+Union {
+    Difference { capBody; legendText }.layer(capLayer)
+    legendText.layer(legendLayer)
+}

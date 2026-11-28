@@ -39,6 +39,22 @@
     ],
     "volume_mm3": 29609.9
   },
+  "examples/gridfinity_bin.forma": {
+    "size_mm": [
+      83.5,
+      41.5,
+      28.8
+    ],
+    "volume_mm3": 30538.7
+  },
+  "examples/keycap.forma": {
+    "size_mm": [
+      18,
+      18,
+      9.5
+    ],
+    "volume_mm3": 1175.1
+  },
   "examples/keychain.forma": {
     "size_mm": [
       35.522,
@@ -62,6 +78,14 @@
       90
     ],
     "volume_mm3": 64349.9
+  },
+  "examples/raspberry_pi_case.forma": {
+    "size_mm": [
+      91,
+      62,
+      27.7
+    ],
+    "volume_mm3": 44082.1
   },
   "examples/snowman.forma": {
     "size_mm": [

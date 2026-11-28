@@ -1,0 +1,95 @@
+// Gridfinity Bin: parametric 42mm-pitch storage organizer with stepped base feet,
+// corner magnet pockets, internal dividers, and an embossed front label.
+
+param unitsX = 2
+param unitsY = 1
+param unitsZ = 4              // height in 7mm Gridfinity units
+param wall = 1.6mm
+param dividers = 1            // internal compartments along X
+param magnets = true
+param label = "M3 SCREWS"
+
+assert(unitsX >= 1 && unitsY >= 1, "grid size must be at least 1x1")
+assert(unitsZ >= 2, "height must be at least 2 units")
+
+let pitch = 42mm
+let clearance = 0.5mm
+let outerW = unitsX * pitch - clearance
+let outerD = unitsY * pitch - clearance
+let footH = 4.75mm
+let totalH = unitsZ * 7mm
+let bodyH = totalH - footH
+
+let labelFont = Font(size: 5.5mm, weight: .bold)
+
+// One Gridfinity 42x42mm stepped base foot with optional 6x2mm corner magnet holes
+component BaseFoot() {
+    Difference {
+        Union {
+            // Lower bevelled foot
+            Box(width: pitch - clearance - 4.8mm, depth: pitch - clearance - 4.8mm, height: 1.8mm)
+                .fillet(r: 2.2mm, edges: .vertical)
+                .chamfer(0.8mm, edges: .bottom)
+            // Upper transition pad
+            Box(width: pitch - clearance - 1.6mm, depth: pitch - clearance - 1.6mm, height: footH - 1.5mm)
+                .fillet(r: 3.2mm, edges: .vertical)
+                .chamfer(1.2mm, edges: .bottom)
+                .at(z: 1.5mm)
+        }
+        if magnets {
+            for ix in 0..<2 {
+                for iy in 0..<2 {
+                    let mx = (ix == 0 ? -1 : 1) * 13mm
+                    let my = (iy == 0 ? -1 : 1) * 13mm
+                    Cylinder(d: 6.2mm, h: 2.2mm).at(x: mx, y: my, z: -0.1mm)
+                }
+            }
+        }
+    }
+}
+
+let feet = Union {
+    for ix in 0..<unitsX {
+        for iy in 0..<unitsY {
+            let fx = (ix - (unitsX - 1) / 2) * pitch
+            let fy = (iy - (unitsY - 1) / 2) * pitch
+            BaseFoot().at(x: fx, y: fy)
+        }
+    }
+}
+
+let innerW = outerW - 2 * wall
+let innerD = outerD - 2 * wall
+let labelShelfD = 11mm
+
+let body = Union {
+    Difference {
+        Box(width: outerW, depth: outerD, height: bodyH)
+            .fillet(r: 3.75mm, edges: .vertical)
+            .chamfer(0.6mm, edges: .top)
+            .at(z: footH)
+        // Main hollowed interior
+        Box(width: innerW, depth: innerD, height: bodyH)
+            .fillet(r: 2.4mm, edges: .vertical)
+            .at(z: footH + 1.8mm)
+    }
+    // Internal dividers
+    if dividers > 0 {
+        for i in 1...dividers {
+            let dx = -innerW / 2 + i * (innerW / (dividers + 1))
+            Box(width: wall, depth: innerD, height: bodyH - 3.5mm)
+                .at(x: dx, z: footH + 1.6mm)
+        }
+    }
+    // Top label ledge along the back edge
+    Box(width: innerW, depth: labelShelfD, height: 1.6mm)
+        .at(y: innerD / 2 - labelShelfD / 2, z: totalH - 1.6mm)
+}
+
+Union {
+    Union { feet; body }.color(.blue)
+    Text(label, font: labelFont)
+        .extrude(height: 0.8mm)
+        .at(y: innerD / 2 - labelShelfD / 2, z: totalH)
+        .color(.white)
+}

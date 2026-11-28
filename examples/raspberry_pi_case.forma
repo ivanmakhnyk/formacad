@@ -1,0 +1,123 @@
+// Raspberry Pi Case: multi-layer enclosure with Base, vented Lid, and a non-exported
+// translucent Board reference. Toggle layers in the Playground or export individually:
+//   forma examples/raspberry_pi_case.forma --layer Base -o base.stl
+//   forma examples/raspberry_pi_case.forma --layer Lid  -o lid.stl
+
+param wall = 2.4mm
+param clearance = 0.6mm
+param innerHeight = 20mm
+param ventSlots = 8
+param lidGap = 0mm            // lift the lid (e.g. 12mm) for an exploded view
+
+// Standard Raspberry Pi 4/5 PCB dimensions
+let pcbW = 85mm
+let pcbD = 56mm
+let pcbT = 1.6mm
+let standoffH = 4mm
+let holeDx = 58mm
+let holeDy = 49mm
+let holeX0 = -pcbW / 2 + 3.5mm
+
+let outerW = pcbW + 2 * (wall + clearance)
+let outerD = pcbD + 2 * (wall + clearance)
+let baseH = wall + standoffH + innerHeight - 3mm
+let lidH = 3.5mm
+
+let baseLayer  = Layer("Base", color: .black)
+let lidLayer   = Layer("Lid", color: .gray)
+let boardLayer = Layer("Board", color: .green, opacity: 0.35, export: false)
+let labelFont  = Font(size: 5mm, weight: .bold, spacing: 1.05)
+
+// Reference PCB (visible in Playground, excluded from STL/3MF export)
+let pcbRef = Union {
+    Box(width: pcbW, depth: pcbD, height: pcbT).at(z: wall + standoffH)
+    // SoC & GPIO header
+    Box(width: 15mm, depth: 15mm, height: 3mm).at(x: -10mm, y: 2mm, z: wall + standoffH + pcbT)
+    Box(width: 51mm, depth: 5mm, height: 8.5mm).at(x: -10mm, y: pcbD / 2 - 3.5mm, z: wall + standoffH + pcbT)
+    // Ethernet & USB-A blocks on the right edge
+    Box(width: 21mm, depth: 16mm, height: 13.5mm).at(x: pcbW / 2 - 9mm, y: -17mm, z: wall + standoffH + pcbT)
+    Box(width: 17mm, depth: 13mm, height: 15mm).at(x: pcbW / 2 - 7mm, y: 1mm, z: wall + standoffH + pcbT)
+    Box(width: 17mm, depth: 13mm, height: 15mm).at(x: pcbW / 2 - 7mm, y: 18mm, z: wall + standoffH + pcbT)
+}.layer(boardLayer)
+
+// Mounting standoffs (4x M2.5)
+let standoffs = Union {
+    for ix in 0..<2 {
+        for iy in 0..<2 {
+            let sx = holeX0 + ix * holeDx
+            let sy = (iy == 0 ? -1 : 1) * holeDy / 2
+            Difference {
+                Cylinder(d: 6.5mm, h: standoffH).at(x: sx, y: sy, z: wall)
+                Cylinder(d: 2.6mm, h: standoffH + 1mm).at(x: sx, y: sy, z: wall)
+            }
+        }
+    }
+}
+
+let portZ = wall + standoffH + pcbT
+let base = Difference {
+    Union {
+        Difference {
+            Box(width: outerW, depth: outerD, height: baseH)
+                .fillet(r: 4mm, edges: .vertical)
+                .chamfer(0.8mm, edges: .bottom)
+            Box(width: pcbW + 2 * clearance, depth: pcbD + 2 * clearance, height: baseH)
+                .fillet(r: 2mm, edges: .vertical)
+                .at(z: wall)
+        }
+        standoffs
+    }
+    // Right edge: Ethernet + 2x USB-A openings
+    Box(width: wall + 4mm, depth: 17mm, height: 14.5mm).at(x: outerW / 2, y: -17mm, z: portZ - 0.5mm)
+    Box(width: wall + 4mm, depth: 14mm, height: 16mm).at(x: outerW / 2, y: 1mm, z: portZ - 0.5mm)
+    Box(width: wall + 4mm, depth: 14mm, height: 16mm).at(x: outerW / 2, y: 18mm, z: portZ - 0.5mm)
+    // Front edge: USB-C power + 2x micro-HDMI + audio jack
+    Box(width: 10mm, depth: wall + 4mm, height: 5mm).at(x: -pcbW / 2 + 11mm, y: -outerD / 2, z: portZ)
+    Box(width: 8mm, depth: wall + 4mm, height: 5mm).at(x: -pcbW / 2 + 26mm, y: -outerD / 2, z: portZ)
+    Box(width: 8mm, depth: wall + 4mm, height: 5mm).at(x: -pcbW / 2 + 39mm, y: -outerD / 2, z: portZ)
+    Cylinder(d: 7mm, h: wall + 4mm).rotate(x: 90deg).at(x: -pcbW / 2 + 54mm, y: -outerD / 2 + 2mm, z: portZ + 3mm)
+    // Left edge: microSD card slot
+    Box(width: wall + 4mm, depth: 14mm, height: 3.5mm).at(x: -outerW / 2, y: 0mm, z: wall + standoffH - 2mm)
+}.layer(baseLayer)
+
+let lid = Union {
+    Difference {
+        Union {
+            Box(width: outerW, depth: outerD, height: lidH)
+                .fillet(r: 4mm, edges: .vertical)
+                .chamfer(1mm, edges: .top)
+            // Inner centering rim
+            Difference {
+                Box(width: pcbW + clearance, depth: pcbD + clearance, height: 2mm)
+                    .fillet(r: 2mm, edges: .vertical)
+                    .at(z: -2mm)
+                Box(width: pcbW - 3mm, depth: pcbD - 3mm, height: 3mm)
+                    .fillet(r: 1.5mm, edges: .vertical)
+                    .at(z: -2.5mm)
+            }
+        }
+        // Cooling vent slots
+        for i in 0..<ventSlots {
+            let vx = -26mm + i * 6.5mm
+            Rect(width: 3mm, height: 22mm)
+                .fillet(r: 1.4mm)
+                .extrude(height: lidH + 4mm)
+                .at(x: vx, y: -4mm, z: -1mm)
+        }
+        // GPIO ribbon slot
+        Rect(width: 52mm, height: 6mm)
+            .fillet(r: 1.5mm)
+            .extrude(height: lidH + 4mm)
+            .at(x: -10mm, y: pcbD / 2 - 4mm, z: -1mm)
+    }
+    Text("RASPBERRY PI", font: labelFont)
+        .extrude(height: 0.8mm)
+        .at(x: 0mm, y: -21mm, z: lidH)
+        .color(.orange)
+}.at(z: baseH + lidGap).layer(lidLayer)
+
+Union {
+    base
+    lid
+    pcbRef
+}
