@@ -26,7 +26,7 @@ export const COLORS: Record<string, string> = {
   gray: '#8a9099', grey: '#8a9099', silver: '#c4cad2', gold: '#d4a72c',
 };
 
-export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'mirror', 'color', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer'];
+export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'resize', 'mirror', 'color', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer'];
 
 const REQUIRED = Symbol('required');
 type Def<T> = T | typeof REQUIRED;
@@ -1478,7 +1478,73 @@ export class Interp {
         s = [a.number('x', 1), a.number('y', 1), a.number('z', 1)];
       }
       if (s.some((v) => Math.abs(v) < 1e-9)) throw new FormaError('.scale: factors must not be 0', pos);
-      return obj.derive({ M: matMul([[s[0], 0, 0], [0, s[1], 0], [0, 0, s[2]]], obj.M) });
+      return obj.derive({ M: matMul([[s[0], 0, 0], [0, s[1], 0], [0, 0, s[2]]], obj.M), meta: null });
+    }
+    if (name === 'resize') {
+      const a = new Args('.resize', argv, pos, ['size', 'x', 'y', 'z', 'auto'], ['size']);
+      if (flat && a.has('z')) throw new FormaError('a 2D shape has no z to resize', a.at('z'));
+      const targets: [number | null, number | null, number | null] = [null, null, null];
+      if (a.has('size')) {
+        if (a.has('x') || a.has('y') || a.has('z')) {
+          throw new FormaError('.resize: use either size: or x:/y:/z:, not both', pos);
+        }
+        const v = a.raw('size');
+        const spos = a.at('size');
+        if (isList(v)) {
+          const expected = flat ? 2 : 3;
+          if (v.length !== expected && !(flat && v.length === 2)) {
+            throw new FormaError(`.resize: size: needs ${expected} values ${flat ? '[width, depth]' : '[width, depth, height]'}`, spos);
+          }
+          v.forEach((item, k) => {
+            const len = this.lenOf(item, '.resize size', spos);
+            if (len < 0) throw new FormaError('.resize: sizes must not be negative', spos);
+            targets[k] = len > 0 ? len : null;
+          });
+        } else {
+          const len = a.positive('size', a.length('size'));
+          targets[0] = len;
+          targets[1] = len;
+          if (!flat) targets[2] = len;
+        }
+      } else {
+        if (a.has('x')) targets[0] = a.positive('x', a.length('x'));
+        if (a.has('y')) targets[1] = a.positive('y', a.length('y'));
+        if (a.has('z')) targets[2] = a.positive('z', a.length('z'));
+      }
+      if (targets.every((t) => t === null)) {
+        throw new FormaError('.resize needs at least one target size, like .resize(x: 50mm) or .resize(x: 50mm, auto: true)', pos);
+      }
+      const autoFlags: [boolean, boolean, boolean] = [false, false, false];
+      if (a.has('auto')) {
+        const av = a.raw('auto');
+        const apos = a.at('auto');
+        if (typeof av === 'boolean') {
+          autoFlags[0] = autoFlags[1] = av;
+          autoFlags[2] = flat ? false : av;
+        } else if (isList(av) && (av.length === 2 || av.length === 3) && av.every((x) => typeof x === 'boolean')) {
+          av.forEach((b, k) => { autoFlags[k] = flat && k === 2 ? false : (b as boolean); });
+        } else {
+          throw new FormaError('.resize: auto: must be true, false, or a list of booleans like [false, true, true]', apos);
+        }
+      }
+      const bb = obj.bbox();
+      if (!bb) throw new FormaError('.resize: cannot resize an empty shape', pos);
+      const cur = [bb[1][0] - bb[0][0], bb[1][1] - bb[0][1], bb[1][2] - bb[0][2]];
+      let autoScale: number | null = null;
+      const factors: Vec3 = [1, 1, 1];
+      for (let k = 0; k < 3; k++) {
+        if (targets[k] !== null) {
+          if (cur[k] < 1e-9) throw new FormaError(`.resize: shape has zero size along ${'xyz'[k]}`, pos);
+          factors[k] = targets[k]! / cur[k];
+          if (autoScale === null) autoScale = factors[k];
+        }
+      }
+      for (let k = 0; k < 3; k++) {
+        if (targets[k] === null && autoFlags[k] && autoScale !== null) {
+          factors[k] = autoScale;
+        }
+      }
+      return obj.derive({ M: matMul([[factors[0], 0, 0], [0, factors[1], 0], [0, 0, factors[2]]], obj.M), meta: null });
     }
     if (name === 'mirror') {
       const v = argv.length === 1 ? argv[0][1] : null;

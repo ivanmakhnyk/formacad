@@ -9,7 +9,7 @@ Status as of November 2026. Update this file when a feature lands.
 - 3D: `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`; `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`.
 - 2D: `Circle`, `Rect`, `Polygon` (with holes), `Text` + reusable `Font` (bundled multilingual Roboto Regular/Bold + custom `.ttf`); `.offset(r:/delta:, join:)`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`; 3D → 2D `.slice(z:)` and `.project()`.
 - Manifold WASM geometry backend in the TypeScript engine (fast guaranteed-manifold booleans, hulls, offsets, slices, projections, Minkowski sums).
-- Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.mirror`, `.color`, `.fillet(r:, edges:)`, `.chamfer(size:, edges:)`; size, volume, area, bbox.
+- Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.resize(x:, y:, z:, auto:)`, `.mirror`, `.color`, `.fillet(r:, edges:)`, `.chamfer(size:, edges:)`; size, volume, area, bbox.
 - Import: STL, OBJ (+MTL colours), SVG, 3MF (with colours).
 - Output: STL, 3MF with colours, and 2D SVG/DXF in mm (CLI and website), JSON report, watertight check.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, parameter sliders, export, share links),
@@ -19,12 +19,11 @@ Status as of November 2026. Update this file when a feature lands.
 
 In suggested order:
 
-1. **`resize`** (scale to an exact size).
-2. **Debug modifiers** like OpenSCAD's `#` `%` `!` `*` (highlight, see-through, show only, disable) —
+1. **Debug modifiers** like OpenSCAD's `#` `%` `!` `*` (highlight, see-through, show only, disable) —
    the playground can show these well.
-3. Smaller items: random numbers (`rands`), list search, string helpers (`chr`/`ord`), type checks,
+2. Smaller items: random numbers (`rands`), list search, string helpers (`chr`/`ord`), type checks,
    `surface` (height map), `multmatrix`, DXF import, PDF/OFF/AMF export.
-4. Animation: a time variable and frame export (like OpenSCAD's `$t`).
+3. Animation: a time variable and frame export (like OpenSCAD's `$t`).
 
 ## Engine
 

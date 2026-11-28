@@ -81,7 +81,7 @@ Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // block forms: Ex
 ## Shape methods
 
 .at(x:, y:, z:) (or .move), .rotate(x:, y:, z:) or .rotate(by: 30deg, around: [1, 1, 0]),
-.scale(2) or .scale(x:, y:, z:), .mirror(.x), .color(.orange), .color("#ff8800", opacity: 0.5),
+.scale(2) or .scale(x:, y:, z:), .resize(x:, y:, z:, auto:), .mirror(.x), .color(.orange), .color("#ff8800", opacity: 0.5),
 .fillet(r:, edges:, segments:), .chamfer(size:, edges:).
 
 - `.fillet(r: 3mm)` and `.chamfer(1.5mm)` work on both 2D shapes (rounding/beveling all corners) and 3D shapes

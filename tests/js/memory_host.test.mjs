@@ -319,5 +319,26 @@ check('Extruded Text fillet(.top) bevels curves, diagonals & holes',
   textFillet.report.ok && textFillet.report.watertight && textFillet.report.size_mm[2] === 1.4 && textFillet.report.volume_mm3 < 100,
   JSON.stringify(textFillet.report));
 
+// .resize(x:, y:, z:, auto:)
+const rsExact = build({ host, file: null, source: 'Box(width: 10mm, depth: 20mm, height: 5mm).resize(x: 40mm, z: 15mm)' });
+check('3D resize(x:, z:)', rsExact.report.ok && JSON.stringify(rsExact.report.size_mm) === JSON.stringify([40, 20, 15]),
+  JSON.stringify(rsExact.report));
+
+const rsAuto = build({ host, file: null, source: 'Box(width: 10mm, depth: 20mm, height: 5mm).resize(x: 30mm, auto: true)' });
+check('3D resize(x:, auto: true) proportional', rsAuto.report.ok && JSON.stringify(rsAuto.report.size_mm) === JSON.stringify([30, 60, 15]),
+  JSON.stringify(rsAuto.report));
+
+const rsAutoList = build({ host, file: null, source: 'Box(width: 10mm, depth: 20mm, height: 5mm).resize(x: 20mm, auto: [false, true, false])' });
+check('3D resize auto list', rsAutoList.report.ok && JSON.stringify(rsAutoList.report.size_mm) === JSON.stringify([20, 40, 5]),
+  JSON.stringify(rsAutoList.report));
+
+const rs2d = build({ host, file: null, source: 'Rect(width: 10mm, height: 5mm).resize(x: 30mm, auto: true).extrude(height: 4mm)' });
+check('2D resize(x:, auto: true)', rs2d.report.ok && JSON.stringify(rs2d.report.size_mm) === JSON.stringify([30, 15, 4]),
+  JSON.stringify(rs2d.report));
+
+const rs2dErr = build({ host, file: null, source: 'Rect(size: 10mm).resize(z: 5mm)' });
+check('2D resize rejects z:', !rs2dErr.report.ok && rs2dErr.report.error.message.includes('no z'),
+  JSON.stringify(rs2dErr.report.error));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;
