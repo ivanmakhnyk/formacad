@@ -14,12 +14,6 @@ node build/cli/src/forma.js model.forma --check --json                  # check 
 node build/cli/src/forma.js model.forma --quality fine                  # draft | normal | fine
 ```
 
-The Python reference engine accepts the same options, plus `--preview`:
-
-```bash
-python3 python/forma.py examples/snowman.forma --preview snowman.png   # + a picture with 4 views
-```
-
 ## The language in 2 minutes
 
 ```swift
@@ -53,6 +47,21 @@ Trigonometry needs an angle with units: `sin(30deg)`, not `sin(30)`.
 | `Circle` | `r:`/`d:`, `segments:` |
 | `Rect` / `Square` | `size:` (a number or `[w, h]`) or `width:`, `height:` — always centred |
 | `Polygon` | `points: [[x, y], ...]` or a regular polygon with `sides:` + `r:`/`d:` |
+| `Text` | `text` (positional or `text:`), `size:`, `font:` (a `Font` value), `align:` (`.left`/`.center`/`.right`), `valign:` (`.baseline`/`.bottom`/`.center`/`.top`), `segments:` |
+
+Define reusable typography styles with `Font(...)` (default bundled **Roboto** supports Latin Extended, Cyrillic/Ukrainian, Greek, and symbols; or pass a `.ttf` path):
+
+```swift
+Text("Forma").extrude(height: 2mm)                           // default Roboto 10mm, centered
+Text("Привіт!", size: 12mm).extrude(height: 1.5mm)
+
+let heading = Font(size: 14mm, weight: .bold)                // reusable Font value
+let custom  = Font("myfont.ttf", size: 10mm, spacing: 1.1)   // custom .ttf file
+let sub     = Font(heading, size: 8mm)                       // derive a smaller variant
+
+Text("PART A", font: heading).extrude(height: 2mm)
+heading.text("PART B").extrude(height: 2mm)                  // shorthand method on Font
+```
 
 2D shapes can be combined, subtracted and intersected just like 3D ones. They cannot be printed,
 so turn them into 3D first:
@@ -198,5 +207,5 @@ so an AI assistant can read it and fix the code by itself.
 ## Current limitations
 
 - The kernel is mesh-based (like OpenSCAD's): there are no chamfers, fillets on arbitrary edges or STEP export yet.
-- Not yet available: `text` and versioned packages (local files only).
+- Not yet available: versioned packages (local files only).
 - See [roadmap.md](roadmap.md) for what is planned.

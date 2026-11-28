@@ -10,12 +10,11 @@ Read these first:
 
 ## Rules
 
-1. **Two engines, one behaviour.** `python/forma.py` is the reference engine; `packages/core` (TypeScript) is the main
-   one and must match it exactly: same sizes, volumes, error messages and error positions (line:column).
-   Every language or geometry change goes into **both** engines, with a shared test.
-2. **Shared tests are the contract.** `tests/run_tests.py` runs against any engine. Add a golden case
-   (`tests/golden.json`, re-record with `--update` only after an intentional change) or an error case
-   (`tests/errors/*.forma` with a `// expect: line:col message` comment).
+1. **TypeScript + Manifold engine.** `packages/core` (TypeScript + `manifold-3d` WASM) is the single engine used by
+   the CLI, the website (Web Worker), and future editor extensions.
+2. **Golden & error tests are the contract.** `tests/run_tests.py` runs every example and error case against the CLI.
+   Add a golden case (`tests/golden.json`, re-record with `--update` only after an intentional change) or an error case
+   (`tests/errors/*.forma` with a `// expect: line:col message` comment), plus core API tests in `tests/js/memory_host.test.mjs`.
 3. **Everything on GitHub is in English** — code, comments, docs, examples, commit messages, the website.
 4. **No runtime dependencies.** The engine, CLI and website use only the platform (Node 22.3+, browser APIs,
    Python standard library). The only dev dependency is TypeScript. Python's matplotlib is optional (`--preview`).

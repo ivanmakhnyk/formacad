@@ -29,27 +29,15 @@ Union {
 
 ## Quick start
 
-There are two engines with identical behaviour:
-
-- **TypeScript** (`packages/`) — the main one, 2–2.5× faster; used by the CLI and the website (and, later, a VSCode extension).
-- **Python** (`python/forma.py`) — the reference; for now the only one with `--preview` (a picture with 4 views).
-
-TypeScript engine (needs Node.js 22.3+):
+Forma runs on Node.js 22.3+ (TypeScript + Manifold WASM engine):
 
 ```bash
-npm install              # once: installs the TypeScript compiler
+npm install              # once: installs TypeScript and manifold-3d
 npm run build            # builds build/
-node build/cli/src/forma.js examples/snowman.forma               # → examples/snowman.stl
+node build/cli/src/forma.js examples/snowman.forma                    # → examples/snowman.stl
+node build/cli/src/forma.js examples/snowman.forma -o snowman.3mf     # → 3MF with colours
+node build/cli/src/forma.js examples/keychain.forma -o keychain.svg   # → 2D SVG (or .dxf) in mm
 node build/cli/src/forma.js examples/pencil_cup.forma -D height=120mm --json
-```
-
-Python engine (Python 3.8+; matplotlib is needed only for `--preview`):
-
-```bash
-python3 python/forma.py examples/snowman.forma                        # → examples/snowman.stl
-python3 python/forma.py examples/snowman.forma --preview snowman.png  # + a picture
-python3 python/forma.py examples/pencil_cup.forma -D height=120mm     # override a param
-python3 python/forma.py model.forma --check --json                    # report for tools and AI
 ```
 
 Full language reference: [docs/language.md](docs/language.md). Design decisions: [docs/design.md](docs/design.md).
@@ -59,22 +47,7 @@ Roadmap: [docs/roadmap.md](docs/roadmap.md). Working on the code (people or AI):
 
 The website (home page, playground, docs, gallery, tools, AI page) is built from this repository and published
 to GitHub Pages by `.github/workflows/pages.yml` on every push to `main` — but only if all tests pass.
-It has no runtime dependencies: the playground runs the TypeScript engine in a Web Worker, with its own
-code editor and WebGL viewer.
-
-```bash
-npm run build:site       # builds site-dist/
-npm run serve            # preview at http://localhost:8080/
-```
-
-To enable publishing once: repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-
-## Website
-
-The website (home page, playground, docs, gallery, tools, AI page) is built from this repository and published
-to GitHub Pages by `.github/workflows/pages.yml` on every push to `main` — but only if all tests pass.
-It has no runtime dependencies: the playground runs the TypeScript engine in a Web Worker, with its own
-code editor and WebGL viewer.
+The playground runs the TypeScript + Manifold WASM engine in a Web Worker, with its own code editor and WebGL viewer.
 
 ```bash
 npm run build:site       # builds site-dist/
@@ -86,13 +59,12 @@ To enable publishing once: repository **Settings → Pages → Build and deploym
 ## Layout
 
 ```
-packages/core/       the TypeScript engine (no dependencies): language, geometry, import
-packages/cli/        command line for Node (same options and JSON as the Python engine)
+packages/core/       the TypeScript + Manifold WASM engine: language, geometry, fonts, import/export
+packages/cli/        command line for Node (STL, 3MF, SVG, DXF, --check --json)
 packages/web/        the website: playground app (editor, viewer, worker), styles
 scripts/             site build, local preview server, gallery thumbnail renderer
-python/forma.py      the reference engine (plain Python, no dependencies)
 examples/            examples; lib/ is a fastener library, assets/ holds files to import
-tests/run_tests.py   tests that every Forma implementation must pass
+tests/run_tests.py   golden example and error tests
 tests/golden.json    expected sizes and volumes of the examples
 tests/errors/        expected error messages
 tests/js/            core API tests (files in memory, as in a browser)
@@ -103,10 +75,6 @@ docs/                language reference and images (docs/images/gallery: website
 ## Tests
 
 ```bash
-npm test                             # TypeScript engine: shared tests + API tests
-npm run test:python                  # Python engine: the same shared tests
+npm test                             # build + core API tests + golden/error tests
 python3 tests/run_tests.py --update  # re-record golden.json after intentional changes
 ```
-
-The shared tests do not depend on the implementation language: both engines must produce the same sizes,
-volumes, error messages and error positions.

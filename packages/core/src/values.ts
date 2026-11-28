@@ -4,6 +4,7 @@ import { Node, Param } from './parser.js';
 import { suggest } from './difflib.js';
 import { BBox3, bboxOf, I3, Mat3, matDet, makePoly, Poly, Vec3 } from './geometry.js';
 import type { ShapeMeta } from './bevel.js';
+import type { TtfFont } from './ttf.js';
 
 export const DIM_EXP: Record<string, number> = { null: 0, len: 1, area: 2, vol: 3 };
 export const EXP_DIM: Dim[] = [null, 'len', 'area', 'vol'];
@@ -117,7 +118,25 @@ export class Shape {
   }
 }
 
-export type Value = Q | boolean | string | Value[] | Shape | Enum | Closure | Component | Builtin | BBox | Module | null;
+export class FontValue {
+  constructor(
+    public file: string | null = null,
+    public size = 10,
+    public weight: 'regular' | 'bold' = 'regular',
+    public spacing = 1,
+    public lineHeight = 1.2,
+    public align: 'left' | 'center' | 'right' = 'center',
+    public valign: 'baseline' | 'bottom' | 'center' | 'top' = 'center',
+    public ttf: TtfFont | null = null,
+  ) {}
+
+  toString(): string {
+    const name = this.file ? `"${this.file}"` : `Roboto${this.weight === 'bold' ? ' Bold' : ''}`;
+    return `Font(${name}, ${new Q(this.size, 'len')})`;
+  }
+}
+
+export type Value = Q | boolean | string | Value[] | Shape | FontValue | Enum | Closure | Component | Builtin | BBox | Module | null;
 export type Arg = [string | null, Value, Pos];
 
 export class Env {
@@ -154,6 +173,7 @@ export function typename(v: Value): string {
   if (typeof v === 'string') return 'text';
   if (Array.isArray(v)) return 'a list';
   if (v instanceof Shape) return 'a shape';
+  if (v instanceof FontValue) return 'a font';
   if (v instanceof Enum) return `the option '${v}'`;
   if (v instanceof Component || v instanceof Builtin || v instanceof Closure) return 'a function';
   if (v instanceof BBox) return 'a bounding box';
@@ -172,7 +192,7 @@ export function show(v: Value): string {
     return 'Shape(empty)';
   }
   if (v === null || v === undefined) return 'None';
-  if (v instanceof Q || v instanceof Enum) return v.toString();
+  if (v instanceof Q || v instanceof Enum || v instanceof FontValue) return v.toString();
   if (v instanceof Module) return `<module ${v.name}>`;
   return `<${typename(v)}>`;
 }

@@ -507,3 +507,22 @@ export function manifoldChamfer2d(polys: Poly[], size: number): Poly[] | null {
     if (m) try { m.delete(); } catch { /* ignore */ }
   }
 }
+
+/** Convert 2D polygon contours (e.g. from TrueType glyphs) into a Forma 2D prism (z = 0..1) via Clipper2. */
+export function manifoldContoursToPrism(contours: Vec2[][], fillRule: 'NonZero' | 'EvenOdd' = 'NonZero'): Poly[] | null {
+  if (!wasm) return null;
+  if (!contours.length) return [];
+  let cs: CrossSection | null = null;
+  let simp: CrossSection | null = null;
+  try {
+    cs = wasm.CrossSection.ofPolygons(contours, fillRule);
+    if (cs.isEmpty()) return [];
+    simp = cs.simplify(1e-5);
+    return crossSectionToPrism(simp, null);
+  } catch {
+    return null;
+  } finally {
+    if (simp) try { simp.delete(); } catch { /* ignore */ }
+    if (cs) try { cs.delete(); } catch { /* ignore */ }
+  }
+}

@@ -102,6 +102,7 @@ write('style.css', read('packages/web/site/style.css'));
 write('favicon.svg', FAVICON);
 write('.nojekyll', '');
 copyDir('build/core/src', 'js/core/src', (n) => n.endsWith('.js'));
+copyDir('packages/core/fonts', 'js/core/fonts', (n) => n.endsWith('.ttf'));
 copyDir('build/web/src', 'js/web/src', (n) => n.endsWith('.js') && n !== 'markdown.js');
 write('js/vendor/manifold-3d/manifold.js', fs.readFileSync(path.join(ROOT, 'node_modules/manifold-3d/manifold.js')));
 write('js/vendor/manifold-3d/manifold.wasm', fs.readFileSync(path.join(ROOT, 'node_modules/manifold-3d/manifold.wasm')));
@@ -366,11 +367,6 @@ ${shell(`{
     }
   }]
 }`)}
-
-  <h2 id="python">Python reference engine</h2>
-  <p>The repository also contains the reference engine in plain Python. It behaves exactly like the JavaScript one
-  (both pass the same tests) and can render a four-view picture of a model:</p>
-${shell(`python3 python/forma.py examples/snowman.forma --preview snowman.png`)}
 </main>`,
 });
 

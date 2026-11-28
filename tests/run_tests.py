@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Tests that any Forma implementation must pass.
+Tests that the Forma engine must pass.
 
-  python3 tests/run_tests.py                      # test the Python reference
-  python3 tests/run_tests.py --update             # re-record tests/golden.json from the current engine
-  python3 tests/run_tests.py --engine "node packages/cli/forma.js"   # later: test the JS engine the same way
+  python3 tests/run_tests.py                      # test the TypeScript engine
+  python3 tests/run_tests.py --update             # re-record tests/golden.json after intentional changes
+  python3 tests/run_tests.py --engine "node build/cli/src/forma.js"
 
 Checks:
   * every example builds; its size and volume match golden.json; the mesh is closed (watertight);
@@ -28,7 +28,7 @@ def run(engine, path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--engine', default='%s python/forma.py' % shlex.quote(sys.executable))
+    ap.add_argument('--engine', default='node build/cli/src/forma.js')
     ap.add_argument('--update', action='store_true')
     args = ap.parse_args()
 

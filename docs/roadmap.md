@@ -7,13 +7,11 @@ Status as of November 2026. Update this file when a feature lands.
 - Language: units with dimension checking, `let`, `param`, `func`, `component` + `children`, `for`, `if`, `? :`,
   lists with `.map` / `.filter`, `stride`, `assert`, `print`, `export`, `import ... as`.
 - 3D: `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`; `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`.
-- 2D: `Circle`, `Rect`, `Polygon` (with holes); `.offset(r:/delta:, join:)`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`; 3D → 2D `.slice(z:)` and `.project()`.
+- 2D: `Circle`, `Rect`, `Polygon` (with holes), `Text` + reusable `Font` (bundled multilingual Roboto Regular/Bold + custom `.ttf`); `.offset(r:/delta:, join:)`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`; 3D → 2D `.slice(z:)` and `.project()`.
 - Manifold WASM geometry backend in the TypeScript engine (fast guaranteed-manifold booleans, hulls, offsets, slices, projections, Minkowski sums).
 - Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.mirror`, `.color`, `.fillet(r:, edges:)`, `.chamfer(size:, edges:)`; size, volume, area, bbox.
 - Import: STL, OBJ (+MTL colours), SVG, 3MF (with colours).
-- Output: STL, 3MF with colours, and 2D SVG/DXF in mm (CLI and website), JSON report, watertight check,
-  4-view preview picture (Python engine).
-- Two engines with identical behaviour (Python reference, TypeScript main) and shared tests.
+- Output: STL, 3MF with colours, and 2D SVG/DXF in mm (CLI and website), JSON report, watertight check.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, parameter sliders, export, share links),
   docs, gallery, tools, AI page, `llms.txt`. CI: tests on every push; site published only if they pass.
 
@@ -21,24 +19,16 @@ Status as of November 2026. Update this file when a feature lands.
 
 In suggested order:
 
-1. **`offset`** (2D grow/shrink, rounded or sharp corners) — rounded plates, wall shells.
-2. **`text`** — 2D lettering (needs a font loader; start with one bundled font).
-3. **2D export: SVG and DXF** (laser cutters), maybe PDF.
-4. **`polyhedron`** (solid from points and faces), **`resize`** (scale to an exact size),
-   **`projection`** (3D → 2D outline or cut).
-5. **Debug modifiers** like OpenSCAD's `#` `%` `!` `*` (highlight, see-through, show only, disable) —
+1. **`resize`** (scale to an exact size).
+2. **Debug modifiers** like OpenSCAD's `#` `%` `!` `*` (highlight, see-through, show only, disable) —
    the playground can show these well.
-6. **`minkowski`** — rounded edges in 3D.
-7. Smaller items: random numbers (`rands`), list search, string helpers (`chr`/`ord`), type checks,
-   `surface` (height map), `multmatrix`, DXF import, OFF/AMF export, 3MF export from the CLI.
-8. Animation: a time variable and frame export (like OpenSCAD's `$t`).
+3. Smaller items: random numbers (`rands`), list search, string helpers (`chr`/`ord`), type checks,
+   `surface` (height map), `multmatrix`, DXF import, PDF/OFF/AMF export.
+4. Animation: a time variable and frame export (like OpenSCAD's `$t`).
 
 ## Engine
 
-- **Speed.** BSP CSG is slow on heavy models (many curved surfaces or many cuts). Options: a faster own kernel
-  (robust arithmetic, half-edge mesh), or using Manifold (the fast engine newer OpenSCAD uses; it has a
-  WebAssembly build for the browser). Keep shared tests as the safety net.
-- `--preview` in the TypeScript CLI (today only Python has it).
+- `--preview` in the CLI (4-view picture).
 
 ## Ecosystem
 

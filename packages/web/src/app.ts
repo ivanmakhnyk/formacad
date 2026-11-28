@@ -532,10 +532,11 @@ class Playground {
       for (const f of list) {
         const ext = f.name.toLowerCase().split('.').pop();
         if (ext === 'forma') this.addFile(f.name, await f.text());
-        else if (['stl', 'obj', 'mtl', '3mf', 'svg'].includes(ext ?? '')) {
+        else if (['stl', 'obj', 'mtl', '3mf', 'svg', 'ttf'].includes(ext ?? '')) {
           this.addFile(f.name, new Uint8Array(await f.arrayBuffer()));
-          if (ext !== 'mtl') this.toast(`Added ${f.name}. Use it with Import("${f.name}") — see the Files panel.`);
-        } else this.toast(`${f.name}: only .forma, .stl, .obj, .mtl, .3mf and .svg files can be added`);
+          if (ext === 'ttf') this.toast(`Added ${f.name}. Use it with Font("${f.name}") — see the Files panel.`);
+          else if (ext !== 'mtl') this.toast(`Added ${f.name}. Use it with Import("${f.name}") — see the Files panel.`);
+        } else this.toast(`${f.name}: only .forma, .stl, .obj, .mtl, .3mf, .svg and .ttf files can be added`);
       }
       if (list.length) $<HTMLDetailsElement>('#files-panel').open = true;
     });

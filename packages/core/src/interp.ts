@@ -10,12 +10,13 @@ import {
   openEdges, Poly, pointInOutline, prism2d, primBox, primCone, primSphere, primTorus, pyRound, quality,
   rotAxis, rotX, rotY, rotZ, segmentsFor, signedArea, sliceZ, stretchZ, cleanOutline, Vec2, Vec3, volume,
 } from './geometry.js';
-import { manifoldHull3d, manifoldMinkowski, manifoldOffset2d, manifoldProject, manifoldSlice } from './manifold.js';
+import { manifoldContoursToPrism, manifoldHull3d, manifoldMinkowski, manifoldOffset2d, manifoldProject, manifoldSlice } from './manifold.js';
 import { applyBevel2d, applyBevel3d, BevelKind, EDGE_SELECTORS, EdgeSelector } from './bevel.js';
+import { getBundledFont, layoutText, parseTtfBytes, TtfFont } from './ttf.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
 import {
-  Arg, BBox, Builtin, Closure, Component, dimExp, Enum, Env, EXP_DIM, flattenShapes, FunctionValue, Module, Q,
+  Arg, BBox, Builtin, Closure, Component, dimExp, Enum, Env, EXP_DIM, flattenShapes, FontValue, FunctionValue, Module, Q,
   Shape, show, typename, Value,
 } from './values.js';
 
@@ -219,11 +220,11 @@ export class Interp {
     this.overrides = opts.overrides ?? new Map();
     const table: Record<string, (argv: Arg[], clo: Closure | null, pos: Pos) => Value> = {
       Box: this.bBox, Circle: this.bCircle, Cone: this.bCone, Cylinder: this.bCylinder, Difference: this.bDifference,
-      Extrude: this.bExtrude, ForEach: this.bForEach, Hull: this.bHull, Import: this.bImport,
+      Extrude: this.bExtrude, Font: this.bFont, ForEach: this.bForEach, Hull: this.bHull, Import: this.bImport,
       Intersection: this.bIntersection, Minkowski: this.bMinkowski, Offset: this.bOffset,
       Polygon: this.bPolygon, Polyhedron: this.bPolyhedron, Project: this.bProject,
       Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
-      Sphere: this.bSphere, Torus: this.bTorus, Union: this.bUnion,
+      Sphere: this.bSphere, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
       abs: this.bAbs, acos: this.bAcos, asin: this.bAsin, assert: this.bAssert, atan: this.bAtan, atan2: this.bAtan2,
       ceil: this.bCeil, concat: this.bConcat, cos: this.bCos, cross: this.bCross, dot: this.bDot, exp: this.bExp,
       floor: this.bFloor, log: this.bLog, log10: this.bLog10, max: this.bMax, min: this.bMin, norm: this.bNorm,
@@ -895,6 +896,104 @@ export class Interp {
     return new Shape(prism2d(pts, 'Polygon', pos), undefined, undefined, null, true);
   }
 
+  private parseEnumOption<T extends string>(v: Value, allowed: readonly T[], what: string, pos: Pos): T {
+    if (!(v instanceof Enum) || !allowed.includes(v.name as T)) {
+      const hint = v instanceof Enum ? suggest(v.name, [...allowed]) : '';
+      throw new FormaError(`${what} must be ${allowed.map((x) => '.' + x).join(', ')}${hint}`, pos);
+    }
+    return v.name as T;
+  }
+
+  private bFont(argv: Arg[], _c: Closure | null, pos: Pos): Value {
+    const a = new Args('Font', argv, pos, ['file', 'size', 'weight', 'spacing', 'lineHeight', 'align', 'valign'], ['file']);
+    let base = new FontValue();
+    let file = base.file;
+    let ttf: TtfFont | null = base.ttf;
+    if (a.has('file')) {
+      const f = a.raw('file');
+      const fpos = a.at('file');
+      if (f instanceof FontValue) {
+        base = f;
+        file = f.file;
+        ttf = f.ttf;
+      } else if (typeof f === 'string') {
+        const env = this.callEnv;
+        const dir = env ? (env.lookup(' dir') as string) : this.host.cwd();
+        const full = join(dir, f);
+        if (!this.host.isFile(full)) throw new FormaError(`Font: can't find '${f}' (looked for ${full})`, fpos);
+        try {
+          ttf = parseTtfBytes(this.host.readBytes(full));
+        } catch (e: any) {
+          throw new FormaError(`Font: can't read '${basename(f)}': ${e?.message ?? e}`, fpos);
+        }
+        file = basename(f);
+      } else {
+        throw new FormaError('Font: expected a .ttf file path in quotes or another Font', fpos);
+      }
+    }
+    const size = a.has('size') ? a.positive('size', a.length('size')) : base.size;
+    const weight = a.has('weight')
+      ? this.parseEnumOption(a.raw('weight'), ['regular', 'bold'] as const, 'Font: weight:', a.at('weight'))
+      : base.weight;
+    const spacing = a.has('spacing') ? a.positive('spacing', a.number('spacing')) : base.spacing;
+    const lineHeight = a.has('lineHeight') ? a.positive('lineHeight', a.number('lineHeight')) : base.lineHeight;
+    const align = a.has('align')
+      ? this.parseEnumOption(a.raw('align'), ['left', 'center', 'right'] as const, 'Font: align:', a.at('align'))
+      : base.align;
+    const valign = a.has('valign')
+      ? this.parseEnumOption(a.raw('valign'), ['baseline', 'bottom', 'center', 'top'] as const, 'Font: valign:', a.at('valign'))
+      : base.valign;
+    return new FontValue(file, size, weight, spacing, lineHeight, align, valign, ttf);
+  }
+
+  private renderText(textVal: Value, textPos: Pos, fontVal: FontValue, size: number,
+                     align: 'left' | 'center' | 'right', valign: 'baseline' | 'bottom' | 'center' | 'top',
+                     segOverride: number | null, pos: Pos): Shape {
+    if (typeof textVal !== 'string') {
+      throw new FormaError(`Text needs text in quotes, like Text("Forma"), got ${typename(textVal)}`, textPos);
+    }
+    if (!textVal.trim()) throw new FormaError('Text: text must not be empty', textPos);
+    const ttf = fontVal.ttf ?? getBundledFont(fontVal.weight);
+    if (!ttf) throw new FormaError('Text: default Roboto font could not be loaded', pos);
+    const defaultSteps = { draft: 4, normal: 6, fine: 10 }[quality.name];
+    const curveSteps = segOverride !== null ? Math.max(2, Math.trunc(segOverride)) : defaultSteps;
+    const contours = layoutText(ttf, textVal, {
+      size,
+      spacing: fontVal.spacing,
+      lineHeight: fontVal.lineHeight,
+      align,
+      valign,
+      curveSteps,
+    });
+    if (!contours.length) throw new FormaError(`Text: no printable glyphs found for "${textVal}"`, pos);
+    const polys = manifoldContoursToPrism(contours, 'NonZero');
+    if (!polys || !polys.length) throw new FormaError(`Text: failed to build 2D geometry for "${textVal}"`, pos);
+    return new Shape(polys, undefined, undefined, null, true);
+  }
+
+  private bText(argv: Arg[], _c: Closure | null, pos: Pos): Value {
+    const a = new Args('Text', argv, pos, ['text', 'size', 'font', 'align', 'valign', 'segments'], ['text']);
+    const textVal = a.raw('text');
+    const textPos = a.at('text');
+    let font = new FontValue();
+    if (a.has('font')) {
+      const fv = a.raw('font');
+      if (!(fv instanceof FontValue)) {
+        throw new FormaError(`Text: font: must be a Font (like Font(size: 12mm, weight: .bold)), got ${typename(fv)}`, a.at('font'));
+      }
+      font = fv;
+    }
+    const size = a.has('size') ? a.positive('size', a.length('size')) : font.size;
+    const align = a.has('align')
+      ? this.parseEnumOption(a.raw('align'), ['left', 'center', 'right'] as const, 'Text: align:', a.at('align'))
+      : font.align;
+    const valign = a.has('valign')
+      ? this.parseEnumOption(a.raw('valign'), ['baseline', 'bottom', 'center', 'top'] as const, 'Text: valign:', a.at('valign'))
+      : font.valign;
+    const seg = a.number('segments', null);
+    return this.renderText(textVal, textPos, font, size, align, valign, seg, pos);
+  }
+
   private doExtrude(shape: Shape, argv: Arg[], pos: Pos): Shape {
     const a = new Args('extrude', argv, pos, ['height', 'twist', 'scale', 'slices', 'center'], ['height']);
     const h = a.positive('height', a.length('height'));
@@ -1308,6 +1407,20 @@ export class Interp {
     if (obj instanceof Module) {
       this.callEnv = null;
       return this.call(this.getMember(obj, name, pos), argv, clo, pos);
+    }
+    if (obj instanceof FontValue) {
+      if (name === 'text') {
+        const a = new Args('.text', argv, pos, ['text', 'size', 'align', 'valign', 'segments'], ['text']);
+        const size = a.has('size') ? a.positive('size', a.length('size')) : obj.size;
+        const align = a.has('align')
+          ? this.parseEnumOption(a.raw('align'), ['left', 'center', 'right'] as const, '.text: align:', a.at('align'))
+          : obj.align;
+        const valign = a.has('valign')
+          ? this.parseEnumOption(a.raw('valign'), ['baseline', 'bottom', 'center', 'top'] as const, '.text: valign:', a.at('valign'))
+          : obj.valign;
+        return this.renderText(a.raw('text'), a.at('text'), obj, size, align, valign, a.number('segments', null), pos);
+      }
+      throw new FormaError(`a font has no method '${name}'${suggest(name, ['text'])}`, pos);
     }
     if (isList(obj) && (name === 'map' || name === 'filter')) {
       if (clo === null || argv.length) throw new FormaError(`.${name} needs a block: list.${name} { item in ... }`, pos);

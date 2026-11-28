@@ -1,0 +1,28 @@
+// Nameplate: demonstrates reusable Font values, multilingual Text,
+// and chained .fillet() / .chamfer() edge modifiers.
+
+param title = "FORMA"
+param subtitle = "3D CAD • Привіт!"
+param width = 88mm
+param depth = 32mm
+param thickness = 5mm
+
+let heading = Font(size: 12mm, weight: .bold, spacing: 1.05)
+let sub = Font(heading, size: 6mm, weight: .regular)
+
+let plate = Box(width: width, depth: depth, height: thickness)
+    .fillet(r: 4mm, edges: .vertical)
+    .chamfer(1mm, edges: .top)
+    .color(.black)
+
+Union {
+    plate
+    Text(title, font: heading)
+        .extrude(height: 1.4mm)
+        .at(y: 4.5mm, z: thickness)
+        .color(.orange)
+    sub.text(subtitle)
+        .extrude(height: 1mm)
+        .at(y: -7mm, z: thickness)
+        .color(.white)
+}

@@ -1,7 +1,7 @@
 {
   "examples/bracket.forma": {
     "size_mm": [
-      60.0,
+      60,
       39.956,
       39.956
     ],
@@ -9,33 +9,33 @@
   },
   "examples/coin_bank.forma": {
     "size_mm": [
-      110.0,
-      50.0,
-      40.0
+      110,
+      50,
+      40
     ],
     "volume_mm3": 28217.2
   },
   "examples/gem_ring.forma": {
     "size_mm": [
       23.2,
-      20.0,
+      20,
       35.6
     ],
     "volume_mm3": 2361.6
   },
   "examples/goblet.forma": {
     "size_mm": [
-      72.0,
-      72.0,
-      110.0
+      72,
+      72,
+      110
     ],
     "volume_mm3": 59219.8
   },
   "examples/goblet_section.forma": {
     "size_mm": [
-      72.0,
-      36.0,
-      110.0
+      72,
+      36,
+      110
     ],
     "volume_mm3": 29609.9
   },
@@ -43,23 +43,31 @@
     "size_mm": [
       35.522,
       39.713,
-      4.0
+      4
     ],
     "volume_mm3": 2428.7
   },
+  "examples/nameplate.forma": {
+    "size_mm": [
+      88,
+      32,
+      6.4
+    ],
+    "volume_mm3": 14193.6
+  },
   "examples/pencil_cup.forma": {
     "size_mm": [
-      70.0,
-      70.0,
-      90.0
+      70,
+      70,
+      90
     ],
     "volume_mm3": 64349.9
   },
   "examples/snowman.forma": {
     "size_mm": [
-      50.0,
-      50.0,
-      114.0
+      50,
+      50,
+      114
     ],
     "volume_mm3": 97147.4
   },
@@ -67,7 +75,7 @@
     "size_mm": [
       83.807,
       89.7,
-      120.0
+      120
     ],
     "volume_mm3": 66981.6
   }

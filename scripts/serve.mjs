@@ -9,7 +9,7 @@ const ROOT = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.argv[2] ?? 8080);
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json', '.wasm': 'application/wasm', '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8',
   '.stl': 'model/stl', '.3mf': 'model/3mf', '.obj': 'text/plain', '.mtl': 'text/plain', '.forma': 'text/plain; charset=utf-8',
 };
 

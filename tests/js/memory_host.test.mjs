@@ -248,5 +248,62 @@ const edge2dErr = build({ host, file: null, source: 'Rect(size: 10mm).fillet(r: 
 check('2D fillet rejects edges:', !edge2dErr.report.ok && edge2dErr.report.error.message.includes('2D shapes'),
   JSON.stringify(edge2dErr.report.error));
 
+// Font & Text (bundled Roboto Regular/Bold, multilingual, multiline, custom .ttf)
+const tBasic = build({ host, file: null, source: 'Text("FORMA").extrude(height: 2mm)' });
+check('Text default Roboto', tBasic.report.ok && tBasic.report.watertight
+  && tBasic.report.size_mm[0] > 20 && tBasic.report.size_mm[2] === 2,
+  JSON.stringify(tBasic.report));
+
+const tFontReuse = build({
+  host, file: null,
+  source: [
+    'let heading = Font(size: 14mm, weight: .bold, spacing: 1.05)',
+    'let sub = Font(heading, size: 8mm)',
+    'Union {',
+    '  Text("FORMA", font: heading).extrude(height: 2mm)',
+    '  sub.text("v2.0").at(y: -12mm).extrude(height: 1.5mm)',
+    '}',
+  ].join('\n'),
+});
+check('Font reusable + derived + .text()', tFontReuse.report.ok && tFontReuse.report.watertight
+  && tFontReuse.report.size_mm[2] === 2,
+  JSON.stringify(tFontReuse.report));
+
+const tCyrillic = build({ host, file: null, source: 'Text("Привіт, Їжак!", size: 12mm).extrude(height: 2mm)' });
+check('Text Ukrainian/Cyrillic + composite glyphs', tCyrillic.report.ok && tCyrillic.report.watertight
+  && tCyrillic.report.size_mm[0] > 50 && tCyrillic.report.size_mm[2] === 2,
+  JSON.stringify(tCyrillic.report));
+
+const tMulti = build({ host, file: null, source: 'Text("Line 1\\nLine 2", size: 8mm, align: .left).extrude(height: 2mm)' });
+check('Text multiline layout', tMulti.report.ok && tMulti.report.watertight
+  && tMulti.report.size_mm[1] > 12 && tMulti.report.size_mm[2] === 2,
+  JSON.stringify(tMulti.report));
+
+const tPlaque = build({
+  host, file: null,
+  source: [
+    'let f = Font(size: 12mm, weight: .bold)',
+    'let label = Text("HI", font: f)',
+    'Union { label.offset(r: 2mm).extrude(height: 3mm); label.extrude(height: 1mm).at(z: 3mm) }',
+  ].join('\n'),
+});
+check('Text + .offset() plaque', tPlaque.report.ok && tPlaque.report.watertight && tPlaque.report.size_mm[2] === 4,
+  JSON.stringify(tPlaque.report));
+
+const fs = process.getBuiltinModule('fs');
+const customFontBytes = new Uint8Array(fs.readFileSync('packages/core/fonts/Roboto-Bold.ttf'));
+const fontHost = new MemoryHost({
+  '/p/custom.ttf': customFontBytes,
+  '/p/main.forma': 'let f = Font("custom.ttf", size: 12mm)\nText("Café Ω", font: f).extrude(height: 2mm)',
+}, '/p/');
+const tCustom = build({ host: fontHost, file: '/p/main.forma' });
+check('Font custom .ttf file from host', tCustom.report.ok && tCustom.report.watertight
+  && tCustom.report.size_mm[0] > 20 && tCustom.report.size_mm[2] === 2,
+  JSON.stringify(tCustom.report));
+
+const tEmptyErr = build({ host, file: null, source: 'Text("   ")' });
+check('Text rejects empty string', !tEmptyErr.report.ok && tEmptyErr.report.error.message.includes('must not be empty'),
+  JSON.stringify(tEmptyErr.report.error));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

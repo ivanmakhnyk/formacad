@@ -23,6 +23,3 @@ jobs:
 
       - name: TypeScript engine — build, API tests, shared tests
         run: npm test
-
-      - name: Python reference engine — shared tests
-        run: npm run test:python
