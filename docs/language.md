@@ -71,8 +71,15 @@ Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // block forms: Ex
 
 ## Shape methods
 
-`.at(x:, y:, z:)` (or `.move`), `.rotate(x:, y:, z:)` or `.rotate(by: 30deg, around: [1, 1, 0])`,
-`.scale(2)` or `.scale(x:, y:, z:)`, `.mirror(.x)`, `.color(.orange)`, `.color("#ff8800", opacity: 0.5)`.
+.at(x:, y:, z:) (or .move), .rotate(x:, y:, z:) or .rotate(by: 30deg, around: [1, 1, 0]),
+.scale(2) or .scale(x:, y:, z:), .mirror(.x), .color(.orange), .color("#ff8800", opacity: 0.5),
+.fillet(r:, edges:, segments:), .chamfer(size:, edges:).
+
+- `.fillet(r: 3mm)` and `.chamfer(1.5mm)` work on both 2D shapes (rounding/beveling all corners) and 3D shapes
+  (`Box`, `Cylinder`, `Cone`, and general solids).
+- `edges:` (3D only, default `.all`) accepts one selector or a list like `[.top, .vertical]`:
+  `.all`, `.top`, `.bottom`, `.vertical`, `.horizontal`, `.x`, `.y`, `.z`, `.front` (`minY`), `.back` (`maxY`), `.left` (`minX`), `.right` (`maxX`).
+  Selectors act in the shape's local coordinates (order-independent with `.at()` and `.rotate()`).
 
 Rotation and scaling always happen around the shape's own origin, and `.at()` moves that origin.
 So the order of `.at()` and `.rotate()` does not matter — this is easier for beginners.

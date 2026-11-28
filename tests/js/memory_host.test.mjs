@@ -179,5 +179,74 @@ const svg3d = svgText(m3.polys, false);
 check('SVG export auto-projects 3D shape', svg3d.includes('width="10mm"') && svg3d.includes('height="10mm"'),
   svg3d.slice(0, 180));
 
+// 2D & 3D .fillet() and .chamfer() with edges:
+const f2d = build({ host, file: null, source: 'Rect(size: 20mm).fillet(r: 3mm).extrude(height: 5mm)' });
+check('2D fillet(r:)', f2d.report.ok && f2d.report.watertight
+  && Math.abs(f2d.report.size_mm[0] - 20) < 0.05 && f2d.report.volume_mm3 > 1950 && f2d.report.volume_mm3 < 1975,
+  JSON.stringify(f2d.report));
+
+const c2d = build({ host, file: null, source: 'Rect(size: 20mm).chamfer(size: 2mm).extrude(height: 5mm)' });
+check('2D chamfer(size:)', c2d.report.ok && c2d.report.watertight
+  && JSON.stringify(c2d.report.size_mm) === JSON.stringify([20, 20, 5]) && Math.abs(c2d.report.volume_mm3 - 1960) < 1,
+  JSON.stringify(c2d.report));
+
+const fBoxAll = build({ host, file: null, source: 'Box(width: 40mm, depth: 30mm, height: 20mm).fillet(r: 3mm)' });
+check('3D Box fillet(.all)', fBoxAll.report.ok && fBoxAll.report.watertight
+  && JSON.stringify(fBoxAll.report.size_mm) === JSON.stringify([40, 30, 20]) && fBoxAll.report.volume_mm3 < 24000,
+  JSON.stringify(fBoxAll.report));
+
+const cBoxAll = build({ host, file: null, source: 'Box(width: 40mm, depth: 30mm, height: 20mm).chamfer(size: 2mm)' });
+check('3D Box chamfer(.all)', cBoxAll.report.ok && cBoxAll.report.watertight
+  && JSON.stringify(cBoxAll.report.size_mm) === JSON.stringify([40, 30, 20]) && cBoxAll.report.volume_mm3 < 24000,
+  JSON.stringify(cBoxAll.report));
+
+const boxChain = build({
+  host, file: null,
+  source: 'Box(width: 40mm, depth: 30mm, height: 20mm).fillet(r: 4mm, edges: .vertical).chamfer(1.5mm, edges: .top)',
+});
+check('3D Box chained .fillet(.vertical).chamfer(.top)', boxChain.report.ok && boxChain.report.watertight
+  && JSON.stringify(boxChain.report.size_mm) === JSON.stringify([40, 30, 20]),
+  JSON.stringify(boxChain.report));
+
+const boxSides = build({
+  host, file: null,
+  source: 'Box(size: 20mm).chamfer(size: 2mm, edges: [.front, .left])',
+});
+check('3D Box selective edges [.front, .left]', boxSides.report.ok && boxSides.report.watertight
+  && JSON.stringify(boxSides.report.size_mm) === JSON.stringify([20, 20, 20]) && boxSides.report.volume_mm3 < 8000,
+  JSON.stringify(boxSides.report));
+
+const boxAxis = build({
+  host, file: null,
+  source: 'Box(size: 20mm).fillet(r: 2mm, edges: .x)',
+});
+check('3D Box axis selector .x', boxAxis.report.ok && boxAxis.report.watertight
+  && JSON.stringify(boxAxis.report.size_mm) === JSON.stringify([20, 20, 20]) && boxAxis.report.volume_mm3 < 8000,
+  JSON.stringify(boxAxis.report));
+
+const cylChain = build({
+  host, file: null,
+  source: 'Cylinder(d: 20mm, h: 15mm).chamfer(1.5mm, edges: .top).fillet(r: 2mm, edges: .bottom)',
+});
+check('3D Cylinder chained .chamfer(.top).fillet(.bottom)', cylChain.report.ok && cylChain.report.watertight
+  && Math.abs(cylChain.report.size_mm[0] - 20) < 0.05 && cylChain.report.size_mm[2] === 15,
+  JSON.stringify(cylChain.report));
+
+const rotBefore = build({ host, file: null, source: 'Cylinder(d: 20mm, h: 15mm).rotate(x: 90deg).chamfer(2mm, edges: .top)' });
+const rotAfter = build({ host, file: null, source: 'Cylinder(d: 20mm, h: 15mm).chamfer(2mm, edges: .top).rotate(x: 90deg)' });
+check('bevel is order-independent with .rotate()',
+  rotBefore.report.ok && rotAfter.report.ok
+  && JSON.stringify(rotBefore.report.size_mm) === JSON.stringify(rotAfter.report.size_mm)
+  && Math.abs(rotBefore.report.volume_mm3 - rotAfter.report.volume_mm3) < 0.2,
+  JSON.stringify({ rotBefore: rotBefore.report, rotAfter: rotAfter.report }));
+
+const edgeErr = build({ host, file: null, source: 'Box(size: 10mm).fillet(r: 1mm, edges: .tp)' });
+check('unknown edge selector gives hint', !edgeErr.report.ok && edgeErr.report.error.message.includes("did you mean 'top'"),
+  JSON.stringify(edgeErr.report.error));
+
+const edge2dErr = build({ host, file: null, source: 'Rect(size: 10mm).fillet(r: 1mm, edges: .top)' });
+check('2D fillet rejects edges:', !edge2dErr.report.ok && edge2dErr.report.error.message.includes('2D shapes'),
+  JSON.stringify(edge2dErr.report.error));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

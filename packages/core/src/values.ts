@@ -3,6 +3,7 @@ import { Dim } from './lexer.js';
 import { Node, Param } from './parser.js';
 import { suggest } from './difflib.js';
 import { BBox3, bboxOf, I3, Mat3, matDet, makePoly, Poly, Vec3 } from './geometry.js';
+import type { ShapeMeta } from './bevel.js';
 
 export const DIM_EXP: Record<string, number> = { null: 0, len: 1, area: 2, vol: 3 };
 export const EXP_DIM: Dim[] = [null, 'len', 'area', 'vol'];
@@ -74,10 +75,17 @@ export class Shape {
   private _w: Poly[] | null = null;
 
   constructor(public polys: Poly[], public M: Mat3 = I3, public pos: Vec3 = [0, 0, 0],
-              public color: string | null = null, public is2d = false) {}
+              public color: string | null = null, public is2d = false, public meta: ShapeMeta | null = null) {}
 
-  derive(opts: { M?: Mat3; pos?: Vec3; color?: string }): Shape {
-    return new Shape(this.polys, opts.M ?? this.M, opts.pos ?? this.pos, opts.color ?? this.color, this.is2d);
+  derive(opts: { M?: Mat3; pos?: Vec3; color?: string; polys?: Poly[]; meta?: ShapeMeta | null }): Shape {
+    return new Shape(
+      opts.polys ?? this.polys,
+      opts.M ?? this.M,
+      opts.pos ?? this.pos,
+      opts.color ?? this.color,
+      this.is2d,
+      opts.meta !== undefined ? opts.meta : this.meta,
+    );
   }
 
   world(): Poly[] {

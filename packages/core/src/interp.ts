@@ -11,6 +11,7 @@ import {
   rotAxis, rotX, rotY, rotZ, segmentsFor, signedArea, sliceZ, stretchZ, cleanOutline, Vec2, Vec3, volume,
 } from './geometry.js';
 import { manifoldHull3d, manifoldMinkowski, manifoldOffset2d, manifoldProject, manifoldSlice } from './manifold.js';
+import { applyBevel2d, applyBevel3d, BevelKind, EDGE_SELECTORS, EdgeSelector } from './bevel.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
 import {
@@ -24,7 +25,7 @@ export const COLORS: Record<string, string> = {
   gray: '#8a9099', grey: '#8a9099', silver: '#c4cad2', gold: '#d4a72c',
 };
 
-export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'mirror', 'color', 'extrude', 'revolve', 'offset', 'slice', 'project'];
+export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'mirror', 'color', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer'];
 
 const REQUIRED = Symbol('required');
 type Def<T> = T | typeof REQUIRED;
@@ -630,7 +631,8 @@ export class Interp {
       sx = a.length('width'); sy = a.length('depth'); sz = a.length('height');
     }
     for (const s of [sx, sy, sz]) if (s <= 0) throw new FormaError('Box: all sizes must be greater than 0', pos);
-    return new Shape(primBox(sx, sy, sz, a.flag('center') ? -sz / 2 : 0));
+    const z0 = a.flag('center') ? -sz / 2 : 0;
+    return new Shape(primBox(sx, sy, sz, z0), undefined, undefined, null, false, { kind: 'box', sx, sy, sz, z0 });
   }
 
   private bCylinder(argv: Arg[], _c: Closure | null, pos: Pos): Value {
@@ -638,7 +640,8 @@ export class Interp {
     const r = a.radius();
     const h = a.positive('h', a.length('h'));
     const seg = segmentsFor(r, a.number('segments', null));
-    return new Shape(primCone(r, r, h, seg, a.flag('center') ? -h / 2 : 0));
+    const z0 = a.flag('center') ? -h / 2 : 0;
+    return new Shape(primCone(r, r, h, seg, z0), undefined, undefined, null, false, { kind: 'cone', r1: r, r2: r, h, seg, z0 });
   }
 
   private bCone(argv: Arg[], _c: Closure | null, pos: Pos): Value {
@@ -649,7 +652,8 @@ export class Interp {
     if (r2 < 0) throw new FormaError('Cone: the top size must not be negative', pos);
     const h = a.positive('h', a.length('h'));
     const seg = segmentsFor(Math.max(r1, r2), a.number('segments', null));
-    return new Shape(primCone(r1, r2, h, seg, a.flag('center') ? -h / 2 : 0));
+    const z0 = a.flag('center') ? -h / 2 : 0;
+    return new Shape(primCone(r1, r2, h, seg, z0), undefined, undefined, null, false, { kind: 'cone', r1, r2, h, seg, z0 });
   }
 
   private bTorus(argv: Arg[], _c: Closure | null, pos: Pos): Value {
@@ -992,6 +996,42 @@ export class Interp {
     const polys = manifoldOffset2d(shape.world(), amount, joinVal.name as 'round' | 'miter' | 'square', miterLimit, seg);
     if (polys === null) throw new FormaError('offset failed — check that the 2D shape is valid', pos);
     return new Shape(polys, undefined, undefined, null, true);
+  }
+
+  private parseEdges(v: Value, kind: BevelKind, pos: Pos): EdgeSelector[] {
+    const allowed = EDGE_SELECTORS as readonly string[];
+    const one = (item: Value): EdgeSelector => {
+      if (!(item instanceof Enum) || !allowed.includes(item.name)) {
+        const hint = item instanceof Enum ? suggest(item.name, [...allowed]) : '';
+        throw new FormaError(`${kind}: edges: expects one of ${allowed.map((e) => '.' + e).join(', ')} (or a list like [.top, .vertical])${hint}`, pos);
+      }
+      return item.name as EdgeSelector;
+    };
+    if (isList(v)) {
+      if (!v.length) throw new FormaError(`${kind}: edges: list must not be empty`, pos);
+      return v.map(one);
+    }
+    return [one(v)];
+  }
+
+  private doBevel(shape: Shape, kind: BevelKind, argv: Arg[], pos: Pos): Shape {
+    const isFillet = kind === 'fillet';
+    const allowed = isFillet ? ['r', 'edges', 'segments'] : ['size', 'edges'];
+    const positional = isFillet ? ['r'] : ['size'];
+    const a = new Args('.' + kind, argv, pos, allowed, positional);
+    const size = isFillet ? a.positive('r', a.length('r')) : a.positive('size', a.length('size'));
+    const seg = isFillet ? a.number('segments', null) : null;
+    if (shape.is2d) {
+      if (a.has('edges')) {
+        throw new FormaError(`.${kind}: 2D shapes don't use edges: — .${kind}(${isFillet ? 'r:' : 'size:'}) rounds all 2D corners`, a.at('edges'));
+      }
+      // Apply in local space to preserve .at() / .rotate() / .color()
+      const polys = applyBevel2d(shape.polys, kind, size, seg, pos);
+      return shape.derive({ polys, meta: null });
+    }
+    const selectors = a.has('edges') ? this.parseEdges(a.raw('edges'), kind, a.at('edges')) : (['all'] as EdgeSelector[]);
+    const res = applyBevel3d(shape.polys, shape.meta, kind, size, selectors, seg, pos);
+    return shape.derive({ polys: res.polys, meta: res.meta });
   }
 
   private doSlice(shape: Shape, argv: Arg[], pos: Pos): Shape {
@@ -1366,6 +1406,9 @@ export class Interp {
     if (name === 'slice' || name === 'project') {
       if (flat) throw new FormaError(`.${name} works on 3D shapes; this shape is already 2D`, pos);
       return name === 'slice' ? this.doSlice(obj, argv, pos) : this.doProject(obj, argv, pos);
+    }
+    if (name === 'fillet' || name === 'chamfer') {
+      return this.doBevel(obj, name, argv, pos);
     }
     throw new FormaError(`internal: method '${name}'`, pos);
   }

@@ -425,3 +425,85 @@ export function manifoldContours2d(polys: Poly[], is2d: boolean): Vec2[][] | nul
     if (m) try { m.delete(); } catch { /* ignore */ }
   }
 }
+
+/** 2D corner fillet on any Forma 2D shape via Manifold CrossSection inward-miter + outward-round offset. */
+export function manifoldFillet2d(polys: Poly[], r: number, circularSegments: number): Poly[] | null {
+  if (!wasm) return null;
+  if (!polys.length) return [];
+  let m: Manifold | null = null;
+  let cs: CrossSection | null = null;
+  let shrunk: CrossSection | null = null;
+  let shrunkSimp: CrossSection | null = null;
+  let grown: CrossSection | null = null;
+  let finalCs: CrossSection | null = null;
+  try {
+    m = polysToManifold(polys);
+    if (!m) return null;
+    cs = m.slice(0.5);
+    if (cs.isEmpty()) return [];
+    shrunk = cs.offset(-r, 'Miter', 2, circularSegments);
+    if (shrunk.isEmpty()) return [];
+    shrunkSimp = shrunk.simplify(1e-6);
+    grown = shrunkSimp.offset(r, 'Round', 2, circularSegments);
+    finalCs = grown.simplify(1e-6);
+    return crossSectionToPrism(finalCs, uniformColor(polys));
+  } catch {
+    return null;
+  } finally {
+    if (finalCs) try { finalCs.delete(); } catch { /* ignore */ }
+    if (grown) try { grown.delete(); } catch { /* ignore */ }
+    if (shrunkSimp) try { shrunkSimp.delete(); } catch { /* ignore */ }
+    if (shrunk) try { shrunk.delete(); } catch { /* ignore */ }
+    if (cs) try { cs.delete(); } catch { /* ignore */ }
+    if (m) try { m.delete(); } catch { /* ignore */ }
+  }
+}
+
+/** 2D corner chamfer on any Forma 2D shape: bevels sharp corners (> 25 deg turn) by `size` along each adjacent edge. */
+export function manifoldChamfer2d(polys: Poly[], size: number): Poly[] | null {
+  if (!wasm) return null;
+  if (!polys.length) return [];
+  let m: Manifold | null = null;
+  let cs: CrossSection | null = null;
+  let outCs: CrossSection | null = null;
+  try {
+    m = polysToManifold(polys);
+    if (!m) return null;
+    cs = m.slice(0.5);
+    if (cs.isEmpty()) return [];
+    const rings = cs.toPolygons() as Vec2[][];
+    const newRings: Vec2[][] = [];
+    for (const ring of rings) {
+      const n = ring.length;
+      if (n < 3) continue;
+      const out: Vec2[] = [];
+      for (let i = 0; i < n; i++) {
+        const prev = ring[(i - 1 + n) % n];
+        const cur = ring[i];
+        const next = ring[(i + 1) % n];
+        const ux = prev[0] - cur[0], uy = prev[1] - cur[1];
+        const vx = next[0] - cur[0], vy = next[1] - cur[1];
+        const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+        if (lu < 1e-9 || lv < 1e-9) continue;
+        const dot = (ux * vx + uy * vy) / (lu * lv);
+        if (dot > -0.906) {
+          const d = Math.min(size, lu * 0.499, lv * 0.499);
+          out.push([cur[0] + (ux / lu) * d, cur[1] + (uy / lu) * d]);
+          out.push([cur[0] + (vx / lv) * d, cur[1] + (vy / lv) * d]);
+        } else {
+          out.push(cur);
+        }
+      }
+      if (out.length >= 3) newRings.push(out);
+    }
+    if (!newRings.length) return [];
+    outCs = wasm.CrossSection.ofPolygons(newRings, 'EvenOdd');
+    return crossSectionToPrism(outCs, uniformColor(polys));
+  } catch {
+    return null;
+  } finally {
+    if (outCs) try { outCs.delete(); } catch { /* ignore */ }
+    if (cs) try { cs.delete(); } catch { /* ignore */ }
+    if (m) try { m.delete(); } catch { /* ignore */ }
+  }
+}
