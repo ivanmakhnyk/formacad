@@ -66,6 +66,7 @@ const BUILTIN_SNIPPETS: [string, string, string][] = [
   ['Font', 'Font(size: ${1:10mm}, weight: .${2|regular,bold|})', 'Reusable typography style'],
   ['Layer', 'Layer("${1:Lid}", color: .${2:blue})', 'Reusable custom layer (export:, opacity:, visible:)'],
   ['Random', 'Random(seed: ${1:42})', 'Deterministic unit-aware random generator'],
+  ['struct', 'struct ${1:Spec} {\n    ${2:width}: Length = ${3:10mm}\n}', 'Custom immutable record type with fields & methods'],
   ['Union', 'Union {\n    ${1}\n}', 'Boolean union'],
   ['Difference', 'Difference {\n    ${1}\n}', 'Boolean subtraction'],
   ['Intersection', 'Intersection {\n    ${1}\n}', 'Boolean intersection'],

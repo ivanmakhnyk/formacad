@@ -19,7 +19,7 @@ Union {
 
 ## Features
 
-- **Language:** checked units (`mm`, `deg`, `mm²`), `let`, `param` (with `in min...max, step:` ranges and `in [...]` dropdowns), `func`, `component` with `children`,
+- **Language:** checked units (`mm`, `deg`, `mm²`), `let`, `param` (with `in min...max, step:` ranges and `in [...]` dropdowns), `func`, `struct` (records with fields, defaults, methods, and `.with()`), `component` with `children`,
   `for`, `if`, `? :`, lists with `.map`/`.filter`/`.join`, Swift-style string interpolation `"\(expr)"` & regex `.replace`, deterministic `Random(seed:)`, `stride`, `assert`, `print`, `import` of local & `std/*.forma` libraries.
 - **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`, `Surface` (PNG lithophanes/heightmaps, `.dat`/`.csv`, and `{ x, y in ... }` math closures); `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`; `.fillet()`, `.chamfer()`, `.resize()`, and `Layer` (`.default`, `.debug`, `.reference`, `.hidden`, custom `Layer(...)`).
 - **2D:** `Circle`, `Rect`, `Polygon`, `Text` + `Font` (bundled multilingual Roboto + custom `.ttf`), `.offset()`, 3D → 2D `.slice()`/`.project()`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`.

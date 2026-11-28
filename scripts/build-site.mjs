@@ -774,6 +774,7 @@ Rules that are easy to get wrong:
 - Bounded parameters: \`param wall = 2mm in 1.2mm...6mm, step: 0.2mm\` and dropdowns \`param style = .round in [.round, .square]\`.
 - Strings support Swift interpolation \`"M\\(size)"\`, \`+\` concatenation, \`.count\`, indexing \`s[0]\`, and \`.replace(regex: "\\\\d+", with: "#")\`.
 - Deterministic randomness: \`let rng = Random(seed: 42)\` with unit-aware \`rng.next(in: 2mm...10mm)\`, \`rng.int(in: 1...6)\`, \`rng.bool()\`, \`rng.pick([...])\`, \`rng.list(count: 10, in: 2mm...8mm)\`.
+- Custom records: \`struct Spec { w: Length = 10mm; func half() -> Length { w / 2 } }\`, immutable updates via \`s.with(w: 20mm)\`, structural \`==\`.
 - Heightmaps / lithophanes / wave surfaces: \`Surface("photo.png", width: 100mm, height: 3mm, base: 0.8mm, invert: true)\` or \`Surface(width: 60mm, depth: 60mm, base: 2mm) { x, y in ... }\`.
 - Prefer built-in \`std/*.forma\` libraries over hand-coding gears, threads, screw holes, enclosures, or Gridfinity from scratch.
 - Built-in colours: \`.white\`, \`.black\`, \`.red\`, \`.orange\`, \`.yellow\`, \`.green\`, \`.blue\`, \`.purple\`, \`.pink\`, \`.brown\`, \`.gray\`, \`.silver\`, \`.gold\`, or hex \`"#rrggbb"\`.
