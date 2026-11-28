@@ -357,19 +357,24 @@ function buildExtrudeEdgeCutters(
       normals[i] = len > 1e-9 ? [dy / len, -dx / len] : [0, 0];
     }
 
-    // Mitered vertex normal (clamped to avoid spikes at sharp acute tips)
-    const miters: Vec2[] = new Array(n);
+    // Separate inward (exact offset intersection, up to 6x for acute concave corners like M/R/A)
+    // and outward (clamped to 2x to prevent spikes) miter vectors so ridges stay parallel to every edge.
+    const mitersIn: Vec2[] = new Array(n);
+    const mitersOut: Vec2[] = new Array(n);
     for (let i = 0; i < n; i++) {
       const n0 = normals[(i - 1 + n) % n];
       const n1 = normals[i];
       const bx = n0[0] + n1[0], by = n0[1] + n1[1];
       const blen = Math.hypot(bx, by);
       if (blen < 1e-6) {
-        miters[i] = n1;
+        mitersIn[i] = n1;
+        mitersOut[i] = n1;
       } else {
         const dot = (bx * n1[0] + by * n1[1]) / blen;
-        const scale = Math.min(2.0, 1 / Math.max(dot, 0.5));
-        miters[i] = [(bx / blen) * scale, (by / blen) * scale];
+        const sIn = Math.min(6.0, 1 / Math.max(dot, 0.16));
+        const sOut = Math.min(2.0, 1 / Math.max(dot, 0.5));
+        mitersIn[i] = [(bx / blen) * sIn, (by / blen) * sIn];
+        mitersOut[i] = [(bx / blen) * sOut, (by / blen) * sOut];
       }
     }
 
@@ -379,23 +384,29 @@ function buildExtrudeEdgeCutters(
     for (let i = 0; i < n; i++) {
       if (lengths[i] < 1e-6) { edgeMiterOk[i] = false; allMiterValid = false; continue; }
       const a = ring[i], b = ring[(i + 1) % n];
-      const ma = miters[i], mb = miters[(i + 1) % n];
+      const maIn = mitersIn[i], mbIn = mitersIn[(i + 1) % n];
+      const maOut = mitersOut[i], mbOut = mitersOut[(i + 1) % n];
       const tx = (b[0] - a[0]) / lengths[i], ty = (b[1] - a[1]) / lengths[i];
-      const inProj = (b[0] - size * mb[0] - (a[0] - size * ma[0])) * tx
-        + (b[1] - size * mb[1] - (a[1] - size * ma[1])) * ty;
-      const outProj = (b[0] + eps * mb[0] - (a[0] + eps * ma[0])) * tx
-        + (b[1] + eps * mb[1] - (a[1] + eps * ma[1])) * ty;
+      const inProj = (b[0] - size * mbIn[0] - (a[0] - size * maIn[0])) * tx
+        + (b[1] - size * mbIn[1] - (a[1] - size * maIn[1])) * ty;
+      const outProj = (b[0] + eps * mbOut[0] - (a[0] + eps * maOut[0])) * tx
+        + (b[1] + eps * mbOut[1] - (a[1] + eps * maOut[1])) * ty;
       const ok = inProj > lengths[i] * 0.05 && outProj > lengths[i] * 0.05;
       edgeMiterOk[i] = ok;
       if (!ok) allMiterValid = false;
     }
+
+    const evalPoint = (pt: Vec2, vIn: Vec2, vOut: Vec2, d: number, z: number): Vec3 => {
+      const v = d < 0 ? vIn : vOut;
+      return [pt[0] + d * v[0], pt[1] + d * v[1], z];
+    };
 
     for (const prof of capProfiles) {
       const m = prof.length;
       if (allMiterValid) {
         // Seamless closed tubular ring: zero internal end-caps, exact shared vertices!
         const loops: Vec3[][] = ring.map((pt, i) =>
-          prof.map(([d, z]): Vec3 => [pt[0] + d * miters[i][0], pt[1] + d * miters[i][1], z]));
+          prof.map(([d, z]) => evalPoint(pt, mitersIn[i], mitersOut[i], d, z)));
         const ringPolys: Poly[] = [];
         for (let i = 0; i < n; i++) {
           const loopA = loops[i];
@@ -416,11 +427,13 @@ function buildExtrudeEdgeCutters(
       for (let i = 0; i < n; i++) {
         if (lengths[i] < 1e-6) continue;
         const a = ring[i], b = ring[(i + 1) % n];
-        const va = edgeMiterOk[i] ? miters[i] : normals[i];
-        const vb = edgeMiterOk[i] ? miters[(i + 1) % n] : normals[i];
+        const vaIn = edgeMiterOk[i] ? mitersIn[i] : normals[i];
+        const vbIn = edgeMiterOk[i] ? mitersIn[(i + 1) % n] : normals[i];
+        const vaOut = edgeMiterOk[i] ? mitersOut[i] : normals[i];
+        const vbOut = edgeMiterOk[i] ? mitersOut[(i + 1) % n] : normals[i];
 
-        const loopA: Vec3[] = prof.map(([d, z]) => [a[0] + d * va[0], a[1] + d * va[1], z]);
-        const loopB: Vec3[] = prof.map(([d, z]) => [b[0] + d * vb[0], b[1] + d * vb[1], z]);
+        const loopA: Vec3[] = prof.map(([d, z]) => evalPoint(a, vaIn, vaOut, d, z));
+        const loopB: Vec3[] = prof.map(([d, z]) => evalPoint(b, vbIn, vbOut, d, z));
 
         const edgePolys: Poly[] = [];
         for (let k = 1; k < m - 1; k++) {
