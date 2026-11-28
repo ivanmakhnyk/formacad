@@ -1,21 +1,36 @@
-// std/joints.forma — Screwless 3D-printable joints: snap-fits, dovetails, hinges, and alignment pins.
+// std/joints.forma — Screwless 3D-printable joints: tapered snap-fits, dovetails, print-in-place hinges, and alignment pins.
 // Usage:  import "std/joints.forma" as joints
 
-// Cantilever snap-fit clip (base at z = 0, hook facing +Y at top)
-component SnapFit(width: Length = 6mm, length: Length = 14mm, thick: Length = 1.6mm, hook: Length = 1.2mm) {
-    Box(width: width, depth: thick, height: length).at(y: -thick / 2)
-    // Triangular catch ramp at the tip
+// Tapered cantilever snap-fit clip with root reinforcement (base at z = 0, hook facing +Y at top).
+// Tapered thickness distributes bending stress evenly so PLA/PETG clips don't snap at the root.
+component SnapFit(width: Length = 6mm, length: Length = 14mm, thick: Length = 2.0mm, hook: Length = 1.2mm) {
+    assert(length > hook * 3 && thick >= 1mm, "SnapFit length must exceed 3 * hook")
+    let tipThick = thick * 0.55
+    let rootPad = thick * 0.45
+    // 2D side profile in (Y, Z) extruded along X
     Polygon(points: [
-        [0mm, length - hook * 2.5],
-        [hook, length - hook],
-        [0mm, length]
+        [-thick - rootPad, 0mm],
+        [rootPad, 0mm],
+        [0mm, rootPad * 1.4],
+        [0mm, length - hook * 2.2],
+        [hook, length - hook * 1.6],
+        [0mm, length],
+        [-tipThick, length],
+        [-thick, rootPad * 1.4]
     ]).extrude(height: width, center: true)
       .rotate(y: -90deg)
       .rotate(z: 90deg)
 }
 
+// Matching receiver slot cutter for SnapFit() (use inside Difference)
+component SnapSlot(width: Length = 6mm, catchH: Length = 3.2mm, depth: Length = 4mm, clearance: Length = 0.25mm) {
+    Box(width: width + 2 * clearance, depth: depth + 1mm, height: catchH + 2 * clearance)
+}
+
 // Dovetail male pin (centered in X, protruding along +Y from y = 0..depth)
-component DovetailPin(width: Length = 12mm, depth: Length = 6mm, height: Length = 10mm, flare: Length = 2mm, clearance: Length = 0.2mm) {
+component DovetailPin(width: Length = 12mm, depth: Length = 6mm, height: Length = 10mm, angle: Angle = 60deg, clearance: Length = 0.2mm) {
+    assert(angle > 30deg && angle < 85deg, "DovetailPin angle must be between 30deg and 85deg")
+    let flare = depth / tan(angle)
     let w0 = width - 2 * clearance
     let w1 = width + 2 * flare - 2 * clearance
     Polygon(points: [
@@ -23,11 +38,13 @@ component DovetailPin(width: Length = 12mm, depth: Length = 6mm, height: Length 
         [w0 / 2, 0mm],
         [w1 / 2, depth - clearance],
         [-w1 / 2, depth - clearance]
-    ]).extrude(height: height)
+    ]).extrude(height: height).chamfer(0.35mm, edges: .horizontal)
 }
 
-// Dovetail female slot cutter (use inside Difference)
-component DovetailSlot(width: Length = 12mm, depth: Length = 6mm, height: Length = 10mm, flare: Length = 2mm, clearance: Length = 0.2mm) {
+// Dovetail female slot cutter matching DovetailPin() (use inside Difference)
+component DovetailSlot(width: Length = 12mm, depth: Length = 6mm, height: Length = 10mm, angle: Angle = 60deg, clearance: Length = 0.2mm) {
+    assert(angle > 30deg && angle < 85deg, "DovetailSlot angle must be between 30deg and 85deg")
+    let flare = depth / tan(angle)
     let w0 = width + 2 * clearance
     let w1 = width + 2 * flare + 2 * clearance
     Polygon(points: [
@@ -38,24 +55,40 @@ component DovetailSlot(width: Length = 12mm, depth: Length = 6mm, height: Length
     ]).extrude(height: height + 1mm).at(z: -0.5mm)
 }
 
-// Print-in-place knuckle hinge along the X axis
+// Print-in-place self-centering 45-degree double-cone knuckle hinge along the X axis.
+// Conical pins avoid horizontal bridging so the hinge prints freely without fusing.
 component Hinge(length: Length = 36mm, d: Length = 8mm, leaf: Length = 12mm, thick: Length = 3mm, knuckles: Number = 3, clearance: Length = 0.35mm) {
+    assert(knuckles >= 3, "Hinge requires at least 3 knuckles")
+    assert(d >= 5mm && clearance >= 0.2mm, "Hinge d >= 5mm and clearance >= 0.2mm")
     let segW = length / knuckles
-    let pinD = d * 0.45
-    // Central pin
-    Cylinder(d: pinD, h: length).rotate(y: 90deg).at(x: -length / 2, z: d / 2)
-    // Alternating knuckles + leaves
+    let coneR = d * 0.32
+    let coneH = min(coneR, segW * 0.42)
+
     for i in 0..<knuckles {
         let x0 = -length / 2 + i * segW + clearance / 2
         let w = segW - clearance
         let side = (i % 2 == 0) ? 1 : -1
-        Difference {
+        let isPinKnuckle = (i % 2 == 0)
+
+        if isPinKnuckle {
             Union {
                 Cylinder(d: d, h: w).rotate(y: 90deg).at(x: x0, z: d / 2)
                 Box(width: w, depth: leaf, height: thick).at(x: x0 + w / 2, y: side * (leaf / 2 + d * 0.25))
+                if i > 0 {
+                    Cone(r1: coneR, r2: 0.4mm, h: coneH).rotate(y: -90deg).at(x: x0 + 0.1mm, z: d / 2)
+                }
+                if i < knuckles - 1 {
+                    Cone(r1: coneR, r2: 0.4mm, h: coneH).rotate(y: 90deg).at(x: x0 + w - 0.1mm, z: d / 2)
+                }
             }
-            if i % 2 == 1 {
-                Cylinder(d: pinD + 2 * clearance, h: w + 1mm).rotate(y: 90deg).at(x: x0 - 0.5mm, z: d / 2)
+        } else {
+            Difference {
+                Union {
+                    Cylinder(d: d, h: w).rotate(y: 90deg).at(x: x0, z: d / 2)
+                    Box(width: w, depth: leaf, height: thick).at(x: x0 + w / 2, y: side * (leaf / 2 + d * 0.25))
+                }
+                Cone(r1: coneR + clearance, r2: 0.4mm, h: coneH + clearance).rotate(y: 90deg).at(x: x0 - 0.1mm, z: d / 2)
+                Cone(r1: coneR + clearance, r2: 0.4mm, h: coneH + clearance).rotate(y: -90deg).at(x: x0 + w + 0.1mm, z: d / 2)
             }
         }
     }
@@ -63,10 +96,13 @@ component Hinge(length: Length = 36mm, d: Length = 8mm, leaf: Length = 12mm, thi
 
 // Alignment pin with tapered lead-in chamfer
 component AlignmentPin(d: Length = 4mm, h: Length = 6mm) {
-    Cylinder(d: d, h: h).chamfer(0.6mm, edges: .top)
+    assert(d >= 1.5mm && h > 0mm, "AlignmentPin d >= 1.5mm and h > 0")
+    Cylinder(d: d, h: h).chamfer(min(0.6mm, d * 0.2), edges: .top)
 }
 
-// Matching alignment hole cutter (use inside Difference)
+// Matching alignment hole cutter with lead-in chamfer (use inside Difference)
 component AlignmentHole(d: Length = 4mm, h: Length = 6mm, clearance: Length = 0.2mm) {
-    Cylinder(d: d + 2 * clearance, h: h + 0.6mm).at(z: -0.1mm)
+    let effD = d + 2 * clearance
+    Cylinder(d: effD, h: h + 0.6mm).at(z: -0.1mm)
+    Cone(d1: effD, d2: effD + 0.8mm, h: 0.4mm).at(z: h - 0.3mm)
 }

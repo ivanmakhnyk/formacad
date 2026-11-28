@@ -5,7 +5,8 @@ let defaultClearance = 0.2mm
 
 // Clearance hole diameter for metric screws (M2..M8)
 func holeDiameter(size: Number, clearance: Length = 0.2mm) -> Length {
-    size * 1mm + 2 * clearance
+    assert(size >= 1.6, "screw size must be at least M1.6")
+    return size * 1mm + 2 * clearance
 }
 
 // ISO hex nut width across flats
@@ -20,7 +21,7 @@ func nutWidth(size: Number) -> Length {
         : size * 1.65mm
 }
 
-// ISO socket-head cap diameter
+// ISO 4762 socket-head cap diameter
 func headDiameter(size: Number) -> Length {
     size == 2 ? 3.8mm
         : size == 2.5 ? 4.5mm
@@ -32,34 +33,69 @@ func headDiameter(size: Number) -> Length {
         : size * 1.8mm
 }
 
-// Through-hole with optional socket counterbore or 90-degree countersink at top (z = depth)
-component ScrewHole(size: Number = 3, depth: Length = 10mm, head: Enum = .socket, clearance: Length = 0.2mm) {
+// ISO 10642 90-degree countersunk flat-head diameter
+func countersunkDiameter(size: Number) -> Length {
+    size == 2 ? 4.0mm
+        : size == 2.5 ? 5.0mm
+        : size == 3 ? 6.0mm
+        : size == 4 ? 8.0mm
+        : size == 5 ? 10.0mm
+        : size == 6 ? 12.0mm
+        : size == 8 ? 16.0mm
+        : size * 2.0mm
+}
+
+// Through-hole with optional .socket counterbore, .countersunk 90-deg bevel, .hex recess, or .none.
+// Set sacrificialLayer: true for upside-down FDM counterbores (adds a 0.2mm bridge layer).
+component ScrewHole(
+    size: Number = 3,
+    depth: Length = 10mm,
+    head: Enum = .socket,
+    clearance: Length = 0.2mm,
+    sacrificialLayer: Bool = false
+) {
+    assert(depth > 0mm, "ScrewHole depth must be positive")
     let d = holeDiameter(size: size, clearance: clearance)
     let hd = headDiameter(size: size) + 2 * clearance
-    Cylinder(d: d, h: depth + 2mm).at(z: -1mm)
+    let hh = size * 1mm + 0.4mm
+    if sacrificialLayer && (head == .socket || head == .hex) {
+        Cylinder(d: d, h: max(0.5mm, depth - hh - 0.2mm) + 1mm).at(z: -1mm)
+    } else {
+        Cylinder(d: d, h: depth + 2mm).at(z: -1mm)
+    }
     if head == .socket {
-        let hh = size * 1mm + 0.4mm
         Cylinder(d: hd, h: hh + 1mm).at(z: depth - hh)
+    } else if head == .hex {
+        let hw = nutWidth(size: size) + 2 * clearance
+        Polygon(sides: 6, d: hw / cos(30deg)).extrude(height: hh + 1mm).at(z: depth - hh)
     } else if head == .countersunk {
-        let ch = (hd - d) / 2
-        Cone(d1: d, d2: hd + 0.4mm, h: ch + 0.2mm).at(z: depth - ch)
+        let csd = countersunkDiameter(size: size) + 2 * clearance
+        let ch = (csd - d) / 2
+        Cone(d1: d, d2: csd + 0.4mm, h: ch + 0.2mm).at(z: depth - ch)
     }
 }
 
-// Heat-set threaded brass insert pocket (Ruthex / CNC Kitchen style) with lead-in chamfer
-component HeatInsert(size: Number = 3, depth: Length = 6mm) {
+// Heat-set threaded brass insert pocket (Ruthex / CNC Kitchen style) with lead-in chamfer and melt-zone relief
+component HeatInsert(size: Number = 3, depth: Length = 6mm, meltZone: Length = 1.5mm) {
+    assert(depth > 1mm, "HeatInsert depth must exceed 1mm")
     let od = size == 2 ? 3.2mm
         : size == 2.5 ? 4.0mm
         : size == 3 ? 4.6mm
         : size == 4 ? 5.6mm
         : size == 5 ? 6.4mm
-        : size * 1.5mm
+        : size == 6 ? 8.0mm
+        : size == 8 ? 9.6mm
+        : size * 1.45mm
     Cylinder(d: od, h: depth + 0.5mm).at(z: -0.5mm)
+    if meltZone > 0mm {
+        Cylinder(d: size * 1mm + 0.4mm, h: meltZone + 0.5mm).at(z: -meltZone)
+    }
     Cone(d1: od, d2: od + 0.8mm, h: 0.8mm).at(z: depth - 0.8mm)
 }
 
-// Hexagonal nut trap pocket with optional side insertion slot
+// Hexagonal nut trap pocket with optional side insertion slot along +X (flats aligned parallel to X)
 component NutTrap(size: Number = 3, depth: Length = 3.2mm, clearance: Length = 0.2mm, slot: Length = 0mm) {
+    assert(depth > 0mm, "NutTrap depth must be positive")
     let w = nutWidth(size: size) + 2 * clearance
     Polygon(sides: 6, d: w / cos(30deg)).extrude(height: depth)
     if slot > 0mm {
@@ -69,11 +105,13 @@ component NutTrap(size: Number = 3, depth: Length = 3.2mm, clearance: Length = 0
 
 // Neodymium magnet pocket with press-fit clearance
 component MagnetPocket(d: Length = 6mm, h: Length = 2mm, clearance: Length = 0.15mm) {
+    assert(d > 0mm && h > 0mm, "MagnetPocket d and h must be positive")
     Cylinder(d: d + 2 * clearance, h: h + 0.3mm).at(z: -0.1mm)
 }
 
-// Visual reference bolt (use with .layer(.reference) for fit checks)
+// Visual reference socket-head bolt (use with .layer(.reference) for fit checks)
 component Bolt(size: Number = 3, length: Length = 12mm) {
+    assert(length > 0mm, "Bolt length must be positive")
     let hd = headDiameter(size: size)
     let hh = size * 1mm
     Cylinder(d: size * 1mm, h: length).at(z: -length)

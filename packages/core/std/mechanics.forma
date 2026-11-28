@@ -1,53 +1,225 @@
-// std/mechanics.forma — Gears, racks, bearings, shafts, and NEMA 17 stepper mounts.
+// std/mechanics.forma — Involute gears (spur, helical, herringbone, ring), racks, GT2 pulleys, bearings, shafts, and NEMA 17 mounts.
 // Usage:  import "std/mechanics.forma" as mech
 
-// Pitch radius of a spur gear
+// Pitch radius of a gear
 func pitchRadius(teeth: Number, mod: Length = 2mm) -> Length {
-    teeth * mod / 2
+    assert(teeth >= 6, "gear must have at least 6 teeth")
+    assert(mod > 0mm, "gear module must be positive")
+    return teeth * mod / 2
 }
 
-// 3D-printable involute-approximated spur or helical gear
-component SpurGear(teeth: Number = 16, mod: Length = 2mm, thickness: Length = 6mm, bore: Length = 5mm, twist: Angle = 0deg) {
+// Exact center-to-center distance for two meshing external gears
+func centerDistance(z1: Number, z2: Number, mod: Length = 2mm, backlash: Length = 0mm) -> Length {
+    (z1 + z2) * mod / 2 + backlash
+}
+
+// Phase rotation for the second meshing gear placed on +X so a tooth lands cleanly in a valley
+func meshAngle(teeth: Number) -> Angle {
+    (teeth % 2 == 0) ? 180deg / teeth : 0deg
+}
+
+// Involute function inv(alpha) = tan(alpha) - alpha (in dimensionless radians)
+func invAngle(a: Angle) -> Number {
+    tan(a) - (a / 180deg) * pi
+}
+
+// Polar angle delta (in radians) on an involute flank at radius r >= rBase
+func invAtRadius(r: Length, rBase: Length) -> Number {
+    let ratio = r / rBase
+    let t = ratio <= 1 ? 0 : sqrt(ratio * ratio - 1)
+    return t - (atan(t) / 180deg) * pi
+}
+
+// 2D involute gear profile (external when internal: false, internal cutter when internal: true)
+func gearPoints(teeth: Number, mod: Length, pressureAngle: Angle, backlash: Length, profileShift: Number, internal: Bool) -> List {
     let pr = teeth * mod / 2
-    let rRoot = pr - 1.25 * mod
-    let rTip = pr + 1.0 * mod
-    let step = 360deg / teeth
-    let pts = stride(from: 0, to: teeth * 5, by: 1).map { k in
-        let i = floor(k / 5)
-        let s = k % 5
-        let frac = s == 0 ? 0.00 : s == 1 ? 0.22 : s == 2 ? 0.34 : s == 3 ? 0.54 : 0.66
-        let r = (s == 2 || s == 3) ? rTip : rRoot
-        let a = (i + frac) * step
+    let rBase = pr * cos(pressureAngle)
+    let shift = profileShift * mod
+    let rRoot = max(0.5 * mod, pr - 1.25 * mod + shift)
+    let rTip = pr + 1.0 * mod + shift
+    let rStart = max(rRoot, rBase)
+    let stepRad = (2 * pi) / teeth
+    let invA = invAngle(a: pressureAngle)
+    // Backlash thins external teeth and widens internal tooth spaces
+    let blSign = internal ? -1 : 1
+    let halfPitch = (pi / 2 + 2 * profileShift * tan(pressureAngle) - blSign * (backlash / mod)) / teeth
+    let phiB = halfPitch + invA
+    let rootPad = min(0.04 * stepRad, max(0, stepRad / 2 - phiB - 0.01))
+
+    return stride(from: 0, to: teeth * 10, by: 1).map { k in
+        let i = floor(k / 10)
+        let s = k % 10
+        let cAngle = i * stepRad
+        let frac = (s >= 1 && s <= 4) ? (s - 1) / 3 : (s >= 5 && s <= 8) ? (8 - s) / 3 : 0
+        let r = (s == 0 || s == 9) ? rRoot : rStart + frac * (rTip - rStart)
+        let dTheta = (s == 0) ? -(phiB + rootPad)
+            : (s == 9) ? (phiB + rootPad)
+            : (s <= 4) ? -(phiB - invAtRadius(r: r, rBase: rBase))
+            : (phiB - invAtRadius(r: r, rBase: rBase))
+        let a = (cAngle + dTheta) * (180deg / pi)
         return [r * cos(a), r * sin(a)]
     }
+}
+
+// True involute spur, helical, or herringbone (double-helical) gear
+component SpurGear(
+    teeth: Number = 16,
+    mod: Length = 2mm,
+    thickness: Length = 6mm,
+    bore: Length = 5mm,
+    pressureAngle: Angle = 20deg,
+    helix: Angle = 0deg,
+    herringbone: Bool = false,
+    backlash: Length = 0.15mm,
+    profileShift: Number = 0,
+    hubD: Length = 0mm,
+    hubH: Length = 0mm
+) {
+    assert(teeth >= 6, "SpurGear requires at least 6 teeth")
+    assert(mod > 0mm && thickness > 0mm, "SpurGear mod and thickness must be positive")
+    let pr = pitchRadius(teeth: teeth, mod: mod)
+    let rRoot = pr - 1.25 * mod + profileShift * mod
+    assert(bore < rRoot * 1.9, "SpurGear bore is too large for the root diameter")
+
+    let profile = Polygon(points: gearPoints(
+        teeth: teeth, mod: mod, pressureAngle: pressureAngle,
+        backlash: backlash, profileShift: profileShift, internal: false
+    ))
+
     Difference {
-        Polygon(points: pts).extrude(height: thickness, twist: twist)
+        Union {
+            if herringbone && helix != 0deg {
+                let halfH = thickness / 2
+                let halfTwist = ((halfH * tan(helix)) / pr) * (180deg / pi)
+                let slices = max(6, ceil(abs(halfTwist) / 4deg))
+                let lower = profile.extrude(height: halfH, twist: halfTwist, slices: slices)
+                lower
+                lower.mirror(.z).at(z: thickness)
+            } else if helix != 0deg {
+                let twist = ((thickness * tan(helix)) / pr) * (180deg / pi)
+                let slices = max(8, ceil(abs(twist) / 4deg))
+                profile.extrude(height: thickness, twist: twist, slices: slices)
+            } else {
+                profile.extrude(height: thickness)
+            }
+            if hubD > bore && hubH > 0mm {
+                Cylinder(d: hubD, h: thickness + hubH).chamfer(0.4mm, edges: .top)
+            }
+        }
         if bore > 0mm {
-            Cylinder(d: bore, h: thickness + 2mm).at(z: -1mm)
+            Cylinder(d: bore, h: thickness + hubH + 2mm).at(z: -1mm)
         }
     }
 }
 
-// Linear gear rack matching SpurGear(mod:)
-component GearRack(teeth: Number = 10, mod: Length = 2mm, thickness: Length = 6mm, back: Length = 5mm) {
+// Internal involute ring gear (for planetary gearboxes with matching SpurGear sun & planets)
+component RingGear(
+    teeth: Number = 36,
+    mod: Length = 2mm,
+    thickness: Length = 6mm,
+    rim: Length = 4mm,
+    pressureAngle: Angle = 20deg,
+    helix: Angle = 0deg,
+    herringbone: Bool = false,
+    backlash: Length = 0.2mm
+) {
+    assert(teeth >= 14, "RingGear requires at least 14 teeth")
+    assert(rim > 0mm && thickness > 0mm, "RingGear rim and thickness must be positive")
+    let pr = pitchRadius(teeth: teeth, mod: mod)
+    let outerR = pr + 1.25 * mod + rim
+    let profile = Polygon(points: gearPoints(
+        teeth: teeth, mod: mod, pressureAngle: pressureAngle,
+        backlash: backlash, profileShift: 0, internal: true
+    ))
+
+    let cutH = thickness + 2mm
+    Difference {
+        Cylinder(r: outerR, h: thickness).chamfer(0.4mm, edges: .horizontal)
+        if herringbone && helix != 0deg {
+            let halfH = thickness / 2 + 1mm
+            let halfTwist = ((halfH * tan(helix)) / pr) * (180deg / pi)
+            let slices = max(6, ceil(abs(halfTwist) / 4deg))
+            let lower = profile.extrude(height: halfH, twist: halfTwist, slices: slices).at(z: -1mm)
+            Union {
+                lower
+                lower.mirror(.z).at(z: thickness)
+            }
+        } else if helix != 0deg {
+            let twist = ((cutH * tan(helix)) / pr) * (180deg / pi)
+            let slices = max(8, ceil(abs(twist) / 4deg))
+            profile.extrude(height: cutH, twist: twist, slices: slices).at(z: -1mm)
+        } else {
+            profile.extrude(height: cutH).at(z: -1mm)
+        }
+    }
+}
+
+// Linear involute gear rack matching SpurGear(mod:, pressureAngle:)
+// Pitch line sits at y = 1.25 * mod (back face at y = -back).
+component GearRack(
+    teeth: Number = 10,
+    mod: Length = 2mm,
+    thickness: Length = 6mm,
+    back: Length = 5mm,
+    pressureAngle: Angle = 20deg,
+    backlash: Length = 0.15mm
+) {
+    assert(teeth >= 2 && mod > 0mm && back > 0mm, "GearRack parameters must be positive")
     let pitch = pi * mod
     let totalL = teeth * pitch
+    let add = 1.0 * mod
+    let ded = 1.25 * mod
+    let toothH = add + ded
+    let halfPitchW = pitch / 4 - backlash / 2
+    let halfRootW = halfPitchW + ded * tan(pressureAngle)
+    let halfTipW = max(0.2 * mod, halfPitchW - add * tan(pressureAngle))
     Union {
         Box(width: totalL, depth: back, height: thickness).at(y: -back / 2)
         for i in 0..<teeth {
             let x0 = -totalL / 2 + (i + 0.5) * pitch
             Polygon(points: [
-                [x0 - pitch * 0.36, 0mm],
-                [x0 + pitch * 0.36, 0mm],
-                [x0 + pitch * 0.18, 2.1 * mod],
-                [x0 - pitch * 0.18, 2.1 * mod]
+                [x0 - halfRootW, -0.05mm],
+                [x0 + halfRootW, -0.05mm],
+                [x0 + halfTipW, toothH],
+                [x0 - halfTipW, toothH]
             ]).extrude(height: thickness)
+        }
+    }
+}
+
+// GT2 2mm-pitch timing belt pulley with top & bottom flanges
+component PulleyGT2(teeth: Number = 20, beltW: Length = 6.5mm, bore: Length = 5mm, flangeH: Length = 1.4mm) {
+    assert(teeth >= 12, "PulleyGT2 requires at least 12 teeth")
+    let pitch = 2mm
+    let pr = (teeth * pitch) / (2 * pi)
+    let rOut = pr - 0.254mm
+    let rIn = rOut - 0.75mm
+    let rFlange = rOut + 1.8mm
+    let step = 360deg / teeth
+    let pts = stride(from: 0, to: teeth * 6, by: 1).map { k in
+        let i = floor(k / 6)
+        let s = k % 6
+        let frac = s == 0 ? 0.00 : s == 1 ? 0.20 : s == 2 ? 0.32 : s == 3 ? 0.50 : s == 4 ? 0.68 : 0.80
+        let r = (s == 3) ? rIn : (s == 2 || s == 4) ? (rIn + 0.25mm) : rOut
+        let a = (i + frac) * step
+        return [r * cos(a), r * sin(a)]
+    }
+    let totalH = beltW + 2 * flangeH
+    Difference {
+        Union {
+            Cylinder(r: rFlange, h: flangeH).chamfer(0.3mm, edges: .bottom)
+            Polygon(points: pts).extrude(height: beltW + 0.2mm).at(z: flangeH - 0.1mm)
+            Cylinder(r: rFlange, h: flangeH).chamfer(0.3mm, edges: .top).at(z: flangeH + beltW)
+        }
+        if bore > 0mm {
+            Cylinder(d: bore, h: totalH + 2mm).at(z: -1mm)
         }
     }
 }
 
 // Ball bearing reference model (default 608: 22mm OD x 8mm ID x 7mm W; also 625: 16x5x5, 6800: 19x10x5)
 component Bearing(od: Length = 22mm, id: Length = 8mm, width: Length = 7mm) {
+    assert(od > id && width > 0mm, "Bearing od must exceed id")
     Difference {
         Cylinder(d: od, h: width).chamfer(0.4mm, edges: .horizontal)
         Cylinder(d: id, h: width + 2mm).at(z: -1mm)
@@ -61,6 +233,7 @@ component BearingSeat(od: Length = 22mm, width: Length = 7mm, clearance: Length 
 
 // D-shaft hole cutter (flat cut on +X side; use inside Difference)
 component DShaftHole(d: Length = 5mm, flat: Length = 0.5mm, depth: Length = 10mm, clearance: Length = 0.2mm) {
+    assert(flat < d / 2, "DShaftHole flat must be less than radius")
     let r = d / 2 + clearance
     Difference {
         Cylinder(r: r, h: depth + 2mm).at(z: -1mm)
@@ -68,7 +241,7 @@ component DShaftHole(d: Length = 5mm, flat: Length = 0.5mm, depth: Length = 10mm
     }
 }
 
-// NEMA 17 stepper motor faceplate cutout (31mm M3 bolt pattern + 22.5mm pilot boss)
+// NEMA 17 stepper motor faceplate cutout (31mm M3 bolt pattern + 22.6mm pilot boss)
 component Nema17Mount(wall: Length = 5mm) {
     Cylinder(d: 22.6mm, h: wall + 2mm, center: true)
     for ix in 0..<2 {

@@ -1,49 +1,139 @@
-// std/threads.forma — 3D-printable helical threads (metric, bottle necks, tripod mounts).
+// std/threads.forma — True coaxial 3D-printable helical threads (ISO metric, nuts, PET bottle neck/cap, tripod mounts).
 // Usage:  import "std/threads.forma" as threads
 
-// 3D-printable helical thread rod (or internal tap cutter when internal: true).
-// Uses a twisted lobed profile for fast, guaranteed-watertight Manifold output.
-component MetricThread(d: Length = 12mm, pitch: Length = 2mm, h: Length = 16mm, internal: Bool = false, clearance: Length = 0.25mm) {
-    let turns = h / pitch
-    let dEff = internal ? d + 2 * clearance : d
-    let rMajor = dEff / 2
-    let rMinor = rMajor - 0.54 * pitch
-    let rMid = (rMajor + rMinor) / 2
-    let amp = (rMajor - rMinor) / 2
-    let angles = stride(from: 0deg, to: 360deg, by: 15deg)
-    let pts = angles.map { a in
-        let r = rMid + amp * cos(a)
-        return [r * cos(a), r * sin(a)]
+// Standard ISO coarse metric thread pitch (M3..M20)
+func isoPitch(d: Length) -> Length {
+    d <= 3.2mm ? 0.5mm
+        : d <= 4.2mm ? 0.7mm
+        : d <= 5.2mm ? 0.8mm
+        : d <= 6.2mm ? 1.0mm
+        : d <= 8.2mm ? 1.25mm
+        : d <= 10.2mm ? 1.5mm
+        : d <= 12.2mm ? 1.75mm
+        : d <= 16.2mm ? 2.0mm
+        : 2.5mm
+}
+
+// Thread radial profile r(u) for helical phase u in [0, 1): flat root, straight flanks, flat crest
+func threadProfileRadius(u: Number, rMinor: Length, rMajor: Length) -> Length {
+    u < 0.125 ? rMinor
+        : u < 0.4375 ? rMinor + ((u - 0.125) / 0.3125) * (rMajor - rMinor)
+        : u < 0.5625 ? rMajor
+        : u < 0.875 ? rMajor - ((u - 0.5625) / 0.3125) * (rMajor - rMinor)
+        : rMinor
+}
+
+// True coaxial helical trapezoidal/ISO V-thread rod (or internal tap cutter when internal: true).
+// Built directly as a closed, watertight Polyhedron with flat crest/root and lead-in chamfers.
+component MetricThread(
+    d: Length = 12mm,
+    pitch: Length = 2mm,
+    h: Length = 16mm,
+    internal: Bool = false,
+    clearance: Length = 0.25mm,
+    flankAngle: Angle = 60deg
+) {
+    assert(d > 2 * pitch, "MetricThread diameter must exceed 2 * pitch")
+    assert(pitch > 0mm && h > 0mm, "MetricThread pitch and height must be positive")
+
+    let rMajor = d / 2 + (internal ? clearance : 0mm)
+    // ISO thread depth H1 = 5/8 * H where H = pitch / (2 * tan(flankAngle / 2))
+    let threadH = (0.3125 * pitch) / tan(flankAngle / 2)
+    let rMinor = max(0.5mm, rMajor - threadH)
+
+    let segs = 24
+    let ringsPerTurn = 8
+    let rings = max(6, round((h / pitch) * ringsPerTurn))
+    let nVerts = (rings + 1) * segs
+    let botCenter = nVerts
+    let topCenter = nVerts + 1
+
+    let ringPts = stride(from: 0, to: nVerts, by: 1).map { k in
+        let ir = floor(k / segs)
+        let ia = k % segs
+        let z = (ir / rings) * h
+        let a = (ia / segs) * 360deg
+        let rawPhase = z / pitch - ia / segs
+        let u = rawPhase - floor(rawPhase)
+        let r = threadProfileRadius(u: u, rMinor: rMinor, rMajor: rMajor)
+        return [r * cos(a), r * sin(a), z]
     }
-    let lead = min(pitch * 0.6, h * 0.2)
-    let core = Polygon(points: pts).extrude(height: h, twist: turns * 360deg, slices: max(12, round(turns * 10)))
+    let points = concat(ringPts, [[0mm, 0mm, 0mm], [0mm, 0mm, h]])
+
+    let sideFaces = stride(from: 0, to: rings * segs * 2, by: 1).map { k in
+        let quad = floor(k / 2)
+        let tri = k % 2
+        let ir = floor(quad / segs)
+        let ia = quad % segs
+        let iaNext = (ia + 1) % segs
+        let v00 = ir * segs + ia
+        let v01 = ir * segs + iaNext
+        let v10 = (ir + 1) * segs + ia
+        let v11 = (ir + 1) * segs + iaNext
+        return tri == 0 ? [v00, v01, v11] : [v00, v11, v10]
+    }
+    let botFaces = stride(from: 0, to: segs, by: 1).map { ia in
+        [botCenter, (ia + 1) % segs, ia]
+    }
+    let topBase = rings * segs
+    let topFaces = stride(from: 0, to: segs, by: 1).map { ia in
+        [topCenter, topBase + ia, topBase + (ia + 1) % segs]
+    }
+    let core = Polyhedron(points: points, faces: concat(sideFaces, concat(botFaces, topFaces)))
+
     if internal {
         core
     } else {
-        // Chamfered lead-in at top and bottom so nuts start smoothly
+        let lead = min(pitch * 0.65, h * 0.2)
         Intersection {
             core
             Union {
-                Cone(r1: rMinor, r2: rMajor, h: lead)
-                Cylinder(r: rMajor, h: h - 2 * lead).at(z: lead)
-                Cone(r1: rMajor, r2: rMinor, h: lead).at(z: h - lead)
+                Cone(r1: rMinor, r2: rMajor + 0.1mm, h: lead)
+                Cylinder(r: rMajor + 0.1mm, h: h - 2 * lead).at(z: lead)
+                Cone(r1: rMajor + 0.1mm, r2: rMinor, h: lead).at(z: h - lead)
             }
         }
     }
 }
 
+// Printable hex nut matching MetricThread(d:, pitch:) (phase-aligned to z = 0)
+component IsoNut(d: Length = 12mm, pitch: Length = 2mm, h: Length = 8mm, clearance: Length = 0.25mm) {
+    let flatW = d * 1.55
+    Difference {
+        Polygon(sides: 6, d: flatW / cos(30deg)).extrude(height: h).chamfer(0.5mm, edges: .horizontal)
+        MetricThread(d: d, pitch: pitch, h: h + 2 * pitch, internal: true, clearance: clearance).at(z: -pitch)
+    }
+}
+
 // Standard 28mm PET bottle neck (PCO-1881 style, 2.7mm pitch)
 component BottleNeck(h: Length = 14mm, wall: Length = 2.4mm) {
+    let pitch = 2.7mm
+    let threadDepth = (0.3125 * pitch) / tan(30deg)
+    let innerD = 27.4mm - 2 * threadDepth - 2 * wall
     Difference {
         Union {
-            MetricThread(d: 27.4mm, pitch: 2.7mm, h: h)
+            MetricThread(d: 27.4mm, pitch: pitch, h: h)
             Cylinder(d: 33mm, h: 2.5mm).chamfer(0.6mm, edges: .horizontal)
         }
-        Cylinder(d: 27.4mm - 2 * wall - 2.5mm, h: h + 2mm).at(z: -1mm)
+        Cylinder(d: innerD, h: h + 2mm).at(z: -1mm)
+    }
+}
+
+// Matching screw-on cap for BottleNeck() with vertical grip flutes
+component BottleCap(h: Length = 13mm, wall: Length = 2.2mm, clearance: Length = 0.3mm) {
+    let outerD = 27.4mm + 2 * clearance + 2 * wall
+    Difference {
+        Union {
+            Cylinder(d: outerD, h: h).chamfer(0.8mm, edges: .top)
+            for i in 0..<24 {
+                Cylinder(d: 1.4mm, h: h - 2mm).at(x: outerD / 2, z: 0.8mm).rotate(z: i * 15deg)
+            }
+        }
+        MetricThread(d: 27.4mm, pitch: 2.7mm, h: h - 1.5mm, internal: true, clearance: clearance).at(z: -0.5mm)
     }
 }
 
 // 1/4"-20 camera tripod mounting hole cutter (use inside Difference)
-component TripodHole(depth: Length = 8mm, clearance: Length = 0.2mm) {
+component TripodHole(depth: Length = 8mm, clearance: Length = 0.18mm) {
     MetricThread(d: 6.35mm, pitch: 1.27mm, h: depth + 1mm, internal: true, clearance: clearance).at(z: -0.5mm)
 }

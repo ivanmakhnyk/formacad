@@ -1,42 +1,75 @@
 // std/electronics.forma — Reference PCBs/batteries (.reference) and port/fan cutouts for enclosures.
 // Usage:  import "std/electronics.forma" as elec
 
-// Raspberry Pi 4/5 reference model (85 x 56 mm, use with .layer(.reference))
-component RaspberryPiBoard() {
-    Box(width: 85mm, depth: 56mm, height: 1.6mm)
-    Box(width: 15mm, depth: 15mm, height: 3mm).at(x: -10mm, y: 2mm, z: 1.6mm)
-    Box(width: 51mm, depth: 5mm, height: 8.5mm).at(x: -10mm, y: 24.5mm, z: 1.6mm)
-    Box(width: 21mm, depth: 16mm, height: 13.5mm).at(x: 33.5mm, y: -17mm, z: 1.6mm)
-    Box(width: 17mm, depth: 13mm, height: 15mm).at(x: 35.5mm, y: 1mm, z: 1.6mm)
-    Box(width: 17mm, depth: 13mm, height: 15mm).at(x: 35.5mm, y: 18mm, z: 1.6mm)
-}
+// Standard Raspberry Pi 4/5 M2.5 mounting hole coordinates (58mm x 49mm pattern relative to board center)
+let rpiMountPoints = [
+    [-23.5mm, -24.5mm],
+    [34.5mm, -24.5mm],
+    [-23.5mm, 24.5mm],
+    [34.5mm, 24.5mm]
+]
 
-// ESP32 DevKit reference model (51 x 28 mm)
-component ESP32Board() {
-    Box(width: 51.5mm, depth: 28mm, height: 1.6mm)
-    Box(width: 18mm, depth: 16mm, height: 3.2mm).at(x: 14mm, z: 1.6mm)
-    Box(width: 7mm, depth: 9mm, height: 3.2mm).at(x: -23mm, z: 1.6mm)
-}
-
-// USB-C port cutout (centered, cuts along Y through a wall of given thickness)
-component USBC_Cutout(wall: Length = 4mm, clearance: Length = 0.4mm) {
-    let w = 9.0mm + 2 * clearance
-    let h = 3.2mm + 2 * clearance
-    Rect(width: w, height: h)
-        .fillet(r: h * 0.48)
-        .extrude(height: wall + 2mm, center: true)
-        .rotate(x: 90deg)
-}
-
-// Cooling fan cutout with circular airway and 4 corner mounting holes (30, 40, 50, 60, 80, 120 mm)
-component FanCutout(size: Length = 40mm, wall: Length = 5mm, hole: Length = 3.4mm) {
-    let spacing = size == 30mm ? 24mm
+// Standard cooling fan mounting hole spacing for common sizes (30..120mm)
+func fanHoleSpacing(size: Length) -> Length {
+    size == 30mm ? 24mm
         : size == 40mm ? 32mm
         : size == 50mm ? 40mm
         : size == 60mm ? 50mm
         : size == 80mm ? 71.5mm
         : size == 120mm ? 105mm
         : size * 0.8
+}
+
+// Raspberry Pi 4/5 reference model (85 x 56 mm, with M2.5 mounting holes & ports; use with .layer(.reference))
+component RaspberryPiBoard() {
+    Difference {
+        Box(width: 85mm, depth: 56mm, height: 1.6mm)
+        for p in rpiMountPoints {
+            Cylinder(d: 2.75mm, h: 3mm).at(x: p[0], y: p[1], z: -0.5mm)
+        }
+    }
+    // SoC + 40-pin GPIO header
+    Box(width: 15mm, depth: 15mm, height: 3mm).at(x: -10mm, y: 2mm, z: 1.6mm)
+    Box(width: 51mm, depth: 5mm, height: 8.5mm).at(x: -10mm, y: 24.5mm, z: 1.6mm)
+    // Ethernet + dual USB stacks (+X edge)
+    Box(width: 21mm, depth: 16mm, height: 13.5mm).at(x: 33.5mm, y: -17mm, z: 1.6mm)
+    Box(width: 17mm, depth: 13mm, height: 15mm).at(x: 35.5mm, y: 1mm, z: 1.6mm)
+    Box(width: 17mm, depth: 13mm, height: 15mm).at(x: 35.5mm, y: 18mm, z: 1.6mm)
+    // USB-C power + dual micro-HDMI (-Y edge)
+    Box(width: 9mm, depth: 7mm, height: 3.2mm).at(x: -31.3mm, y: -25.5mm, z: 1.6mm)
+    Box(width: 6.5mm, depth: 7mm, height: 3.0mm).at(x: -16.5mm, y: -25.5mm, z: 1.6mm)
+    Box(width: 6.5mm, depth: 7mm, height: 3.0mm).at(x: -3.0mm, y: -25.5mm, z: 1.6mm)
+}
+
+// ESP32 DevKit reference model (51.5 x 28 mm)
+component ESP32Board() {
+    Box(width: 51.5mm, depth: 28mm, height: 1.6mm)
+    Box(width: 18mm, depth: 16mm, height: 3.2mm).at(x: 14mm, z: 1.6mm)
+    Box(width: 7mm, depth: 9mm, height: 3.2mm).at(x: -23mm, z: 1.6mm)
+}
+
+// USB-C port cutout along Y through a wall, with optional outer plug overmold relief for thick walls
+component USBC_Cutout(wall: Length = 4mm, clearance: Length = 0.4mm, plugRelief: Bool = true) {
+    assert(wall > 0mm, "USBC_Cutout wall must be positive")
+    let w = 9.0mm + 2 * clearance
+    let h = 3.2mm + 2 * clearance
+    Rect(width: w, height: h)
+        .fillet(r: h * 0.48)
+        .extrude(height: wall + 2mm, center: true)
+        .rotate(x: 90deg)
+    if plugRelief && wall > 1.8mm {
+        Rect(width: 12.6mm + 2 * clearance, height: 6.8mm + 2 * clearance)
+            .fillet(r: 2.2mm)
+            .extrude(height: wall, center: true)
+            .rotate(x: 90deg)
+            .at(y: wall / 2 + 1.2mm)
+    }
+}
+
+// Cooling fan cutout with circular airway and 4 corner mounting holes (30, 40, 50, 60, 80, 120 mm)
+component FanCutout(size: Length = 40mm, wall: Length = 5mm, hole: Length = 3.4mm) {
+    assert(size >= 20mm && wall > 0mm, "FanCutout size >= 20mm and wall > 0")
+    let spacing = fanHoleSpacing(size: size)
     Cylinder(d: size - 3mm, h: wall + 2mm, center: true)
     for ix in 0..<2 {
         for iy in 0..<2 {
@@ -48,6 +81,7 @@ component FanCutout(size: Length = 40mm, wall: Length = 5mm, hole: Length = 3.4m
 
 // 0.96" I2C OLED display cutout (active window + 4 M2 mounting holes)
 component OLED_Cutout(wall: Length = 4mm) {
+    assert(wall > 0mm, "OLED_Cutout wall must be positive")
     Box(width: 24.5mm, depth: 13.5mm, height: wall + 2mm, center: true)
     for ix in 0..<2 {
         for iy in 0..<2 {
@@ -57,19 +91,25 @@ component OLED_Cutout(wall: Length = 4mm) {
     }
 }
 
-// 18650 lithium-ion cell reference model (18 x 65 mm, horizontal along X)
+// 18650 lithium-ion cell reference model (18.2 x 65 mm, horizontal along X)
 component Battery18650() {
     Cylinder(d: 18.2mm, h: 65mm, center: true).rotate(y: 90deg)
 }
 
-// Printable 18650 snap-in cradle
+// Printable 18650 snap-in cradle with end contact slots and bottom push-out opening
 component BatteryHolder18650(wall: Length = 2.2mm) {
+    assert(wall >= 1.5mm, "BatteryHolder18650 wall should be at least 1.5mm")
     let len = 65.6mm
     let d = 18.6mm
     Difference {
         Box(width: len + 2 * wall, depth: d + 2 * wall, height: d * 0.65)
             .fillet(r: 2mm, edges: .vertical)
+        // Cylindrical cell cradle + top snap opening
         Cylinder(d: d, h: len, center: true).rotate(y: 90deg).at(z: d / 2 + 1.5mm)
         Box(width: len, depth: d * 0.88, height: d).at(z: d * 0.55)
+        // End contact strip / leaf-spring slots at both ends
+        Box(width: len + 2 * wall + 2mm, depth: 8mm, height: 8mm).at(z: d * 0.28)
+        // Bottom finger push-out window for easy cell removal
+        Rect(width: 26mm, height: 10mm).fillet(r: 4.5mm).extrude(height: 6mm).at(z: -1mm)
     }
 }

@@ -1,20 +1,25 @@
-// std/gridfinity.forma — Modular storage systems: Gridfinity bins & baseplates, IKEA Skadis hooks, DIN rail clips.
+// std/gridfinity.forma — Modular storage systems: Gridfinity bins & stepped baseplates, IKEA Skadis hooks, DIN rail clips.
 // Usage:  import "std/gridfinity.forma" as gf
 
 let pitch = 42mm
+let unitHeight = 7mm
 
-// Single 42x42mm Gridfinity stepped base foot with optional 6x2mm corner magnet pockets
+// Single 42x42mm Gridfinity stepped base foot with optional 6x2mm corner magnet pockets.
+// Matches Baseplate() stepped 45-degree cavity with 0.2mm radial clearance.
 component BaseFoot(magnets: Bool = true) {
-    let c = 0.5mm
     Difference {
         Union {
-            Box(width: pitch - c - 4.8mm, depth: pitch - c - 4.8mm, height: 1.8mm)
-                .fillet(r: 2.2mm, edges: .vertical)
+            Box(width: 36.6mm, depth: 36.6mm, height: 2.6mm)
+                .fillet(r: 1.6mm, edges: .vertical)
                 .chamfer(0.8mm, edges: .bottom)
-            Box(width: pitch - c - 1.6mm, depth: pitch - c - 1.6mm, height: 3.25mm)
-                .fillet(r: 3.2mm, edges: .vertical)
-                .chamfer(1.2mm, edges: .bottom)
-                .at(z: 1.5mm)
+            Hull {
+                Box(width: 36.6mm, depth: 36.6mm, height: 0.2mm)
+                    .fillet(r: 1.6mm, edges: .vertical)
+                    .at(z: 2.5mm)
+                Box(width: 40.9mm, depth: 40.9mm, height: 0.2mm)
+                    .fillet(r: 3.75mm, edges: .vertical)
+                    .at(z: 4.55mm)
+            }
         }
         if magnets {
             for ix in 0..<2 {
@@ -27,8 +32,9 @@ component BaseFoot(magnets: Bool = true) {
     }
 }
 
-// Gridfinity baseplate (x by y units)
+// Gridfinity stepped 45-degree baseplate (x by y units)
 component Baseplate(x: Number = 2, y: Number = 2) {
+    assert(x >= 1 && y >= 1, "Baseplate x and y must be at least 1")
     let w = x * pitch
     let d = y * pitch
     let h = 4.65mm
@@ -38,40 +44,111 @@ component Baseplate(x: Number = 2, y: Number = 2) {
             for iy in 0..<y {
                 let cx = (ix - (x - 1) / 2) * pitch
                 let cy = (iy - (y - 1) / 2) * pitch
-                Box(width: pitch - 5.6mm, depth: pitch - 5.6mm, height: h + 2mm)
-                    .fillet(r: 2.2mm, edges: .vertical)
-                    .at(x: cx, y: cy, z: -1mm)
+                Union {
+                    Hull {
+                        Box(width: 35.6mm, depth: 35.6mm, height: 0.2mm)
+                            .fillet(r: 1.2mm, edges: .vertical)
+                            .at(z: -0.2mm)
+                        Box(width: 37.0mm, depth: 37.0mm, height: 1.9mm)
+                            .fillet(r: 1.8mm, edges: .vertical)
+                            .at(z: 0.7mm)
+                    }
+                    Hull {
+                        Box(width: 37.0mm, depth: 37.0mm, height: 0.2mm)
+                            .fillet(r: 1.8mm, edges: .vertical)
+                            .at(z: 2.4mm)
+                        Box(width: 41.5mm, depth: 41.5mm, height: 0.2mm)
+                            .fillet(r: 3.9mm, edges: .vertical)
+                            .at(z: h)
+                    }
+                }.at(x: cx, y: cy)
             }
         }
     }
 }
 
-// Parametric Gridfinity storage bin
-component Bin(x: Number = 1, y: Number = 1, z: Number = 3, wall: Length = 1.6mm, magnets: Bool = true) {
+// Parametric Gridfinity storage bin with optional stacking lip, dividers, label shelf, and magnet pockets
+component Bin(
+    x: Number = 1,
+    y: Number = 1,
+    z: Number = 3,
+    wall: Length = 1.6mm,
+    magnets: Bool = true,
+    dividersX: Number = 0,
+    dividersY: Number = 0,
+    stackingLip: Bool = true,
+    label: Bool = false
+) {
+    assert(x >= 1 && y >= 1 && z >= 2, "Bin requires x >= 1, y >= 1, z >= 2")
+    assert(wall >= 1mm, "Bin wall should be at least 1mm")
     let outerW = x * pitch - 0.5mm
     let outerD = y * pitch - 0.5mm
     let footH = 4.75mm
-    let bodyH = z * 7mm - footH
+    let bodyH = z * unitHeight - footH
+    let innerW = outerW - 2 * wall
+    let innerD = outerD - 2 * wall
+    let floorZ = footH + 1.8mm
+    let lipH = stackingLip ? 3.2mm : 0mm
+
     Union {
         for ix in 0..<x {
             for iy in 0..<y {
-                BaseFoot(magnets: magnets).at(x: (ix - (x - 1) / 2) * pitch, y: (iy - (y - 1) / 2) * pitch)
+                BaseFoot(magnets: magnets).at(
+                    x: (ix - (x - 1) / 2) * pitch,
+                    y: (iy - (y - 1) / 2) * pitch
+                )
             }
         }
         Difference {
-            Box(width: outerW, depth: outerD, height: bodyH)
+            Box(width: outerW, depth: outerD, height: bodyH + lipH)
                 .fillet(r: 3.75mm, edges: .vertical)
-                .chamfer(0.6mm, edges: .top)
+                .chamfer(0.5mm, edges: .top)
                 .at(z: footH)
-            Box(width: outerW - 2 * wall, depth: outerD - 2 * wall, height: bodyH)
+            // Main inner cavity
+            Box(width: innerW, depth: innerD, height: bodyH + lipH)
                 .fillet(r: 2.2mm, edges: .vertical)
-                .at(z: footH + 1.8mm)
+                .at(z: floorZ)
+            // Stepped stacking lip recess at top
+            if stackingLip {
+                Hull {
+                    Box(width: innerW, depth: innerD, height: 0.2mm)
+                        .fillet(r: 2.2mm, edges: .vertical)
+                        .at(z: footH + bodyH - 0.2mm)
+                    Box(width: outerW - 1.6mm, depth: outerD - 1.6mm, height: 0.2mm)
+                        .fillet(r: 3.0mm, edges: .vertical)
+                        .at(z: footH + bodyH + lipH)
+                }
+            }
+        }
+        // Optional internal dividers
+        let divH = bodyH - 2.4mm
+        if dividersX > 0 {
+            for i in 1...dividersX {
+                let dx = -innerW / 2 + i * (innerW / (dividersX + 1))
+                Box(width: 1.2mm, depth: innerD + 0.4mm, height: divH).at(x: dx, z: floorZ)
+            }
+        }
+        if dividersY > 0 {
+            for i in 1...dividersY {
+                let dy = -innerD / 2 + i * (innerD / (dividersY + 1))
+                Box(width: innerW + 0.4mm, depth: 1.2mm, height: divH).at(y: dy, z: floorZ)
+            }
+        }
+        // Optional 45-degree overhang-free label shelf on the +Y inner wall
+        if label {
+            let shelfD = 10mm
+            let shelfZ = footH + bodyH - 1.5mm
+            Hull {
+                Box(width: innerW, depth: shelfD, height: 1.4mm).at(y: innerD / 2 - shelfD / 2, z: shelfZ)
+                Box(width: innerW, depth: 1mm, height: 1mm).at(y: innerD / 2 - 0.5mm, z: shelfZ - shelfD)
+            }
         }
     }
 }
 
 // IKEA Skadis pegboard hook (fits standard 5mm x 15mm slots)
 component SkadisHook(reach: Length = 22mm, thick: Length = 4.6mm) {
+    assert(reach >= 8mm && thick >= 3mm, "SkadisHook reach >= 8mm and thick >= 3mm")
     // Back peg entering board (-Y) and dropping down (-Z)
     Box(width: thick, depth: 5.5mm, height: 4.5mm).at(y: -2.75mm, z: 9.5mm)
     Box(width: thick, depth: 3.2mm, height: 10mm).at(y: -7mm, z: 4mm)
@@ -83,10 +160,11 @@ component SkadisHook(reach: Length = 22mm, thick: Length = 4.6mm) {
 
 // Clip for standard 35mm top-hat DIN rail (EN 60715)
 component DinRailClip(width: Length = 15mm, thick: Length = 3mm) {
+    assert(width > 0mm && thick >= 2mm, "DinRailClip width > 0 and thick >= 2mm")
     Polygon(points: [
         [-21mm, 0mm], [21mm, 0mm], [21mm, 9mm], [16.5mm, 9mm],
         [16.5mm, 6.5mm], [18mm, 6.5mm], [18mm, thick],
-        [-18mm, thick], [-18mm, 6.5mm], [-16mm, 6.5mm],
-        [-16mm, 9mm], [-21mm, 9mm]
+        [-18mm, thick], [-18mm, 6.5mm], [-16.5mm, 6.5mm],
+        [-16.5mm, 9mm], [-21mm, 9mm]
     ]).extrude(height: width)
 }

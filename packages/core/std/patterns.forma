@@ -1,28 +1,54 @@
-// std/patterns.forma — Parametric arrays, honeycomb grids, knurled knobs, and cable management.
+// std/patterns.forma — Parametric arrays, centered honeycomb grids, knurled knobs, and cable management.
 // Usage:  import "std/patterns.forma" as pat
 
 // Repeat children in a straight line along X
 component LinearArray(count: Number = 4, step: Length = 10mm, center: Bool = true) {
+    assert(count >= 1, "LinearArray count must be at least 1")
     let x0 = center ? -((count - 1) * step) / 2 : 0mm
     for i in 0..<count {
         Union { children }.at(x: x0 + i * step)
     }
 }
 
-// Repeat children around a circle of radius r
-component CircularArray(count: Number = 6, r: Length = 15mm) {
-    for i in 0..<count {
-        let a = i * (360deg / count)
-        Union { children }.at(x: r).rotate(z: a)
+// Repeat children in a 2D rectangular grid (cols along X, rows along Y)
+component GridArray(cols: Number = 3, rows: Number = 2, stepX: Length = 10mm, stepY: Length = 10mm, center: Bool = true) {
+    assert(cols >= 1 && rows >= 1, "GridArray cols and rows must be at least 1")
+    let x0 = center ? -((cols - 1) * stepX) / 2 : 0mm
+    let y0 = center ? -((rows - 1) * stepY) / 2 : 0mm
+    for ix in 0..<cols {
+        for iy in 0..<rows {
+            Union { children }.at(x: x0 + ix * stepX, y: y0 + iy * stepY)
+        }
     }
 }
 
-// Hexagonal honeycomb cutout grid (use inside Difference for lightweight panels or vents)
+// Repeat children around a circle or arc of radius r
+component CircularArray(
+    count: Number = 6,
+    r: Length = 15mm,
+    startAngle: Angle = 0deg,
+    sweepAngle: Angle = 360deg,
+    rotateItems: Bool = true
+) {
+    assert(count >= 1, "CircularArray count must be at least 1")
+    let step = (sweepAngle == 360deg || count == 1) ? sweepAngle / count : sweepAngle / (count - 1)
+    for i in 0..<count {
+        let a = startAngle + i * step
+        if rotateItems {
+            Union { children }.at(x: r).rotate(z: a)
+        } else {
+            Union { children }.at(x: r * cos(a), y: r * sin(a))
+        }
+    }
+}
+
+// Centered hexagonal honeycomb cutout grid (use inside Difference for lightweight panels or vents)
 component HexGrid(cols: Number = 4, rows: Number = 3, cell: Length = 8mm, wall: Length = 1.6mm, depth: Length = 6mm) {
+    assert(cols >= 1 && rows >= 1 && cell > 0mm, "HexGrid requires cols >= 1, rows >= 1, cell > 0")
     let dx = (cell + wall) * 0.866025
     let dy = cell + wall
     let wTotal = (cols - 1) * dx
-    let hTotal = (rows - 1) * dy
+    let hTotal = (rows - 1) * dy + (cols > 1 ? dy / 2 : 0mm)
     for c in 0..<cols {
         for r in 0..<rows {
             let ox = -wTotal / 2 + c * dx
@@ -32,8 +58,16 @@ component HexGrid(cols: Number = 4, rows: Number = 3, cell: Length = 8mm, wall: 
     }
 }
 
-// Grippy diamond-knurled rotary knob with optional D-shaft bore
-component KnurledKnob(d: Length = 24mm, h: Length = 14mm, teeth: Number = 24, bore: Length = 6mm) {
+// Grippy diamond-knurled rotary knob with .round or .dshaft bore and top indicator notch
+component KnurledKnob(
+    d: Length = 24mm,
+    h: Length = 14mm,
+    teeth: Number = 24,
+    bore: Length = 6mm,
+    shaft: Enum = .dshaft,
+    flat: Length = 1.5mm
+) {
+    assert(d > bore + 4mm && h >= 6mm && teeth >= 8, "KnurledKnob dimensions invalid")
     let rOut = d / 2
     let rIn = rOut - 0.7mm
     let step = 360deg / teeth
@@ -42,20 +76,33 @@ component KnurledKnob(d: Length = 24mm, h: Length = 14mm, teeth: Number = 24, bo
         let r = (k % 2 == 0) ? rIn : rOut
         return [r * cos(a), r * sin(a)]
     }
+    let boreH = h - 3mm
     Difference {
         Intersection {
             Polygon(points: pts).extrude(height: h, twist: 25deg, slices: 8)
             Polygon(points: pts).extrude(height: h, twist: -25deg, slices: 8)
             Cylinder(d: d, h: h).chamfer(1.2mm, edges: .top)
         }
+        // Top pointer indicator groove along +X
+        Box(width: rOut * 0.55, depth: 1.4mm, height: 1.2mm).at(x: rOut * 0.52, z: h - 0.8mm)
+        // Shaft bore (round or D-shaft)
         if bore > 0mm {
-            Cylinder(d: bore, h: h - 3mm).at(z: -0.5mm)
+            if shaft == .dshaft {
+                let r = bore / 2 + 0.15mm
+                Difference {
+                    Cylinder(r: r, h: boreH + 0.5mm).at(z: -0.5mm)
+                    Box(width: bore, depth: bore + 2mm, height: boreH + 2mm).at(x: r - flat + bore / 2, z: -1mm)
+                }
+            } else {
+                Cylinder(d: bore + 0.3mm, h: boreH + 0.5mm).at(z: -0.5mm)
+            }
         }
     }
 }
 
 // Desk/wall snap-in cable organizer clip
 component CableClip(cableD: Length = 5mm, count: Number = 3, wall: Length = 2.4mm) {
+    assert(cableD >= 2mm && count >= 1, "CableClip cableD >= 2mm and count >= 1")
     let pitch = cableD + wall + 2.5mm
     let totalW = count * pitch + wall
     let h = cableD + wall + 2mm
@@ -73,5 +120,6 @@ component CableClip(cableD: Length = 5mm, count: Number = 3, wall: Length = 2.4m
 
 // Zip-tie pass-through slot cutter (use inside Difference)
 component ZipTieSlot(width: Length = 4.5mm, thick: Length = 2mm, depth: Length = 6mm) {
+    assert(width > 0mm && thick > 0mm && depth > 0mm, "ZipTieSlot dimensions must be positive")
     Box(width: width, depth: thick, height: depth, center: true)
 }

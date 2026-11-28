@@ -400,7 +400,74 @@ for (const lib of STD_DOCS) {
   check(`std/${lib.id}.forma demo builds watertight`,
     sr.report.ok && sr.report.watertight && sr.report.triangles > 0,
     JSON.stringify(sr.report.error ?? sr.report));
+  const missing = lib.items
+    .map(([sig]) => sig.split('(')[0].trim())
+    .filter((name) => !new RegExp(`\\b${name}\\b`).test(lib.demo));
+  check(`std/${lib.id}.forma demo covers all ${lib.items.length} documented items`,
+    missing.length === 0,
+    `missing: ${missing.join(', ')}`);
 }
+
+// Engineering interference / clearance checks
+const isZeroInterference = (res) =>
+  (res.report.ok && (res.report.volume_mm3 ?? 0) < 0.01)
+  || (!res.report.ok && /empty|nothing|no solid|no shapes/i.test(res.report.error?.message ?? ''));
+
+const gearMesh = build({
+  host: new MemoryHost({}, '/project/'), file: '/project/gear_fit.forma',
+  source: [
+    'import "std/mechanics.forma" as m',
+    'let g1 = m.SpurGear(teeth: 16, mod: 2mm, thickness: 6mm, backlash: 0.15mm)',
+    'let g2 = m.SpurGear(teeth: 24, mod: 2mm, thickness: 6mm, backlash: 0.15mm).rotate(z: m.meshAngle(teeth: 24)).at(x: m.centerDistance(z1: 16, z2: 24, mod: 2mm))',
+    'Intersection { g1; g2 }',
+  ].join('\n'),
+});
+check('involute SpurGear(16) + SpurGear(24) mesh with zero interference',
+  isZeroInterference(gearMesh),
+  JSON.stringify(gearMesh.report.error ?? { vol: gearMesh.report.volume_mm3 }));
+
+const herrMesh = build({
+  host: new MemoryHost({}, '/project/'), file: '/project/herr_fit.forma',
+  source: [
+    'import "std/mechanics.forma" as m',
+    'let g1 = m.SpurGear(teeth: 12, mod: 2mm, thickness: 8mm, helix: 20deg, herringbone: true, backlash: 0.2mm)',
+    'let g2 = m.SpurGear(teeth: 20, mod: 2mm, thickness: 8mm, helix: -20deg, herringbone: true, backlash: 0.2mm).rotate(z: m.meshAngle(teeth: 20)).at(x: m.centerDistance(z1: 12, z2: 20, mod: 2mm))',
+    'Intersection { g1; g2 }',
+  ].join('\n'),
+});
+check('herringbone SpurGear(12) + SpurGear(20) mesh with zero interference',
+  isZeroInterference(herrMesh),
+  JSON.stringify(herrMesh.report.error ?? { vol: herrMesh.report.volume_mm3 }));
+
+const gfFit = build({
+  host: new MemoryHost({}, '/project/'), file: '/project/gf_fit.forma',
+  source: [
+    'import "std/gridfinity.forma" as gf',
+    'Intersection { gf.Baseplate(x: 1, y: 1); gf.BaseFoot(magnets: false).at(z: 0.25mm) }',
+  ].join('\n'),
+});
+check('Gridfinity BaseFoot fits inside Baseplate with zero interference',
+  isZeroInterference(gfFit),
+  JSON.stringify(gfFit.report.error ?? { vol: gfFit.report.volume_mm3 }));
+
+const threadFit = build({
+  host: new MemoryHost({}, '/project/'), file: '/project/thread_fit.forma',
+  source: [
+    'import "std/threads.forma" as t',
+    'Intersection { t.MetricThread(d: 12mm, pitch: 2mm, h: 12mm); t.IsoNut(d: 12mm, pitch: 2mm, h: 8mm).at(z: 2mm) }',
+  ].join('\n'),
+});
+check('MetricThread fits inside IsoNut with zero interference',
+  isZeroInterference(threadFit),
+  JSON.stringify(threadFit.report.error ?? { vol: threadFit.report.volume_mm3 }));
+
+const gearAssert = build({
+  host: new MemoryHost({}, '/project/'), file: '/project/gear_bad.forma',
+  source: 'import "std/mechanics.forma" as m\nm.SpurGear(teeth: 3)',
+});
+check('SpurGear(teeth: 3) fails with assert message',
+  !gearAssert.report.ok && gearAssert.report.error.message.includes('at least 6 teeth'),
+  JSON.stringify(gearAssert.report.error));
 
 const stdBad = build({
   host: new MemoryHost({}, '/project/'),

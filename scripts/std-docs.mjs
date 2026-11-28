@@ -1,4 +1,5 @@
 // Metadata, API reference tables, and interactive demo programs for the 8 Forma standard libraries.
+// Every library demo exercises ALL public components, functions, and constants of that library.
 
 export const STD_DOCS = [
   {
@@ -6,253 +7,344 @@ export const STD_DOCS = [
     title: 'Fasteners',
     file: 'std/fasteners.forma',
     alias: 'fasteners',
-    tagline: 'Metric screw holes, brass heat-set inserts, hex nut traps, magnet pockets, and reference bolts with 3D-printing clearances.',
+    tagline: 'Metric screw holes (socket, ISO 10642 countersunk, hex, FDM sacrificial bridge), heat-set inserts, nut traps, magnet pockets, and reference bolts.',
     items: [
-      ['holeDiameter(size:, clearance:)', 'Function', 'Clearance hole diameter for M2..M8 screws (default clearance 0.2mm).'],
+      ['defaultClearance', 'Constant', 'Default 3D-printing radial clearance (`0.2mm`).'],
+      ['holeDiameter(size:, clearance:)', 'Function', 'Clearance hole diameter for M2..M8 screws.'],
       ['nutWidth(size:)', 'Function', 'ISO hex nut width across flats for M2..M8.'],
-      ['headDiameter(size:)', 'Function', 'ISO socket-head cap diameter for M2..M8.'],
-      ['ScrewHole(size:, depth:, head:, clearance:)', 'Component', 'Through-hole cutter with `.socket` counterbore, `.countersunk` 90° bevel, or `.none`.'],
-      ['HeatInsert(size:, depth:)', 'Component', 'Heat-set brass insert pocket (Ruthex / CNC Kitchen style) with lead-in chamfer.'],
-      ['NutTrap(size:, depth:, clearance:, slot:)', 'Component', 'Hexagonal nut pocket with optional side insertion slot (`slot: 10mm`).'],
+      ['headDiameter(size:)', 'Function', 'ISO 4762 socket-head cap diameter for M2..M8.'],
+      ['countersunkDiameter(size:)', 'Function', 'ISO 10642 90° flat countersunk head diameter for M2..M8.'],
+      ['ScrewHole(size:, depth:, head:, clearance:, sacrificialLayer:)', 'Component', 'Through-hole cutter with `.socket`, `.countersunk`, `.hex`, or `.none`, plus optional 0.2mm FDM bridge layer.'],
+      ['HeatInsert(size:, depth:, meltZone:)', 'Component', 'Heat-set brass insert pocket (M2..M8) with lead-in chamfer and bottom melt-zone relief.'],
+      ['NutTrap(size:, depth:, clearance:, slot:)', 'Component', 'Hexagonal nut pocket with flats aligned to an optional side insertion slot along `+X`.'],
       ['MagnetPocket(d:, h:, clearance:)', 'Component', 'Press-fit pocket for neodymium disc magnets (default 6×2mm).'],
-      ['Bolt(size:, length:)', 'Component', 'Reference socket-head bolt model (great with `.layer(.reference)`).'],
+      ['Bolt(size:, length:)', 'Component', 'Reference socket-head bolt model (use with `.layer(.reference)`).'],
     ],
-    demo: `// std/fasteners.forma demo: test block with screw hole, heat-set insert,
-// side-entry nut trap, magnet pocket, and a reference M3 bolt.
-
+    demo: `// std/fasteners.forma — showcases every function & component in the library.
 import "std/fasteners.forma" as f
 
+let m3Hole = f.holeDiameter(size: 3, clearance: f.defaultClearance)
+let m3Head = f.headDiameter(size: 3)
+let m3Cs   = f.countersunkDiameter(size: 3)
+let m3Nut  = f.nutWidth(size: 3)
+
 let block = Difference {
-    Box(width: 64mm, depth: 22mm, height: 10mm)
+    Box(width: 80mm, depth: 24mm, height: 11mm)
         .fillet(r: 3mm, edges: .vertical)
         .chamfer(0.6mm, edges: .top)
-    f.ScrewHole(size: 3, depth: 10mm, head: .socket).at(x: -22mm)
-    f.ScrewHole(size: 3, depth: 10mm, head: .countersunk).at(x: -7mm)
-    f.HeatInsert(size: 3, depth: 6mm).at(x: 8mm, z: 4mm)
-    f.NutTrap(size: 3, depth: 3.2mm, slot: 12mm).at(x: 22mm, z: 2mm)
-    f.MagnetPocket(d: 6mm, h: 2mm).at(x: 22mm, z: 8mm)
+    f.ScrewHole(size: 3, depth: 11mm, head: .socket).at(x: -30mm)
+    f.ScrewHole(size: 3, depth: 11mm, head: .countersunk).at(x: -16mm)
+    f.ScrewHole(size: 3, depth: 11mm, head: .hex, sacrificialLayer: true).at(x: -2mm)
+    f.HeatInsert(size: 3, depth: 6mm, meltZone: 1.5mm).at(x: 12mm, z: 5mm)
+    f.NutTrap(size: 3, depth: 3.2mm, slot: 14mm).at(x: 28mm, z: 2mm)
+    f.MagnetPocket(d: 6mm, h: 2mm).at(x: 28mm, z: 9mm)
 }.color(.blue)
 
-Union {
-    block
-    f.Bolt(size: 3, length: 12mm).at(x: -22mm, z: 12mm).layer(.reference)
-}`,
+// Visual reference M3 bolt positioned above the socket counterbore
+let bolt = f.Bolt(size: 3, length: 12mm).at(x: -30mm, z: 11mm).layer(.reference)
+
+Union { block; bolt }`,
   },
   {
     id: 'joints',
     title: 'Joints',
     file: 'std/joints.forma',
     alias: 'joints',
-    tagline: 'Screwless 3D-printable mechanical connections: cantilever snap-fits, dovetails, print-in-place hinges, and alignment pins.',
+    tagline: 'Screwless 3D-printable connections: tapered snap-fit clips & slots, 60° dovetails, 45° double-cone print-in-place hinges, and alignment pins.',
     items: [
-      ['SnapFit(width:, length:, thick:, hook:)', 'Component', 'Cantilever snap-fit clip with tapered catch ramp.'],
-      ['DovetailPin(width:, depth:, height:, flare:, clearance:)', 'Component', 'Male dovetail tenon for joining split parts without glue or screws.'],
-      ['DovetailSlot(width:, depth:, height:, flare:, clearance:)', 'Component', 'Matching female dovetail slot cutter (use inside `Difference`).'],
-      ['Hinge(length:, d:, leaf:, thick:, knuckles:, clearance:)', 'Component', 'Print-in-place knuckle hinge that prints assembled in one piece.'],
-      ['AlignmentPin(d:, h:)', 'Component', 'Registration pin with chamfered lead-in tip.'],
-      ['AlignmentHole(d:, h:, clearance:)', 'Component', 'Matching registration socket cutter (use inside `Difference`).'],
+      ['SnapFit(width:, length:, thick:, hook:)', 'Component', 'Tapered cantilever snap-fit clip with root reinforcement for uniform bending stress.'],
+      ['SnapSlot(width:, catchH:, depth:, clearance:)', 'Component', 'Matching receiver slot cutter for `SnapFit` (use inside `Difference`).'],
+      ['DovetailPin(width:, depth:, height:, angle:, clearance:)', 'Component', 'Male dovetail pin with chamfered lead-in edges (default 60°).'],
+      ['DovetailSlot(width:, depth:, height:, angle:, clearance:)', 'Component', 'Matching female dovetail slot cutter (use inside `Difference`).'],
+      ['Hinge(length:, d:, leaf:, thick:, knuckles:, clearance:)', 'Component', 'Self-centering 45° double-cone print-in-place knuckle hinge (no horizontal bridging).'],
+      ['AlignmentPin(d:, h:)', 'Component', 'Tapered alignment pin for registering two mating halves.'],
+      ['AlignmentHole(d:, h:, clearance:)', 'Component', 'Matching alignment hole cutter with lead-in chamfer.'],
     ],
-    demo: `// std/joints.forma demo: print-in-place hinge, dovetail pair, snap-fit clip, and alignment pins.
-
+    demo: `// std/joints.forma — showcases every component in the library.
 import "std/joints.forma" as j
 
-Union {
-    j.Hinge(length: 36mm, knuckles: 3).color(.orange)
-    // Dovetail male pin & matching slotted block
-    Union {
-        Box(width: 20mm, depth: 8mm, height: 10mm).at(y: -4mm)
-        j.DovetailPin(width: 10mm, depth: 6mm, height: 10mm)
-    }.at(x: -36mm).color(.blue)
-    Difference {
-        Box(width: 20mm, depth: 12mm, height: 10mm).at(y: 12mm)
-        j.DovetailSlot(width: 10mm, depth: 6mm, height: 10mm).at(y: 6mm)
-    }.at(x: -36mm).color(.gray)
-    // Snap-fit clip & alignment pin
-    j.SnapFit(width: 6mm, length: 14mm).at(x: 34mm, y: 4mm).color(.green)
-    j.AlignmentPin(d: 5mm, h: 8mm).at(x: 34mm, y: -10mm).color(.yellow)
-}`,
+// Left mating half: dovetail pin, alignment pin, and tapered snap-fit clip
+let maleHalf = Union {
+    Box(width: 22mm, depth: 20mm, height: 10mm).fillet(r: 2mm, edges: .vertical)
+    j.DovetailPin(width: 10mm, depth: 6mm, height: 10mm, angle: 60deg).at(y: 10mm)
+    j.AlignmentPin(d: 4mm, h: 6mm).at(x: -6mm, z: 10mm)
+    j.SnapFit(width: 6mm, length: 14mm, thick: 2.0mm, hook: 1.2mm).at(x: 6mm, y: 10mm, z: 10mm)
+}.at(x: -24mm).color(.orange)
+
+// Right receiver half: dovetail slot, alignment hole, and snap receiver slot
+let femaleHalf = Difference {
+    Box(width: 24mm, depth: 20mm, height: 16mm).fillet(r: 2mm, edges: .vertical)
+    j.DovetailSlot(width: 10mm, depth: 6mm, height: 16mm, angle: 60deg).at(y: -10mm)
+    j.AlignmentHole(d: 4mm, h: 6mm).at(x: -7mm, z: 10mm)
+    j.SnapSlot(width: 6mm, catchH: 3.2mm, depth: 5mm).at(x: 6mm, y: 8mm, z: 10mm)
+}.at(x: 4mm).color(.green)
+
+// Print-in-place 45-degree conical hinge
+let hinge = j.Hinge(length: 36mm, d: 8mm, leaf: 11mm, thick: 3mm, knuckles: 5)
+    .at(x: -10mm, y: -26mm)
+    .color(.gray)
+
+Union { maleHalf; femaleHalf; hinge }`,
   },
   {
     id: 'enclosures',
     title: 'Enclosures',
     file: 'std/enclosures.forma',
     alias: 'enclosures',
-    tagline: 'Reusable enclosure features: gusseted PCB standoffs, rounded ventilation slots, lid centering lips, mounting ears, and screw bosses.',
+    tagline: 'Building blocks for 3D-printable electronics boxes: 45° gusseted PCB standoffs, vent slots, chamfered lid lips, mounting ears, and corner posts.',
     items: [
-      ['Standoff(h:, od:, hole:, gussets:)', 'Component', 'PCB mounting standoff with reinforcing gussets and screw pilot hole.'],
-      ['VentSlots(count:, slotW:, slotL:, pitch:, depth:)', 'Component', 'Array of rounded cooling vent slots (use inside `Difference`).'],
-      ['LidLip(width:, depth:, height:, wall:, r:, clearance:)', 'Component', 'Centering perimeter rim for snap/drop-in enclosure lids.'],
-      ['MountingEar(width:, length:, thick:, hole:)', 'Component', 'External flange tab with mounting screw hole.'],
-      ['CornerPost(h:, od:, hole:)', 'Component', 'Internal corner screw boss for securing enclosure lids.'],
+      ['Standoff(h:, od:, hole:, gussets:)', 'Component', 'PCB standoff with 45° overhang-free triangular gussets and pilot hole.'],
+      ['VentSlots(count:, slotW:, slotL:, pitch:, depth:)', 'Component', 'Rounded ventilation slot array cutter (use inside `Difference`).'],
+      ['LidLip(width:, depth:, height:, wall:, r:, clearance:)', 'Component', 'Centering lid lip with top lead-in chamfer for snapping into an enclosure cavity.'],
+      ['MountingEar(width:, length:, thick:, hole:)', 'Component', 'External screw-mounting ear / flange.'],
+      ['CornerPost(h:, od:, hole:, through:)', 'Component', 'Internal corner screw boss (blind or through-hole).'],
     ],
-    demo: `// std/enclosures.forma demo: vented enclosure base with standoffs, mounting ears, and lid lip.
-
+    demo: `// std/enclosures.forma — showcases every component in the library.
 import "std/enclosures.forma" as enc
 
-let w = 70mm
-let d = 46mm
+let w = 64mm
+let d = 44mm
+let h = 18mm
+let wall = 2mm
 
-Difference {
-    Union {
-        Box(width: w, depth: d, height: 4mm).fillet(r: 4mm, edges: .vertical)
-        enc.LidLip(width: w - 4mm, depth: d - 4mm, height: 4mm).at(z: 4mm)
-        enc.Standoff(h: 8mm, gussets: 4).at(x: -22mm, y: -12mm, z: 4mm)
-        enc.Standoff(h: 8mm, gussets: 4).at(x: -22mm, y: 12mm, z: 4mm)
-        enc.MountingEar().at(x: -w / 2, y: 0mm).rotate(z: 90deg)
-        enc.MountingEar().at(x: w / 2, y: 0mm).rotate(z: -90deg)
+let base = Union {
+    Difference {
+        Box(width: w, depth: d, height: h).fillet(r: 4mm, edges: .vertical)
+        Box(width: w - 2 * wall, depth: d - 2 * wall, height: h).fillet(r: 2.5mm, edges: .vertical).at(z: 2mm)
+        enc.VentSlots(count: 6, slotW: 2.6mm, slotL: 10mm, pitch: 5.5mm, depth: 8mm)
+            .rotate(x: 90deg).at(y: d / 2 + 2mm, z: 10mm)
     }
-    enc.VentSlots(count: 5, slotL: 24mm).at(x: 12mm, z: -1mm)
-}.color(.gray)`,
+    for ix in 0..<2 {
+        for iy in 0..<2 {
+            enc.Standoff(h: 6mm, od: 6.5mm, hole: 2.6mm, gussets: 4)
+                .at(x: (ix == 0 ? -1 : 1) * 18mm, y: (iy == 0 ? -1 : 1) * 11mm, z: 2mm)
+            enc.CornerPost(h: h - 2mm, od: 6.5mm, hole: 2.8mm)
+                .at(x: (ix == 0 ? -1 : 1) * (w / 2 - 4.5mm), y: (iy == 0 ? -1 : 1) * (d / 2 - 4.5mm), z: 2mm)
+        }
+    }
+    enc.MountingEar(width: 12mm, length: 12mm, thick: 3mm, hole: 4.2mm).rotate(z: 90deg).at(x: -w / 2 + 1mm)
+    enc.MountingEar(width: 12mm, length: 12mm, thick: 3mm, hole: 4.2mm).rotate(z: -90deg).at(x: w / 2 - 1mm)
+}.color(.gray)
+
+let lid = Union {
+    Box(width: w, depth: d, height: 2mm).fillet(r: 4mm, edges: .vertical)
+    enc.LidLip(width: w - 2 * wall, depth: d - 2 * wall, height: 2.8mm, wall: 1.6mm, r: 2.5mm).at(z: 2mm)
+}.at(y: -52mm).color(.orange)
+
+Union { base; lid }`,
   },
   {
     id: 'electronics',
     title: 'Electronics',
     file: 'std/electronics.forma',
     alias: 'elec',
-    tagline: 'Reference boards (Raspberry Pi, ESP32, 18650 cells) for .reference fit checks plus ready-made port, OLED, and fan cutouts.',
+    tagline: 'Reference PCBs & cells (.reference) with mounting coordinates, plus USB-C (with plug relief), fan, OLED, and 18650 cradle models.',
     items: [
-      ['RaspberryPiBoard()', 'Component', 'Raspberry Pi 4/5 reference PCB (85×56mm) with headers and ports.'],
-      ['ESP32Board()', 'Component', 'ESP32 DevKit reference PCB (51.5×28mm).'],
-      ['USBC_Cutout(wall:, clearance:)', 'Component', 'Rounded USB-C port opening cutter (cuts along Y).'],
-      ['FanCutout(size:, wall:, hole:)', 'Component', 'Cooling fan airway + 4 mounting holes for 30/40/50/60/80/120mm fans.'],
+      ['rpiMountPoints', 'Constant', '4 exact M2.5 mounting hole `[x, y]` coordinates for Raspberry Pi 4/5 (`58 × 49mm`).'],
+      ['fanHoleSpacing(size:)', 'Function', 'Standard corner screw spacing for 30, 40, 50, 60, 80, and 120mm fans.'],
+      ['RaspberryPiBoard()', 'Component', 'Raspberry Pi 4/5 reference PCB (85 × 56mm) with M2.5 holes and ports.'],
+      ['ESP32Board()', 'Component', 'ESP32 DevKit reference PCB (51.5 × 28mm) for `.layer(.reference)`.'],
+      ['USBC_Cutout(wall:, clearance:, plugRelief:)', 'Component', 'USB-C cutout along Y with optional outer plug overmold relief for thick walls.'],
+      ['FanCutout(size:, wall:, hole:)', 'Component', 'Circular fan airway + 4 corner mounting holes (30..120mm).'],
       ['OLED_Cutout(wall:)', 'Component', '0.96" I2C OLED display window + 4 M2 mounting holes.'],
-      ['Battery18650()', 'Component', '18650 lithium-ion cell reference model (18×65mm).'],
-      ['BatteryHolder18650(wall:)', 'Component', 'Printable snap-in 18650 battery cradle.'],
+      ['Battery18650()', 'Component', '18650 Li-ion cell reference cylinder (18.2 × 65mm).'],
+      ['BatteryHolder18650(wall:)', 'Component', 'Printable 18650 snap-in cradle with end contact slots and finger push-out window.'],
     ],
-    demo: `// std/electronics.forma demo: 40mm fan grill plate, 18650 cradle, and translucent ESP32 reference.
+    demo: `// std/electronics.forma — showcases every constant, function & component.
+import "std/electronics.forma" as e
 
-import "std/electronics.forma" as elec
+let fanSpace = e.fanHoleSpacing(size: 40mm)
 
-let panel = Difference {
-    Box(width: 56mm, depth: 56mm, height: 4mm)
-        .fillet(r: 4mm, edges: .vertical)
-        .chamfer(0.6mm, edges: .top)
-    elec.FanCutout(size: 40mm, wall: 4mm).at(z: 2mm)
-}.color(.black)
+// Instrument faceplate with 40mm fan, 0.96" OLED, and stepped USB-C port
+let faceplate = Difference {
+    Box(width: 96mm, depth: 50mm, height: 3.5mm).fillet(r: 4mm, edges: .vertical)
+    e.FanCutout(size: 40mm, wall: 4mm).at(x: -22mm, z: 1.75mm)
+    e.OLED_Cutout(wall: 4mm).at(x: 24mm, y: 6mm, z: 1.75mm)
+    e.USBC_Cutout(wall: 4mm, plugRelief: true).rotate(x: 90deg).at(x: 24mm, y: -14mm, z: 1.75mm)
+}.at(y: 34mm).color(.blue)
 
-Union {
-    panel
-    elec.BatteryHolder18650().at(y: 44mm).color(.orange)
-    elec.Battery18650().at(y: 44mm, z: 11mm).layer(.reference)
-    elec.ESP32Board().at(z: 10mm).layer(.reference)
-}`,
+// 18650 cradle + reference cell
+let cradle = e.BatteryHolder18650().at(x: -55mm, y: -22mm).color(.orange)
+let cell = e.Battery18650().at(x: -55mm, y: -22mm, z: 10.8mm).layer(.reference)
+
+// Raspberry Pi mounting bosses from rpiMountPoints + reference RPi & ESP32 boards
+let piTray = Union {
+    Box(width: 90mm, depth: 60mm, height: 2mm).fillet(r: 3mm, edges: .vertical)
+    for p in e.rpiMountPoints {
+        Cylinder(d: 5.5mm, h: 4mm).at(x: p[0], y: p[1], z: 2mm)
+    }
+}.at(x: 34mm, y: -26mm).color(.gray)
+let rpi = e.RaspberryPiBoard().at(x: 34mm, y: -26mm, z: 6mm).layer(.reference)
+let esp = e.ESP32Board().at(x: -55mm, y: -48mm, z: 2mm).layer(.reference)
+
+Union { faceplate; cradle; cell; piTray; rpi; esp }`,
   },
   {
     id: 'mechanics',
     title: 'Mechanics',
     file: 'std/mechanics.forma',
     alias: 'mech',
-    tagline: 'Spur and helical gears, linear racks, ball bearings & press-fit seats, D-shaft bores, and NEMA 17 stepper mounts.',
+    tagline: 'True involute gears (spur, helical, herringbone, internal ring), matching racks, GT2 timing pulleys, bearings, D-shafts, and NEMA 17 mounts.',
     items: [
-      ['pitchRadius(teeth:, mod:)', 'Function', 'Exact pitch radius (`teeth * mod / 2`) for spacing meshing gears.'],
-      ['SpurGear(teeth:, mod:, thickness:, bore:, twist:)', 'Component', 'Spur or helical gear (`twist: 20deg`) with center bore.'],
-      ['GearRack(teeth:, mod:, thickness:, back:)', 'Component', 'Linear gear rack matching `SpurGear(mod:)`.'],
-      ['Bearing(od:, id:, width:)', 'Component', 'Reference ball bearing (default 608: 22×8×7mm).'],
-      ['BearingSeat(od:, width:, clearance:)', 'Component', 'Press-fit bearing pocket cutter (use inside `Difference`).'],
-      ['DShaftHole(d:, flat:, depth:, clearance:)', 'Component', 'D-shaft bore cutter with flat on +X side.'],
-      ['Nema17Mount(wall:)', 'Component', 'NEMA 17 stepper motor faceplate cutout (31mm M3 bolt pattern + 22.6mm pilot).'],
+      ['pitchRadius(teeth:, mod:)', 'Function', 'Pitch circle radius `teeth * mod / 2`.'],
+      ['centerDistance(z1:, z2:, mod:, backlash:)', 'Function', 'Exact center-to-center spacing for two meshing external gears.'],
+      ['meshAngle(teeth:)', 'Function', 'Phase rotation for the mating gear on `+X` so a tooth lands in a valley.'],
+      ['SpurGear(teeth:, mod:, thickness:, bore:, pressureAngle:, helix:, herringbone:, backlash:, profileShift:, hubD:, hubH:)', 'Component', 'True involute spur, helical, or double-helical herringbone gear with backlash, profile shift, and optional hub.'],
+      ['RingGear(teeth:, mod:, thickness:, rim:, pressureAngle:, helix:, herringbone:, backlash:)', 'Component', 'Internal involute ring gear for planetary gearboxes.'],
+      ['GearRack(teeth:, mod:, thickness:, back:, pressureAngle:, backlash:)', 'Component', 'Linear involute gear rack with exact pressure angle matching `SpurGear`.'],
+      ['PulleyGT2(teeth:, beltW:, bore:, flangeH:)', 'Component', 'GT2 2mm-pitch timing belt pulley with top & bottom flanges.'],
+      ['Bearing(od:, id:, width:)', 'Component', 'Reference ball bearing model (default 608: 22×8×7mm).'],
+      ['BearingSeat(od:, width:, clearance:)', 'Component', 'Press-fit bearing pocket cutter.'],
+      ['DShaftHole(d:, flat:, depth:, clearance:)', 'Component', 'D-shaft cutout with flat on `+X`.'],
+      ['Nema17Mount(wall:)', 'Component', 'NEMA 17 stepper faceplate cutout (31mm M3 bolt pattern + 22.6mm pilot).'],
     ],
-    demo: `// std/mechanics.forma demo: meshing spur + helical gears, matching rack, and 608 bearing.
+    demo: `// std/mechanics.forma — showcases every function & component in the library.
+import "std/mechanics.forma" as m
 
-import "std/mechanics.forma" as mech
+let mod = 2mm
+let z1 = 12
+let z2 = 20
+let dist = m.centerDistance(z1: z1, z2: z2, mod: mod)
 
-let m = 2mm
-let r1 = mech.pitchRadius(teeth: 16, mod: m)
-let r2 = mech.pitchRadius(teeth: 10, mod: m)
+// Meshing herringbone pinion + driven gear with hub
+let g1 = m.SpurGear(teeth: z1, mod: mod, thickness: 8mm, bore: 5mm, helix: 20deg, herringbone: true)
+    .color(.orange)
+let g2 = m.SpurGear(teeth: z2, mod: mod, thickness: 8mm, bore: 8mm, helix: -20deg, herringbone: true, hubD: 15mm, hubH: 4mm)
+    .rotate(z: m.meshAngle(teeth: z2))
+    .at(x: dist)
+    .color(.blue)
 
-Union {
-    mech.SpurGear(teeth: 16, mod: m, thickness: 7mm, bore: 8mm).color(.orange)
-    mech.SpurGear(teeth: 10, mod: m, thickness: 7mm, bore: 5mm)
-        .at(x: r1 + r2 + 0.3mm)
-        .rotate(z: 18deg)
-        .color(.blue)
-    mech.GearRack(teeth: 10, mod: m, thickness: 7mm)
-        .at(x: 6mm, y: -r1 - 3.5mm)
-        .color(.gray)
-    mech.Bearing().at(z: 9mm).layer(.reference)
-}`,
+// Linear rack aligned with g1 pitch radius
+let rack = m.GearRack(teeth: 8, mod: mod, thickness: 8mm, back: 4mm)
+    .at(y: -m.pitchRadius(teeth: z1, mod: mod) - 1.25 * mod)
+    .color(.green)
+
+// Internal ring gear + GT2 timing pulley
+let ring = m.RingGear(teeth: 32, mod: 1.5mm, thickness: 6mm, rim: 4mm).at(x: -56mm, y: 10mm).color(.purple)
+let pulley = m.PulleyGT2(teeth: 20, beltW: 6.5mm, bore: 5mm).at(x: -56mm, y: 10mm).color(.yellow)
+
+// NEMA 17 + 608 bearing seat + D-shaft test bracket
+let bracket = Difference {
+    Box(width: 78mm, depth: 44mm, height: 6mm).fillet(r: 4mm, edges: .vertical)
+    m.Nema17Mount(wall: 6mm).at(x: -16mm, z: 3mm)
+    m.BearingSeat(od: 22mm, width: 7mm).at(x: 20mm)
+    m.DShaftHole(d: 5mm, flat: 0.5mm, depth: 6mm).at(x: 34mm)
+}.at(x: 16mm, y: 48mm).color(.gray)
+let bearing = m.Bearing().at(x: 36mm, y: 48mm).layer(.reference)
+
+Union { g1; g2; rack; ring; pulley; bracket; bearing }`,
   },
   {
     id: 'threads',
     title: 'Threads',
     file: 'std/threads.forma',
     alias: 'threads',
-    tagline: '3D-printable helical metric threads (external rods & internal taps), PET bottle necks, and 1/4"-20 tripod mounts.',
+    tagline: 'True coaxial helical ISO metric threads & hex nuts, PCO-1881 PET bottle neck & matching cap, and 1/4"-20 tripod mounts.',
     items: [
-      ['MetricThread(d:, pitch:, h:, internal:, clearance:)', 'Component', '3D-printable helical thread rod with chamfered lead-in, or internal cutter (`internal: true`).'],
+      ['isoPitch(d:)', 'Function', 'Standard ISO coarse metric thread pitch lookup (M3..M20).'],
+      ['MetricThread(d:, pitch:, h:, internal:, clearance:, flankAngle:)', 'Component', 'True coaxial helical V-thread built as a watertight `Polyhedron` with flat crest/root and lead-in chamfers.'],
+      ['IsoNut(d:, pitch:, h:, clearance:)', 'Component', 'Printable hex nut with matching internal `MetricThread` and chamfered faces.'],
       ['BottleNeck(h:, wall:)', 'Component', 'Standard 28mm PET bottle neck (PCO-1881, 2.7mm pitch).'],
-      ['TripodHole(depth:, clearance:)', 'Component', '1/4"-20 camera tripod mounting hole cutter (use inside `Difference`).'],
+      ['BottleCap(h:, wall:, clearance:)', 'Component', 'Matching fluted screw-on cap for `BottleNeck`.'],
+      ['TripodHole(depth:, clearance:)', 'Component', '1/4"-20 UNC camera tripod thread cutter (use inside `Difference`).'],
     ],
-    demo: `// std/threads.forma demo: printable M14 bolt, matching threaded nut, and PET bottle neck.
+    demo: `// std/threads.forma — showcases every function & component in the library.
+import "std/threads.forma" as t
 
-import "std/threads.forma" as th
+let p12 = t.isoPitch(d: 12mm)
 
+// M12 threaded bolt with hex head + matching IsoNut
 let bolt = Union {
-    Polygon(sides: 6, d: 22mm).extrude(height: 6mm)
-    th.MetricThread(d: 14mm, pitch: 2.2mm, h: 18mm).at(z: 6mm)
-}.color(.orange)
+    Polygon(sides: 6, d: 21mm).extrude(height: 6mm).chamfer(0.6mm, edges: .horizontal)
+    t.MetricThread(d: 12mm, pitch: p12, h: 16mm).at(z: 5.5mm)
+}.at(x: -38mm).color(.blue)
 
-let nut = Difference {
-    Polygon(sides: 6, d: 24mm).extrude(height: 8mm)
-    th.MetricThread(d: 14mm, pitch: 2.2mm, h: 10mm, internal: true).at(z: -1mm)
-}.at(x: 28mm).color(.blue)
+let nut = t.IsoNut(d: 12mm, pitch: p12, h: 8mm).at(x: -14mm).color(.green)
 
-Union {
-    bolt
-    nut
-    th.BottleNeck().at(x: -32mm).color(.green)
-}`,
+// PCO-1881 PET bottle neck + matching screw-on cap
+let neck = t.BottleNeck(h: 14mm).at(x: 16mm).color(.orange)
+let cap  = t.BottleCap(h: 13mm).at(x: 52mm).color(.yellow)
+
+// Camera tripod mount block with 1/4"-20 TripodHole
+let tripod = Difference {
+    Box(width: 22mm, depth: 22mm, height: 10mm).fillet(r: 3mm, edges: .vertical)
+    t.TripodHole(depth: 8mm)
+}.at(x: -14mm, y: -28mm).color(.gray)
+
+Union { bolt; nut; neck; cap; tripod }`,
   },
   {
     id: 'gridfinity',
-    title: 'Gridfinity & Mounting',
+    title: 'Gridfinity & Storage',
     file: 'std/gridfinity.forma',
     alias: 'gf',
-    tagline: '42mm-pitch Gridfinity bins and baseplates, IKEA Skadis pegboard hooks, and 35mm DIN rail clips.',
+    tagline: 'Modular storage: stepped 45° Gridfinity baseplates & stackable bins with dividers/labels, IKEA Skadis hooks, and 35mm DIN rail clips.',
     items: [
-      ['BaseFoot(magnets:)', 'Component', 'Single 42×42mm Gridfinity stepped base foot with optional 6×2mm magnet pockets.'],
-      ['Baseplate(x:, y:)', 'Component', 'Gridfinity baseplate grid (`x` by `y` 42mm cells).'],
-      ['Bin(x:, y:, z:, wall:, magnets:)', 'Component', 'Parametric Gridfinity storage bin (`z` in 7mm height units).'],
-      ['SkadisHook(reach:, thick:)', 'Component', 'Hook for IKEA Skadis pegboard slots (5×15mm).'],
-      ['DinRailClip(width:, thick:)', 'Component', 'Snap-on clip for standard 35mm EN 60715 top-hat DIN rails.'],
+      ['pitch', 'Constant', 'Standard Gridfinity cell pitch (`42mm`).'],
+      ['unitHeight', 'Constant', 'Standard Gridfinity vertical unit (`7mm`).'],
+      ['BaseFoot(magnets:)', 'Component', '42×42mm stepped Gridfinity base foot matching `Baseplate` with 0.2mm clearance.'],
+      ['Baseplate(x:, y:)', 'Component', 'Stepped 45° Gridfinity baseplate grid (`x` by `y` units).'],
+      ['Bin(x:, y:, z:, wall:, magnets:, dividersX:, dividersY:, stackingLip:, label:)', 'Component', 'Stackable Gridfinity bin with optional dividers, label shelf, and magnet pockets.'],
+      ['SkadisHook(reach:, thick:)', 'Component', 'IKEA Skadis pegboard hook (5×15mm slots).'],
+      ['DinRailClip(width:, thick:)', 'Component', 'Snap clip for standard 35mm top-hat DIN rail (EN 60715).'],
     ],
-    demo: `// std/gridfinity.forma demo: 1x1 Gridfinity bin, IKEA Skadis hook, and 35mm DIN rail clip.
-
+    demo: `// std/gridfinity.forma — showcases every constant & component.
 import "std/gridfinity.forma" as gf
 
-Union {
-    gf.Bin(x: 1, y: 1, z: 3).color(.blue)
-    gf.SkadisHook(reach: 24mm).at(x: 34mm, z: 0mm).color(.orange)
-    gf.DinRailClip(width: 16mm).at(x: -46mm, z: 0mm).color(.gray)
-}`,
+let plate = gf.Baseplate(x: 2, y: 1).color(.gray)
+let binUnits = round(21mm / gf.unitHeight)
+let bin = gf.Bin(x: 1, y: 1, z: binUnits, dividersX: 1, stackingLip: true, label: true)
+    .at(x: -gf.pitch / 2, z: 0.4mm)
+    .color(.blue)
+let foot = gf.BaseFoot(magnets: true)
+    .at(x: gf.pitch / 2, z: 0.4mm)
+    .color(.green)
+let hook = gf.SkadisHook(reach: 20mm).at(x: -22mm, y: -34mm).color(.orange)
+let din = gf.DinRailClip(width: 14mm).at(x: 22mm, y: -36mm).color(.green)
+
+Union { plate; bin; foot; hook; din }`,
   },
   {
     id: 'patterns',
-    title: 'Patterns & Ergonomics',
+    title: 'Patterns & Arrays',
     file: 'std/patterns.forma',
     alias: 'pat',
-    tagline: 'Linear & circular arrays, hexagonal honeycomb cutouts, diamond-knurled rotary knobs, cable clips, and zip-tie slots.',
+    tagline: 'Parametric Linear, Grid, and Circular arrays, centered honeycomb grids, D-shaft diamond-knurled knobs, cable clips, and zip-tie slots.',
     items: [
-      ['LinearArray(count:, step:, center:) { ... }', 'Component', 'Repeats child shapes in a straight line along X.'],
-      ['CircularArray(count:, r:) { ... }', 'Component', 'Repeats child shapes evenly around a circle of radius `r`.'],
-      ['HexGrid(cols:, rows:, cell:, wall:, depth:)', 'Component', 'Hexagonal honeycomb cutout grid (use inside `Difference`).'],
-      ['KnurledKnob(d:, h:, teeth:, bore:)', 'Component', 'Diamond-knurled rotary knob with chamfered top and shaft bore.'],
-      ['CableClip(cableD:, count:, wall:)', 'Component', 'Desk/wall snap-in multi-cable organizer clip.'],
-      ['ZipTieSlot(width:, thick:, depth:)', 'Component', 'Zip-tie pass-through slot cutter.'],
+      ['LinearArray(count:, step:, center:)', 'Component', 'Repeat child shapes along X.'],
+      ['GridArray(cols:, rows:, stepX:, stepY:, center:)', 'Component', 'Repeat child shapes in a 2D X×Y rectangular grid.'],
+      ['CircularArray(count:, r:, startAngle:, sweepAngle:, rotateItems:)', 'Component', 'Repeat child shapes around a circle or arc of radius `r`.'],
+      ['HexGrid(cols:, rows:, cell:, wall:, depth:)', 'Component', 'Centered hexagonal honeycomb cutout grid (use inside `Difference`).'],
+      ['KnurledKnob(d:, h:, teeth:, bore:, shaft:, flat:)', 'Component', 'Diamond-knurled rotary knob with `.dshaft` or `.round` bore and top pointer groove.'],
+      ['CableClip(cableD:, count:, wall:)', 'Component', 'Snap-in desk/wall cable organizer clip.'],
+      ['ZipTieSlot(width:, thick:, depth:)', 'Component', 'Pass-through zip-tie slot cutter.'],
     ],
-    demo: `// std/patterns.forma demo: diamond-knurled knob, 3-slot cable clip, and honeycomb panel.
+    demo: `// std/patterns.forma — showcases every component in the library.
+import "std/patterns.forma" as p
 
-import "std/patterns.forma" as pat
-
+// Lightweight panel with centered HexGrid, LinearArray & GridArray holes, and ZipTieSlots
 let panel = Difference {
-    Box(width: 52mm, depth: 36mm, height: 3mm).fillet(r: 3mm, edges: .vertical)
-    pat.HexGrid(cols: 4, rows: 3, cell: 7.5mm).at(z: 1.5mm)
-}.at(y: -30mm).color(.gray)
+    Box(width: 64mm, depth: 36mm, height: 3.5mm).fillet(r: 4mm, edges: .vertical)
+    p.HexGrid(cols: 5, rows: 3, cell: 7mm, wall: 1.8mm, depth: 6mm).at(z: 1.75mm)
+    p.LinearArray(count: 3, step: 18mm) {
+        p.ZipTieSlot(width: 4.5mm, thick: 2mm, depth: 6mm)
+    }.at(y: -14.5mm, z: 1.75mm)
+    p.GridArray(cols: 2, rows: 2, stepX: 54mm, stepY: 26mm) {
+        Cylinder(d: 3.2mm, h: 6mm, center: true)
+    }.at(z: 1.75mm)
+}.at(x: -14mm).color(.green)
 
-Union {
-    pat.KnurledKnob(d: 26mm, h: 14mm).at(x: -18mm).color(.orange)
-    pat.CableClip(cableD: 5mm, count: 3).at(x: 22mm).color(.blue)
-    panel
-}`,
+// CircularArray arc of bosses on a mounting flange
+let flange = Union {
+    Cylinder(d: 34mm, h: 3mm)
+    p.CircularArray(count: 5, r: 12mm, startAngle: -60deg, sweepAngle: 120deg) {
+        Cylinder(d: 4mm, h: 6mm)
+    }
+}.at(x: 38mm, y: 10mm).color(.purple)
+
+let knob = p.KnurledKnob(d: 22mm, h: 14mm, bore: 6mm, shaft: .dshaft).at(x: 38mm, y: -22mm).color(.orange)
+let clip = p.CableClip(cableD: 5mm, count: 3).at(x: -14mm, y: -30mm).color(.blue)
+
+Union { panel; flange; knob; clip }`,
   },
 ];
