@@ -309,6 +309,7 @@ body.play { height: 100vh; height: 100dvh; display: flex; flex-direction: column
   background: none; border: none; border-radius: 6px; padding: 8px 10px; cursor: pointer;
 }
 .menu-items button:hover { background: var(--surface-2); }
+.menu-items button.stale { opacity: 0.45; }
 .menu-items button small { display: block; color: var(--muted); font-size: 12px; }
 
 /* code editor */

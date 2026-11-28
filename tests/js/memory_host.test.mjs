@@ -696,5 +696,44 @@ check('unquoted text param override works and sets param_meta.type = string',
   && strParamUnquoted.report.param_meta?.badge?.type === 'string',
   JSON.stringify(strParamUnquoted.report.error ?? strParamUnquoted.report));
 
+// Playground revision tracking prevents exporting stale geometry
+const { BuildRevisionTracker } = await import('../../build/web/src/revision.js');
+{
+  const rev = new BuildRevisionTracker();
+  // Initial state: nothing compiled yet
+  check('revision tracker blocks export before first build', !rev.isCurrent());
+
+  // 1. Build 20mm cube succeeds
+  const rev1 = rev.current();
+  rev.markCompiled(rev1);
+  check('revision tracker allows export when compiled matches current', rev.isCurrent());
+
+  // 2. User edits cube to 100mm (Auto off or during debounce)
+  rev.bumpSource();
+  check('revision tracker blocks export immediately after source edit', !rev.isCurrent());
+
+  // 3. Starting a new build invalidates compiled result; edit during build keeps it stale
+  const rev2 = rev.current();
+  rev.invalidateCompiled();
+  check('revision tracker blocks export while build is in flight', !rev.isCurrent());
+  rev.bumpSource(); // user edits again before rev2 finishes
+  rev.markCompiled(rev2); // rev2 finishes, but current is now rev3
+  check('revision tracker blocks export if source changed during build', !rev.isCurrent());
+
+  // 4. Rebuild at current revision restores export readiness
+  const rev3 = rev.current();
+  rev.markCompiled(rev3);
+  check('revision tracker allows export after rebuilding current revision', rev.isCurrent());
+
+  // 5. Parameter or quality change invalidates export until rebuilt
+  rev.bumpParams();
+  check('revision tracker blocks export after param change', !rev.isCurrent());
+  rev.markCompiled(rev.current());
+  rev.setQuality('fine');
+  check('revision tracker blocks export after quality change', !rev.isCurrent());
+  rev.markCompiled(rev.current());
+  check('revision tracker allows export after quality rebuild', rev.isCurrent());
+}
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

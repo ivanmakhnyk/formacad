@@ -6,6 +6,7 @@ import type { BuildRequest, BuildResponse, LayerTransfer, WorkerResponse } from 
 import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
 import { decodeProject, encodeProject } from './share.js';
 import { escapeHtml } from './highlight.js';
+import { BuildRevisionTracker } from './revision.js';
 
 interface ExampleInfo { id: string; title: string; description: string; main: string; image?: string }
 interface Manifest { examples: ExampleInfo[]; library: string[] }
@@ -53,6 +54,7 @@ class Playground {
   private layerModes = new Map<string, LayerMode>();
   private soloLayer: string | null = null;
   private lastOk = false;
+  private revisions = new BuildRevisionTracker();
   private fitNext = true;
   private embed = new URLSearchParams(location.search).has('embed');
 
@@ -165,16 +167,44 @@ class Playground {
     this.active = main;
     this.defines = {};
     this.paramValues = {};
+    this.revisions.bumpSource();
+    this.revisions.bumpParams();
+    this.markStale();
     this.editor.value = this.files.get(main) as string;
     this.renderTabs();
     this.renderFiles();
     this.fitNext = true;
   }
 
+  private markStale(): void {
+    $('#stats').classList.add('stale');
+    this.updateExportState();
+  }
+
+  private isExportReady(): boolean {
+    return this.lastOk && this.lastMesh !== null && this.revisions.isCurrent();
+  }
+
+  private updateExportState(): void {
+    const ready = this.isExportReady();
+    const hint = ready ? '' : this.busy
+      ? 'Wait for the current build to finish'
+      : (this.lastError && !this.lastOk)
+        ? 'Fix the error first'
+        : 'Press Run to rebuild before exporting';
+    document.querySelectorAll<HTMLButtonElement>('[data-export="stl"], [data-export="3mf"], [data-export="svg"], [data-export="dxf"]').forEach((btn) => {
+      btn.classList.toggle('stale', !ready);
+      btn.setAttribute('aria-disabled', String(!ready));
+      btn.title = hint;
+    });
+  }
+
   // ---- editing --------------------------------------------------------------------------------
 
   private onEdit(v: string): void {
     this.files.set(this.active, v);
+    this.revisions.bumpSource();
+    this.markStale();
     if ($<HTMLInputElement>('#auto').checked) {
       clearTimeout(this.buildTimer);
       this.buildTimer = window.setTimeout(() => this.build(), 450);
@@ -219,6 +249,8 @@ class Playground {
 
   private addFile(name: string, data: string | Uint8Array): void {
     this.files.set(name, data);
+    this.revisions.bumpSource();
+    this.markStale();
     if (typeof data === 'string') {
       this.renderTabs();
       this.switchTab(name);
@@ -243,16 +275,22 @@ class Playground {
       this.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
         if ('export2d' in e.data) {
-          const { export2d, bytes, error } = e.data;
+          const { export2d, revision, bytes, error } = e.data;
           if (error || !bytes) this.toast('2D export failed: ' + (error || 'unknown error'));
-          else download(this.baseName() + '.' + export2d, bytes, export2d === 'svg' ? 'image/svg+xml' : 'application/dxf');
+          else if (!this.isExportReady() || revision !== this.revisions.current()) {
+            this.toast('Model changed during export — press Run to rebuild before exporting');
+          } else download(this.baseName() + '.' + export2d, bytes, export2d === 'svg' ? 'image/svg+xml' : 'application/dxf');
           return;
         }
         this.onResult(e.data);
       };
       this.worker.onerror = (e) => {
         this.busy = false;
+        this.lastOk = false;
+        this.lastMesh = null;
+        this.revisions.invalidateCompiled();
         this.setBusy(false);
+        this.markStale();
         this.showConsole([{ kind: 'error', text: 'The engine failed to start: ' + (e.message || 'unknown error') }]);
       };
     }
@@ -263,11 +301,18 @@ class Playground {
     for (const name of Object.keys(this.defines)) {
       if (!new RegExp(`\\bparam\\s+${name}\\b`).test(mainSrc)) delete this.defines[name];
     }
+    const quality = $<HTMLSelectElement>('#quality').value as BuildRequest['quality'];
+    this.revisions.setQuality(quality);
+    const revision = this.revisions.current();
+    this.lastOk = false;
+    this.lastMesh = null;
+    this.revisions.invalidateCompiled();
     const req: BuildRequest = {
-      id: ++this.requestId, files, main: this.main, defines: { ...this.defines },
-      quality: $<HTMLSelectElement>('#quality').value as BuildRequest['quality'],
+      id: ++this.requestId, revision, files, main: this.main, defines: { ...this.defines },
+      quality,
     };
     this.busy = true;
+    this.markStale();
     clearTimeout(this.busyTimer);
     this.busyTimer = window.setTimeout(() => this.setBusy(true), 200);
     this.worker.postMessage(req);
@@ -285,16 +330,21 @@ class Playground {
     const r = res.report;
     if (res.crash) {
       this.lastOk = false;
+      this.lastMesh = null;
+      this.revisions.invalidateCompiled();
+      this.markStale();
       this.showError(null);
       this.showConsole([{ kind: 'error', text: 'Internal engine error — please report it with your code:\n' + res.crash }]);
       return;
     }
     if (!r.ok) {
       this.lastOk = false;
+      this.lastMesh = null;
+      this.revisions.invalidateCompiled();
       this.lastError = r.error ?? null;
       this.showError(this.lastError);
       this.showConsole([]);
-      $('#stats').classList.add('stale');
+      this.markStale();
       return;
     }
     this.lastOk = true;
@@ -302,6 +352,7 @@ class Playground {
     this.showError(null);
     this.lastMesh = res.mesh!;
     this.lastLayers = res.layers ?? [];
+    this.revisions.markCompiled(res.revision);
     if (this.viewer && res.mesh) {
       const m = res.mesh;
       const toColors = (posLen: number, triColors: string[], fallback: string) => {
@@ -339,7 +390,8 @@ class Playground {
     }
     this.renderLayers(this.lastLayers);
     const [sx, sy, sz] = r.size_mm!;
-    $('#stats').classList.remove('stale');
+    $('#stats').classList.toggle('stale', !this.isExportReady());
+    this.updateExportState();
     $('#stats').innerHTML = `<span title="width × depth × height">${sx.toFixed(1)} × ${sy.toFixed(1)} × ${sz.toFixed(1)} mm</span>`
       + `<span>${(r.volume_mm3! / 1000).toFixed(1)} cm³</span><span>${r.triangles!.toLocaleString('en')} triangles</span>`
       + `<span class="${r.watertight ? 'ok' : 'warn'}">${r.watertight ? '✓ ready to print' : `⚠ ${r.open_edges} open edges`}</span>`
@@ -496,14 +548,20 @@ class Playground {
       a.click();
       return;
     }
-    if (!this.lastMesh || !this.lastOk) {
-      this.toast('Fix the error first — there is no model to export');
+    if (!this.isExportReady()) {
+      if (this.busy) {
+        this.toast('Model is still building — wait for it to finish before exporting');
+      } else if (this.lastError && !this.lastOk) {
+        this.toast('Fix the error first — there is no model to export');
+      } else {
+        this.toast('Model has unbuilt changes — press Run to rebuild before exporting');
+      }
       return;
     }
-    const m = this.lastMesh;
+    const m = this.lastMesh!;
     if (kind === 'stl') download(this.baseName() + '.stl', stlFromMesh(m.positions, m.normals), 'model/stl');
     if (kind === '3mf') download(this.baseName() + '.3mf', threeMfFromMesh(m.positions, m.triangleColors, this.baseName(), DEFAULT_COLOR), 'model/3mf');
-    if (kind === 'svg' || kind === 'dxf') this.worker?.postMessage({ export2d: kind });
+    if (kind === 'svg' || kind === 'dxf') this.worker?.postMessage({ export2d: kind, revision: this.revisions.compiled()! });
   }
 
   private async share(): Promise<void> {
@@ -533,9 +591,15 @@ class Playground {
   // ---- UI wiring --------------------------------------------------------------------------------
 
   private bindUi(): void {
+    this.revisions.setQuality($<HTMLSelectElement>('#quality').value);
+    this.updateExportState();
     $('#run').onclick = () => this.build(false);
     $('#auto').onchange = () => { if ($<HTMLInputElement>('#auto').checked) this.build(); };
-    $('#quality').onchange = () => this.build();
+    $('#quality').onchange = () => {
+      this.revisions.setQuality($<HTMLSelectElement>('#quality').value);
+      this.markStale();
+      this.build();
+    };
     $('#example').onchange = async () => {
       const id = $<HTMLSelectElement>('#example').value;
       if (id && await this.loadExample(id)) {
@@ -570,6 +634,8 @@ class Playground {
         const p = close.dataset.close!;
         if (confirmRemove(p)) {
           this.files.delete(p);
+          this.revisions.bumpSource();
+          this.markStale();
           if (this.active === p) this.switchTab(this.main);
           this.renderTabs();
           this.autosave();
@@ -606,6 +672,8 @@ class Playground {
         defineVal = displayVal = inp.value + (inp.dataset.unit ?? '');
       }
       this.defines[name] = defineVal;
+      this.revisions.bumpParams();
+      this.markStale();
       const out = $('#params').querySelector(`[data-out="${name}"]`);
       if (out) out.textContent = displayVal;
       clearTimeout(this.buildTimer);
@@ -615,6 +683,8 @@ class Playground {
       if ((e.target as HTMLElement).id === 'params-reset') {
         this.defines = {};
         this.paramValues = {};
+        this.revisions.bumpParams();
+        this.markStale();
         this.build();
       }
     });
@@ -622,6 +692,8 @@ class Playground {
       const t = e.target as HTMLElement;
       if (t.dataset.remove) {
         this.files.delete(t.dataset.remove);
+        this.revisions.bumpSource();
+        this.markStale();
         this.renderFiles();
         this.build();
       } else if (t.dataset.insert) {

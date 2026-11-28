@@ -4,6 +4,8 @@ import type { BuildReport } from '../../core/src/index.js';
 
 export interface BuildRequest {
   id: number;
+  /** Project revision key (source + params + quality) captured when this build was requested. */
+  revision: string;
   /** Project files by path relative to the project root, e.g. "main.forma", "assets/logo.svg". */
   files: Record<string, string | Uint8Array>;
   main: string;
@@ -25,6 +27,8 @@ export interface LayerTransfer {
 
 export interface BuildResponse {
   id: number;
+  /** Echoed project revision key from the originating BuildRequest. */
+  revision: string;
   report: BuildReport;
   /** Combined exportable mesh for STL/3MF export, when the build succeeded. */
   mesh?: {
@@ -42,10 +46,13 @@ export interface BuildResponse {
 
 export interface Export2dRequest {
   export2d: 'svg' | 'dxf';
+  /** Expected compiled revision; the worker refuses to export if its cached model does not match. */
+  revision: string;
 }
 
 export interface Export2dResponse {
   export2d: 'svg' | 'dxf';
+  revision: string;
   bytes?: Uint8Array;
   error?: string;
 }

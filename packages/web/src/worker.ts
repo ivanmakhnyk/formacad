@@ -12,6 +12,7 @@ const corePromise = import('../../core/src/index.js');
 
 let lastPolys: Poly[] | null = null;
 let lastIs2d = false;
+let lastRevision: string | null = null;
 let queue: Promise<void> = Promise.resolve();
 
 function packPolys(polys: Poly[]): { positions: Float32Array; normals: Float32Array; triangleColors: string[] } {
@@ -47,17 +48,19 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
   if ('export2d' in msg) {
     let res: Export2dResponse;
     try {
-      if (!lastPolys) throw new Error('no model to export');
+      if (!lastPolys || lastRevision !== msg.revision) throw new Error('model is outdated — rebuild before exporting');
       const bytes = msg.export2d === 'svg' ? svgBytes(lastPolys, lastIs2d) : dxfBytes(lastPolys, lastIs2d);
-      res = { export2d: msg.export2d, bytes };
+      res = { export2d: msg.export2d, revision: msg.revision, bytes };
       ctx.postMessage(res, [bytes.buffer]);
     } catch (e: any) {
-      res = { export2d: msg.export2d, error: String(e?.msg ?? e?.message ?? e) };
+      res = { export2d: msg.export2d, revision: msg.revision, error: String(e?.msg ?? e?.message ?? e) };
       ctx.postMessage(res);
     }
     return;
   }
   const req = msg;
+  lastPolys = null;
+  lastRevision = null;
   const files: Record<string, string | Uint8Array> = {};
   for (const [rel, data] of Object.entries(req.files)) files[PROJECT_ROOT + rel] = data;
   let res: BuildResponse;
@@ -67,8 +70,9 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
     const { report, polys, layers, is2d } = build({ host, file: PROJECT_ROOT + req.main, defines: req.defines, quality: req.quality });
     lastPolys = report.ok ? polys : null;
     lastIs2d = Boolean(is2d);
+    lastRevision = report.ok && polys ? req.revision : null;
     if (report.error?.file) report.error.file = report.error.file.replace(PROJECT_ROOT, '');
-    res = { id: req.id, report };
+    res = { id: req.id, revision: req.revision, report };
     if (report.ok && polys) {
       const packed = packPolys(polys);
       const bb = report.bbox_mm!;
@@ -86,7 +90,9 @@ async function handleMessage(msg: WorkerRequest): Promise<void> {
       }
     }
   } catch (e: any) {
-    res = { id: req.id, report: { ok: false }, crash: String(e?.stack ?? e) };
+    lastPolys = null;
+    lastRevision = null;
+    res = { id: req.id, revision: req.revision, report: { ok: false }, crash: String(e?.stack ?? e) };
   }
   ctx.postMessage(res, transfers);
 }
