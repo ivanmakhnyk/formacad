@@ -2,7 +2,7 @@ import { FormaError, Pos } from './errors.js';
 
 export type Dim = null | 'len' | 'area' | 'vol' | 'angle';
 
-export const KEYWORDS = new Set(['let', 'param', 'component', 'func', 'return', 'import', 'export',
+export const KEYWORDS = new Set(['let', 'param', 'component', 'func', 'struct', 'return', 'import', 'export',
   'for', 'in', 'if', 'else', 'true', 'false']);
 export const UNITS: Record<string, [number, Dim]> = {
   mm: [1.0, 'len'], cm: [10.0, 'len'], m: [1000.0, 'len'], deg: [1.0, 'angle'], rad: [180.0 / Math.PI, 'angle'],

@@ -644,5 +644,40 @@ check('Surface PNG image decodes, preserves aspect ratio, and builds watertight'
   && surfPng.report.size_mm[2] > 1.5 && surfPng.report.size_mm[2] <= 4.05,
   JSON.stringify(surfPng.report));
 
+// User-defined struct records (fields, defaults, methods, .with(), structural ==, did-you-mean)
+const stOk = build({
+  host, file: null,
+  source: [
+    'struct BearingSpec {',
+    '    od: Length = 22mm',
+    '    id: Length = 8mm',
+    '    width: Length = 7mm',
+    '    func radius() -> Length { od / 2 }',
+    '    func scaled(k: Number) -> Length { od * k }',
+    '}',
+    'let b608 = BearingSpec()',
+    'let b625 = BearingSpec(od: 16mm, id: 5mm, width: 5mm)',
+    'let wide = b625.with(width: 10mm)',
+    'assert(b608.od == 22mm && b608.radius() == 11mm, "defaults/method failed")',
+    'assert(b625.scaled(k: 2) == 32mm, "method args failed")',
+    'assert(b625.width == 5mm && wide.width == 10mm && wide.od == 16mm, ".with immutability failed")',
+    'assert(BearingSpec(od: 16mm, id: 5mm, width: 10mm) == wide, "structural == failed")',
+    'assert(b608 != b625, "structural != failed")',
+    'Cylinder(d: wide.od, h: wide.width)',
+  ].join('\n'),
+});
+check('struct fields, defaults, methods, .with(), and == work',
+  stOk.report.ok && stOk.report.watertight
+  && Math.abs(stOk.report.size_mm[0] - 16) < 0.1 && stOk.report.size_mm[2] === 10,
+  JSON.stringify(stOk.report.error ?? stOk.report));
+
+const stTypo = build({
+  host, file: null,
+  source: 'struct Spec { width: Length = 10mm }\nlet s = Spec()\nBox(size: s.widht)',
+});
+check('struct unknown field suggests did-you-mean',
+  !stTypo.report.ok && stTypo.report.error.message.includes("did you mean 'width'"),
+  JSON.stringify(stTypo.report.error));
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

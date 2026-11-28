@@ -237,6 +237,24 @@ Plate(thickness: 3mm) {
 }
 ```
 
+### Structs (custom record types)
+```swift
+struct BearingSpec {
+    od: Length = 22mm
+    id: Length = 8mm
+    width: Length = 7mm
+
+    func radius() -> Length {
+        od / 2
+    }
+}
+
+let b608 = BearingSpec()
+let b625 = BearingSpec(od: 16mm, id: 5mm, width: 5mm)
+let wide = b625.with(width: 9mm)     // immutable copy with updated fields
+Cylinder(d: b625.od, h: wide.width)
+```
+
 ## Math
 
 Names follow Swift: `abs`, `sign`, `min`, `max`, `floor`, `ceil`, `round`, `sqrt`, `pow` (or `^`),

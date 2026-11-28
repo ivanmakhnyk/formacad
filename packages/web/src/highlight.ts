@@ -1,6 +1,6 @@
 // Syntax highlighting for Forma code, line by line (so errors can be marked by line and column).
 
-const KEYWORDS = new Set(['let', 'param', 'component', 'func', 'return', 'import', 'export', 'for', 'in', 'if', 'else',
+const KEYWORDS = new Set(['let', 'param', 'component', 'func', 'struct', 'return', 'import', 'export', 'for', 'in', 'if', 'else',
   'true', 'false', 'as']);
 
 export const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

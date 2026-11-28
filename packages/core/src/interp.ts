@@ -19,7 +19,7 @@ import { read3mf, readObj, readStl, readSvg } from './importers.js';
 import { buildSurfaceMesh, decodePngGray, downsampleGrid, parseHeightText } from './surface.js';
 import {
   Arg, BBox, BUILTIN_LAYERS, Builtin, Closure, Component, dimExp, Enum, Env, EXP_DIM, flattenShapes, FontValue,
-  RandomValue, RangeValue,
+  RandomValue, RangeValue, StructInstance, StructType,
   FunctionValue, LayerValue, Module, Q, Shape, show, typename, Value,
 } from './values.js';
 
@@ -479,6 +479,23 @@ export class Interp {
       env.define(st[2], new Component(st[2], st[3], st[4], env, pos), pos);
     } else if (kind === 'func') {
       env.define(st[2], new FunctionValue(st[2], st[3], st[4], env, pos), pos);
+    } else if (kind === 'struct') {
+      const sname: string = st[2];
+      const fields: [string, Node | null, Pos][] = st[3];
+      const seen = new Set<string>();
+      for (const [fname, , fpos] of fields) {
+        if (seen.has(fname)) throw new FormaError(`struct '${sname}' already has a field '${fname}'`, fpos);
+        seen.add(fname);
+      }
+      const methods = new Map<string, FunctionValue>();
+      for (const m of st[4] as Node[]) {
+        const mname: string = m[2];
+        if (seen.has(mname) || methods.has(mname)) {
+          throw new FormaError(`struct '${sname}' already has a member '${mname}'`, m[1]);
+        }
+        methods.set(mname, new FunctionValue(mname, m[3], m[4], env, m[1]));
+      }
+      env.define(sname, new StructType(sname, fields, methods, env, pos), pos);
     } else if (kind === 'return') {
       if (this.funcDepth === 0) throw new FormaError("'return' can only be used inside a func", pos);
       throw new ReturnSignal(this.eval(st[2], env));
@@ -685,6 +702,13 @@ export class Interp {
         return obj[i];
       }
     }
+    if (obj instanceof StructInstance) {
+      if (obj.fields.has(name)) return obj.fields.get(name)!;
+      const mnames = ['with', ...obj.type.methods.keys()];
+      if (mnames.includes(name)) throw new FormaError(`'${name}' is a method — call it like .${name}(...)`, pos);
+      const fnames = [...obj.fields.keys()];
+      throw new FormaError(`${obj.type.name} has no field '${name}'${suggest(name, [...fnames, ...mnames])}. Fields: ${fnames.join(', ') || 'none'}`, pos);
+    }
     if (obj instanceof RandomValue) {
       if (name === 'seed') return new Q(obj.seed);
       const rm = ['next', 'int', 'bool', 'pick', 'list'];
@@ -712,7 +736,25 @@ export class Interp {
     if (fn instanceof Builtin) return fn.fn(argv, clo, pos);
     if (fn instanceof FunctionValue) return this.callFunction(fn, argv, clo, pos);
     if (fn instanceof Component) return this.callComponent(fn, argv, clo, pos);
+    if (fn instanceof StructType) return this.constructStruct(fn, argv, clo, pos);
     throw new FormaError(`${typename(fn)} can't be called like a function`, pos);
+  }
+
+  private constructStruct(st: StructType, argv: Arg[], clo: Closure | null, pos: Pos): StructInstance {
+    if (clo !== null) throw new FormaError(`struct '${st.name}' doesn't take a { } block`, pos);
+    const names = st.fields.map((f) => f[0]);
+    const a = new Args(st.name, argv, pos, names, names);
+    const evalEnv = new Env(st.env);
+    const values = new Map<string, Value>();
+    for (const [fname, def] of st.fields) {
+      let val: Value;
+      if (a.has(fname)) val = a.raw(fname);
+      else if (def !== null) val = this.eval(def, evalEnv);
+      else throw new FormaError(`${st.name} needs '${fname}:'`, pos);
+      values.set(fname, val);
+      evalEnv.define(fname, val, pos);
+    }
+    return new StructInstance(st, values);
   }
 
   private bindParams(comp: Component, argv: Arg[], pos: Pos): Env {
@@ -1816,6 +1858,28 @@ export class Interp {
       }
       return out;
     }
+    if (obj instanceof StructInstance) {
+      if (clo !== null) throw new FormaError(`.${name} on ${obj.type.name} doesn't take a { } block`, pos);
+      if (name === 'with') {
+        const names = obj.type.fields.map((f) => f[0]);
+        const a = new Args(`${obj.type.name}.with`, argv, pos, names);
+        const next = new Map(obj.fields);
+        for (const fname of names) {
+          if (a.has(fname)) next.set(fname, a.raw(fname));
+        }
+        return new StructInstance(obj.type, next);
+      }
+      const method = obj.type.methods.get(name);
+      if (!method) {
+        const avail = ['with', ...obj.type.methods.keys()];
+        throw new FormaError(`${obj.type.name} has no method '${name}'${suggest(name, avail)}. Available: ${avail.join(', ')}`, pos);
+      }
+      const boundEnv = new Env(method.env);
+      boundEnv.define('self', obj, pos);
+      for (const [k, v] of obj.fields) boundEnv.define(k, v, pos);
+      const boundFn = new FunctionValue(method.name, method.params, method.body, boundEnv, method.pos);
+      return this.callFunction(boundFn, argv, null, pos);
+    }
     if (obj instanceof RandomValue) {
       if (clo !== null) throw new FormaError(`.${name} on Random doesn't take a { } block`, pos);
       if (name === 'next') {
@@ -2069,7 +2133,14 @@ export class Interp {
 /** Python's == for values that are not numbers: same type and equal content (objects by identity). */
 function pyEquals(a: Value, b: Value): boolean {
   if (typeof a !== typeof b) return false;
-  if (isList(a) && isList(b)) return a.length === b.length && a.every((x, i) => x === b[i] || pyEquals(x, b[i]) && !isQ(x));
+  if (isQ(a) && isQ(b)) return a.dim === b.dim && Math.abs(a.v - b.v) <= 1e-9;
+  if (a instanceof Enum && b instanceof Enum) return a.name === b.name;
+  if (a instanceof StructInstance && b instanceof StructInstance) {
+    if (a.type !== b.type || a.fields.size !== b.fields.size) return false;
+    for (const [k, v] of a.fields) if (!pyEquals(v, b.fields.get(k)!)) return false;
+    return true;
+  }
+  if (isList(a) && isList(b)) return a.length === b.length && a.every((x, i) => pyEquals(x, b[i]));
   if (isList(a) !== isList(b)) return false;
   if (a !== null && typeof a === 'object' && b !== null && typeof b === 'object' && a.constructor !== b.constructor) return false;
   return a === b;

@@ -42,7 +42,7 @@
     "keywords": {
       "patterns": [
         { "name": "keyword.control.forma", "match": "\\b(?:if|else|for|in|return|import|export|as)\\b" },
-        { "name": "storage.type.forma", "match": "\\b(?:let|param|func|component)\\b" },
+        { "name": "storage.type.forma", "match": "\\b(?:let|param|func|component|struct)\\b" },
         { "name": "constant.language.boolean.forma", "match": "\\b(?:true|false)\\b" },
         { "name": "constant.language.forma", "match": "\\b(?:pi|children)\\b" }
       ]

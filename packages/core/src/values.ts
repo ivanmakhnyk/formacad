@@ -192,7 +192,33 @@ export class RandomValue {
   }
 }
 
-export type Value = Q | boolean | string | Value[] | Shape | FontValue | LayerValue | RangeValue | RandomValue | Enum | Closure | Component | Builtin | BBox | Module | null;
+export class StructType {
+  constructor(
+    public name: string,
+    public fields: [string, any, Pos][],
+    public methods: Map<string, FunctionValue>,
+    public env: Env,
+    public pos: Pos,
+  ) {}
+
+  toString(): string {
+    return `<struct ${this.name}>`;
+  }
+}
+
+export class StructInstance {
+  constructor(
+    public type: StructType,
+    public fields: Map<string, Value>,
+  ) {}
+
+  toString(): string {
+    const parts = [...this.fields.entries()].map(([k, v]) => `${k}: ${show(v)}`);
+    return `${this.type.name}(${parts.join(', ')})`;
+  }
+}
+
+export type Value = Q | boolean | string | Value[] | Shape | FontValue | LayerValue | RangeValue | RandomValue | StructType | StructInstance | Enum | Closure | Component | Builtin | BBox | Module | null;
 export type Arg = [string | null, Value, Pos];
 
 export class Env {
@@ -233,6 +259,8 @@ export function typename(v: Value): string {
   if (v instanceof LayerValue) return 'a layer';
   if (v instanceof RangeValue) return 'a range';
   if (v instanceof RandomValue) return 'a random generator';
+  if (v instanceof StructType) return `struct '${v.name}'`;
+  if (v instanceof StructInstance) return `${v.type.name}`;
   if (v instanceof Enum) return `the option '${v}'`;
   if (v instanceof Component || v instanceof Builtin || v instanceof Closure) return 'a function';
   if (v instanceof BBox) return 'a bounding box';
@@ -251,7 +279,7 @@ export function show(v: Value): string {
     return 'Shape(empty)';
   }
   if (v === null || v === undefined) return 'None';
-  if (v instanceof Q || v instanceof Enum || v instanceof FontValue || v instanceof LayerValue || v instanceof RangeValue || v instanceof RandomValue) return v.toString();
+  if (v instanceof Q || v instanceof Enum || v instanceof FontValue || v instanceof LayerValue || v instanceof RangeValue || v instanceof RandomValue || v instanceof StructType || v instanceof StructInstance) return v.toString();
   if (v instanceof Module) return `<module ${v.name}>`;
   return `<${typename(v)}>`;
 }

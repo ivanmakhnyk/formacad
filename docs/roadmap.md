@@ -4,7 +4,7 @@ Status as of November 2026. Update this file when a feature lands.
 
 ## Done
 
-- Language: units with dimension checking, `let`, `param` (with optional `in min...max, step:` ranges and `in [...]` dropdown choices), `func`, `component` + `children`, `for`, `if`, `? :`,
+- Language: units with dimension checking, `let`, `param` (with optional `in min...max, step:` ranges and `in [...]` dropdown choices), `func`, `struct` (records with fields, defaults, methods, and `.with()`), `component` + `children`, `for`, `if`, `? :`,
   lists with `.map` / `.filter` / `.join`, Swift-style string interpolation `"\(expr)"`, Unicode string indexing & methods (including regex `.replace`), deterministic `Random(seed:)` (unit-aware `.next`, `.int`, `.bool`, `.pick`, `.list`), `stride`, `assert`, `print`, `export`, `import ... as`.
 - 3D: `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`, `Surface` (PNG lithophanes/heightmaps, `.dat`/`.csv` grids, inline `heights:`, and `{ x, y in ... }` math closures); `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`.
 - 2D: `Circle`, `Rect`, `Polygon` (with holes), `Text` + reusable `Font` (bundled multilingual Roboto Regular/Bold + custom `.ttf`); `.offset(r:/delta:, join:)`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`; 3D → 2D `.slice(z:)` and `.project()`.

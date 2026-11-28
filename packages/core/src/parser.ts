@@ -137,6 +137,39 @@ export class Parser {
         const body = this.block(`function '${name}'`);
         return ['func', tok.pos, name, params, body];
       }
+      if (kw === 'struct') {
+        this.next();
+        const name = this.expectId('a struct name').val;
+        const opened = this.expectOp('{', ` to start struct '${name}'`).pos;
+        const fields: [string, Node | null, Pos][] = [];
+        const methods: Node[] = [];
+        for (;;) {
+          while (this.isOp(';')) this.next();
+          const t = this.peek();
+          if (t.kind === 'eof') throw new FormaError("this '{' is never closed — add a matching '}'", opened);
+          if (this.isOp('}')) { this.next(); break; }
+          if (t.kind === 'kw' && t.val === 'func') {
+            methods.push(this.stmt());
+          } else {
+            const ft = this.expectId(`a field name inside struct '${name}'`);
+            if (this.isOp(':')) {
+              this.next();
+              this.typeAnn(`a type after '${ft.val}:'`);
+            }
+            let def: Node | null = null;
+            if (this.isOp('=')) {
+              this.next();
+              def = this.expr();
+            }
+            fields.push([ft.val, def, ft.pos]);
+          }
+          const after = this.peek();
+          if (!(after.nl || after.kind === 'eof' || (after.kind === 'op' && (after.val === '}' || after.val === ';')))) {
+            throw new FormaError(`expected a new line before ${after.desc()}`, after.pos);
+          }
+        }
+        return ['struct', tok.pos, name, fields, methods];
+      }
       if (kw === 'return') {
         this.next();
         return ['return', tok.pos, this.expr()];
