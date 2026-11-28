@@ -253,6 +253,6 @@ so an AI assistant can read it and fix the code by itself.
 
 ## Current limitations
 
-- The kernel is mesh-based (like OpenSCAD's): there are no chamfers, fillets on arbitrary edges or STEP export yet.
-- Not yet available: versioned packages (local files only).
+- The kernel is mesh-based (like OpenSCAD's): `.fillet()` and `.chamfer()` work on 2D outlines and 3D shapes (with edge selectors), but CAD-native STEP export is not available yet.
+- Versioned external packages are not yet available (built-in `std/*.forma` libraries and local `.forma` files are supported).
 - See [roadmap.md](roadmap.md) for what is planned.

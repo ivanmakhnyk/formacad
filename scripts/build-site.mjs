@@ -508,24 +508,38 @@ ${shell(`{
 const languageMd = read('docs/language.md');
 write('llms.txt', `# Forma
 
-> Forma is a Swift-style language for 3D-printable models. A .forma file describes a part with shapes
-> (Sphere, Box, Cylinder, ...), units (mm, deg), booleans (Union, Difference, Intersection, Hull),
-> 2D outlines with extrusion, parameters and functions. The output is an STL or 3MF file.
+> Forma is a Swift-style language for 3D-printable models powered by TypeScript + Manifold WASM.
+> A .forma file describes a part with 3D/2D shapes (Sphere, Box, Cylinder, Cone, Torus, Polyhedron,
+> Circle, Rect, Polygon, Text + Font), checked units (mm, deg), booleans (Union, Difference,
+> Intersection, Hull, Minkowski), fillets/chamfers, layers, bounded params, functions, and 8 built-in
+> standard libraries (std/*.forma). Outputs: STL, 3MF (with colours), 2D SVG/DXF, and 4-view PNG previews.
 
 Engine and examples: ${REPO}
 Playground (runs in the browser): play.html
+Standard libraries reference: libraries.html
 
-How to check a model: \`node build/cli/src/forma.js model.forma --check --json\` prints a JSON report.
-\`"ok": true\` with \`"watertight": true\` means the model is valid and printable; otherwise \`"error"\`
-holds \`message\`, \`line\` and \`column\`. Fix the code and run the check again.
+How to check a model:
+- \`node build/cli/src/forma.js model.forma --check --json\` prints a JSON report.
+  \`"ok": true\` with \`"watertight": true\` means the model is valid and printable; otherwise \`"error"\`
+  holds \`message\`, \`line\` and \`column\`. Fix the code and run the check again.
+- \`node build/cli/src/forma.js model.forma --preview out.png\` renders a 4-view PNG (3D, Front, Right, Top)
+  for visual inspection.
+- \`node build/cli/src/forma.js --list-std\` lists all built-in \`std/*.forma\` libraries.
 
 Rules that are easy to get wrong:
 - Use named arguments: \`Cylinder(d: 10mm, h: 20mm)\`, not positional values.
 - Always write units: \`10mm\`, \`45deg\`. Trigonometry needs angles: \`sin(30deg)\`.
 - \`Box\` is centred in X/Y with its bottom at Z = 0; \`Sphere\` and \`Torus\` are centred; \`Cylinder\`/\`Cone\` stand on Z = 0.
 - \`.at(x:, y:, z:)\` moves a shape; \`.rotate()\` and \`.scale()\` act around the shape's own origin, in any order.
-- 2D shapes (Circle, Rect, Polygon) must become 3D with \`.extrude(height:)\` or \`.revolve()\` before printing.
-- \`let\` values cannot be reassigned. Functions are \`func name(a: Length) -> Length { ... }\`.
+- 2D shapes (\`Circle\`, \`Rect\`, \`Polygon\`, \`Text\`) must become 3D with \`.extrude(height:)\` or \`.revolve()\` before printing (or export directly to \`.svg\` / \`.dxf\`).
+- \`let\` values cannot be reassigned. \`if\` is a statement (not an expression) — use \`cond ? a : b\` for conditional values.
+- \`...\` is an inclusive range (\`1...3\`), NOT a spread operator. Use \`concat(a, b)\` to join lists.
+- Single-expression functions return implicitly; multi-statement functions (e.g. with \`assert\` or \`let\`) need explicit \`return\`.
+- Bounded parameters: \`param wall = 2mm in 1.2mm...6mm, step: 0.2mm\` and dropdowns \`param style = .round in [.round, .square]\`.
+- Strings support Swift interpolation \`"M\\(size)"\`, \`+\` concatenation, \`.count\`, indexing \`s[0]\`, and \`.replace(regex: "\\\\d+", with: "#")\`.
+- Prefer built-in \`std/*.forma\` libraries over hand-coding gears, threads, screw holes, enclosures, or Gridfinity from scratch.
+- Built-in colours: \`.white\`, \`.black\`, \`.red\`, \`.orange\`, \`.yellow\`, \`.green\`, \`.blue\`, \`.purple\`, \`.pink\`, \`.brown\`, \`.gray\`, \`.silver\`, \`.gold\`, or hex \`"#rrggbb"\`.
+- Use \`.layer(.reference)\` for non-exported fit-check guides (PCBs, bolts, bearings) and \`Layer("Lid", color: .blue)\` for multi-part models (\`--export-layers DIR\`).
 
 Built-in standard libraries (import with \`import "std/<name>.forma" as <alias>\`):
 ${STD_DOCS.map((l) => `- \`${l.file}\` (\`${l.alias}\`): ${l.tagline} — ${l.items.map(([sig]) => sig.split('(')[0]).join(', ')}`).join('\n')}
@@ -537,25 +551,27 @@ ${languageMd}
 
 page({
   file: 'ai.html', title: 'Forma for AI assistants',
-  description: 'How to let an AI assistant write and check Forma models: a compact reference, llms.txt and the JSON report.',
+  description: 'How to let an AI assistant write and check Forma models: a compact reference, llms.txt, 4-view PNG previews and the JSON report.',
   body: `<main class="page narrow">
   <h1>Forma for AI assistants</h1>
   <p class="lead">Forma was designed so that language models can write it well: familiar syntax, named arguments,
-  units, and errors that say exactly what is wrong and where.</p>
+  checked units, built-in standard libraries, and errors that say exactly what is wrong and where.</p>
 
   <h2>1. Give the assistant the reference</h2>
-  <p><a href="llms.txt">llms.txt</a> holds the rules that matter most and the whole language reference in one plain-text file.
-  Paste it into the conversation, or point an assistant that can browse to its address.</p>
+  <p><a href="llms.txt">llms.txt</a> holds the rules that matter most, all 8 built-in <a href="libraries.html">standard libraries</a>,
+  and the complete language reference in one plain-text file. Paste it into the conversation, or point an assistant that can browse to its address.</p>
   <p><button class="btn" id="copy-llms">Copy llms.txt to the clipboard</button> <span id="copy-done" class="muted" hidden>Copied.</span></p>
 
   <h2>2. Ask for a model</h2>
 ${shell(`Using the Forma language reference above, write a Forma model of a
-wall hook for a 6 mm screw: 40 mm tall, 3 mm thick, rounded corners.
-Use param for the main sizes and check that it fits a 200 mm printer.`)}
+wall hook for an M6 screw: 40 mm tall, 3 mm thick, rounded corners.
+Import std/fasteners.forma for the screw hole, use param with min...max
+ranges for the main sizes, and assert that it fits a 200 mm printer.`)}
 
   <h2>3. Let it check its own work</h2>
-  <p>An assistant that can run commands checks the model with the CLI and fixes it until the report is clean:</p>
-${shell(`node build/cli/src/forma.js hook.forma --check --json`)}
+  <p>An assistant that can run commands checks the model with the CLI (and can optionally render a 4-view PNG to inspect the geometry visually):</p>
+${shell(`node build/cli/src/forma.js hook.forma --check --json
+node build/cli/src/forma.js hook.forma --preview hook.png`)}
   <p>A failed check returns the error with its position, for example:</p>
 ${shell((() => {
   const r = runEngine('param size = 40mm\n\nDifference {\n    Box(width: size, depth: 3mm, height: size)\n    Cylinder(diameter: 6mm, h: 10mm)\n}');
