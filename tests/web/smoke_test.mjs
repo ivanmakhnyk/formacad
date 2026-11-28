@@ -80,7 +80,7 @@ async function main() {
   check('share link restores the code', (await other.evaluate(() => document.querySelector('.ce-input').value)).includes('param holes = 5'));
 
   for (const url of [
-    '', 'docs.html', 'libraries.html', 'gallery.html', 'tools.html', 'ai.html', 'llms.txt',
+    '', 'docs.html', 'libraries.html', 'gallery.html', 'cli.html', 'vscode.html', 'tools.html', 'ai.html', 'llms.txt',
     'lib-fasteners.html', 'lib-joints.html', 'lib-enclosures.html', 'lib-electronics.html',
     'lib-mechanics.html', 'lib-threads.html', 'lib-gridfinity.html', 'lib-patterns.html',
   ]) {

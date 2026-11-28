@@ -43,7 +43,7 @@ const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v
 const GH = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`;
 const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="#e8661c"/><path d="M16 2 29 9.5 16 17 3 9.5z" fill="#fff" opacity=".35"/><path d="M16 17v13L3 22.5v-13z" fill="#000" opacity=".12"/></svg>`;
 
-const NAV = [['play.html', 'Playground'], ['docs.html', 'Docs'], ['libraries.html', 'Libraries'], ['gallery.html', 'Gallery'], ['tools.html', 'Tools'], ['ai.html', 'For AI']];
+const NAV = [['play.html', 'Playground'], ['docs.html', 'Docs'], ['libraries.html', 'Libraries'], ['gallery.html', 'Gallery'], ['cli.html', 'CLI'], ['vscode.html', 'VSCode'], ['ai.html', 'For AI']];
 
 function header(active) {
   return `<header class="site-header">
@@ -54,7 +54,7 @@ function header(active) {
 </header>`;
 }
 
-const FOOTER = `<footer class="site-footer"><span>Forma ${pkg.version}</span><a href="play.html">Playground</a><a href="docs.html">Docs</a><a href="libraries.html">Libraries</a><a href="gallery.html">Gallery</a><a href="tools.html">Tools</a><a href="ai.html">For AI</a><a href="llms.txt">llms.txt</a><a href="${REPO}">GitHub</a></footer>`;
+const FOOTER = `<footer class="site-footer"><span>Forma ${pkg.version}</span><a href="play.html">Playground</a><a href="docs.html">Docs</a><a href="libraries.html">Libraries</a><a href="gallery.html">Gallery</a><a href="cli.html">CLI</a><a href="vscode.html">VSCode</a><a href="ai.html">For AI</a><a href="llms.txt">llms.txt</a><a href="${REPO}">GitHub</a></footer>`;
 
 function page({ file, title, description, body, bodyClass = '', active = file, footer = true, scripts = '' }) {
   write(file, `<!doctype html>
@@ -423,29 +423,205 @@ ${code(lib.demo)}
   });
 });
 
-// ---- tools -------------------------------------------------------------------------------------------
+// ---- CLI & VSCode screenshots (rendered from real engine output) ------------------------------------
+
+const piBuilt = core.build({ host: diskHost, file: path.join(ROOT, 'examples/raspberry_pi_case.forma').replace(/\\/g, '/') });
+const piPngB64 = Buffer.from(renderPreviewPng(piBuilt.polys, 640, 480)).toString('base64');
+const piRep = piBuilt.report;
+const [piX, piY, piZ] = piRep.size_mm;
+
+write('images/cli-usage.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 460" width="1040" height="460">
+  <defs>
+    <clipPath id="previewClip"><rect x="652" y="64" width="364" height="273" rx="8"/></clipPath>
+  </defs>
+  <rect width="1040" height="460" rx="12" fill="#14171c"/>
+  <rect width="1040" height="36" rx="12" fill="#1d222a"/>
+  <rect y="24" width="1040" height="12" fill="#1d222a"/>
+  <circle cx="20" cy="18" r="5.5" fill="#ff5f56"/>
+  <circle cx="38" cy="18" r="5.5" fill="#ffbd2e"/>
+  <circle cx="56" cy="18" r="5.5" fill="#27c93f"/>
+  <text x="520" y="22" text-anchor="middle" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="12">Terminal — forma CLI</text>
+
+  <g font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="13.5">
+    <text x="24" y="68" fill="#5cc98a">$</text>
+    <text x="40" y="68" fill="#e6edf3">forma examples/raspberry_pi_case.forma --export-layers out/ -o .3mf --preview pi.png</text>
+
+    <text x="24" y="102" fill="#5cc98a" font-weight="700">✓ examples/raspberry_pi_case.forma</text>
+    <text x="38" y="126" fill="#8b949e">size:      <tspan fill="#e6edf3">${piX.toFixed(1)} × ${piY.toFixed(1)} × ${piZ.toFixed(1)} mm</tspan></text>
+    <text x="38" y="148" fill="#8b949e">volume:    <tspan fill="#e6edf3">${(piRep.volume_mm3 / 1000).toFixed(1)} cm³</tspan></text>
+    <text x="38" y="170" fill="#8b949e">triangles: <tspan fill="#e6edf3">${piRep.triangles}</tspan>   <tspan fill="#6e7681">(${piRep.seconds.toFixed(2)}s)</tspan></text>
+    <text x="38" y="192" fill="#8b949e">closed:    <tspan fill="#5cc98a">yes, ready to print</tspan></text>
+    <text x="38" y="214" fill="#8b949e">layers:    <tspan fill="#79b8ff">Base</tspan>, <tspan fill="#79b8ff">Lid</tspan>, <tspan fill="#e3b341">Board [no-export]</tspan></text>
+    <text x="38" y="236" fill="#8b949e">wrote:     <tspan fill="#ff8a3d">out/raspberry_pi_case_Base.3mf</tspan></text>
+    <text x="38" y="258" fill="#8b949e">wrote:     <tspan fill="#ff8a3d">out/raspberry_pi_case_Lid.3mf</tspan></text>
+    <text x="38" y="280" fill="#8b949e">preview:   <tspan fill="#79b8ff">pi.png</tspan></text>
+
+    <text x="24" y="324" fill="#5cc98a">$</text>
+    <text x="40" y="324" fill="#e6edf3">forma --list-std</text>
+    <text x="24" y="348" fill="#9ad07a">import "std/fasteners.forma"</text>
+    <text x="24" y="368" fill="#9ad07a">import "std/joints.forma"</text>
+    <text x="24" y="388" fill="#9ad07a">import "std/enclosures.forma"</text>
+    <text x="24" y="408" fill="#9ad07a">import "std/electronics.forma"   <tspan fill="#6e7681">... +4 more (mechanics, threads, gridfinity, patterns)</tspan></text>
+  </g>
+
+  <rect x="652" y="64" width="364" height="273" rx="8" fill="#eef0ed" stroke="#30363d"/>
+  <image x="652" y="64" width="364" height="273" href="data:image/png;base64,${piPngB64}" clip-path="url(#previewClip)"/>
+  <text x="834" y="358" text-anchor="middle" fill="#8b949e" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Generated 4-view PNG preview (pi.png)</text>
+</svg>`);
+
+write('images/vscode-preview.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 560" width="1100" height="560">
+  <defs>
+    <clipPath id="vsPreviewClip"><rect x="642" y="102" width="438" height="332" rx="6"/></clipPath>
+  </defs>
+  <!-- Window frame -->
+  <rect width="1100" height="560" rx="12" fill="#1e1e1e"/>
+  <!-- Title bar -->
+  <rect width="1100" height="34" rx="12" fill="#2d2d2d"/>
+  <rect y="22" width="1100" height="12" fill="#2d2d2d"/>
+  <circle cx="18" cy="17" r="5.5" fill="#ff5f56"/>
+  <circle cx="36" cy="17" r="5.5" fill="#ffbd2e"/>
+  <circle cx="54" cy="17" r="5.5" fill="#27c93f"/>
+  <text x="550" y="21" text-anchor="middle" fill="#cccccc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">raspberry_pi_case.forma — formacad — Visual Studio Code</text>
+
+  <!-- Activity bar -->
+  <rect x="0" y="34" width="44" height="502" fill="#252526"/>
+  <rect x="0" y="44" width="2" height="30" fill="#e8661c"/>
+  <rect x="13" y="50" width="18" height="18" rx="3" fill="none" stroke="#cccccc" stroke-width="1.6"/>
+  <circle cx="22" cy="100" r="7" fill="none" stroke="#858585" stroke-width="1.6"/>
+  <rect x="14" y="132" width="16" height="16" rx="2" fill="none" stroke="#858585" stroke-width="1.6"/>
+
+  <!-- Explorer sidebar -->
+  <rect x="44" y="34" width="164" height="502" fill="#252526"/>
+  <line x1="208" y1="34" x2="208" y2="536" stroke="#333333"/>
+  <text x="58" y="56" fill="#bbbbbb" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11" font-weight="600" letter-spacing="0.6">EXPLORER</text>
+  <g font-family="ui-sans-serif,system-ui,sans-serif" font-size="12.5">
+    <text x="58" y="80" fill="#cccccc">▾ examples</text>
+    <text x="72" y="102" fill="#9cdcfe">gridfinity_bin.forma</text>
+    <text x="72" y="122" fill="#9cdcfe">keycap.forma</text>
+    <rect x="44" y="130" width="164" height="22" fill="#37373d"/>
+    <text x="72" y="145" fill="#ffffff" font-weight="600">raspberry_pi_case.forma</text>
+    <text x="72" y="168" fill="#9cdcfe">pencil_cup.forma</text>
+    <text x="58" y="196" fill="#cccccc">▾ std</text>
+    <text x="72" y="218" fill="#858585">fasteners.forma</text>
+    <text x="72" y="238" fill="#858585">mechanics.forma</text>
+    <text x="72" y="258" fill="#858585">threads.forma</text>
+  </g>
+
+  <!-- Editor tab bar -->
+  <rect x="208" y="34" width="420" height="32" fill="#252526"/>
+  <rect x="208" y="34" width="190" height="32" fill="#1e1e1e"/>
+  <rect x="208" y="34" width="190" height="2" fill="#e8661c"/>
+  <text x="224" y="54" fill="#ffffff" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">raspberry_pi_case.forma</text>
+
+  <!-- Code editor content -->
+  <g font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="12.5">
+    <text x="220" y="92" fill="#5a5a5a"> 1</text><text x="246" y="92" fill="#6a9955">// Raspberry Pi 4/5 ventilated enclosure</text>
+    <text x="220" y="112" fill="#5a5a5a"> 2</text><text x="246" y="112"><tspan fill="#c586c0">import</tspan> <tspan fill="#ce9178">"std/electronics.forma"</tspan> <tspan fill="#c586c0">as</tspan> <tspan fill="#d4d4d4">elec</tspan></text>
+    <text x="220" y="132" fill="#5a5a5a"> 3</text><text x="246" y="132"><tspan fill="#569cd6">param</tspan> <tspan fill="#d4d4d4">wall = </tspan><tspan fill="#b5cea8">2.4mm</tspan> <tspan fill="#c586c0">in</tspan> <tspan fill="#b5cea8">1.6mm...4mm</tspan></text>
+    <text x="220" y="152" fill="#5a5a5a"> 4</text><text x="246" y="152"><tspan fill="#569cd6">param</tspan> <tspan fill="#d4d4d4">ventSlots = </tspan><tspan fill="#b5cea8">8</tspan> <tspan fill="#c586c0">in</tspan> <tspan fill="#b5cea8">0...14</tspan></text>
+    <text x="220" y="172" fill="#5a5a5a"> 5</text>
+    <text x="220" y="192" fill="#5a5a5a"> 6</text><text x="246" y="192"><tspan fill="#569cd6">let</tspan> <tspan fill="#d4d4d4">baseLayer = </tspan><tspan fill="#4ec9b0">Layer</tspan><tspan fill="#d4d4d4">(</tspan><tspan fill="#ce9178">"Base"</tspan><tspan fill="#d4d4d4">, </tspan><tspan fill="#9cdcfe">color:</tspan> <tspan fill="#dcdcaa">.blue</tspan><tspan fill="#d4d4d4">)</tspan></text>
+    <text x="220" y="212" fill="#5a5a5a"> 7</text><text x="246" y="212"><tspan fill="#569cd6">let</tspan> <tspan fill="#d4d4d4">lidLayer  = </tspan><tspan fill="#4ec9b0">Layer</tspan><tspan fill="#d4d4d4">(</tspan><tspan fill="#ce9178">"Lid"</tspan><tspan fill="#d4d4d4">,  </tspan><tspan fill="#9cdcfe">color:</tspan> <tspan fill="#dcdcaa">.orange</tspan><tspan fill="#d4d4d4">)</tspan></text>
+    <text x="220" y="232" fill="#5a5a5a"> 8</text><text x="246" y="232"><tspan fill="#569cd6">let</tspan> <tspan fill="#d4d4d4">board = </tspan><tspan fill="#d4d4d4">elec.</tspan><tspan fill="#4ec9b0">RaspberryPiBoard</tspan><tspan fill="#d4d4d4">()</tspan></text>
+    <text x="220" y="252" fill="#5a5a5a"> 9</text><text x="246" y="252"><tspan fill="#d4d4d4">    .</tspan><tspan fill="#dcdcaa">layer</tspan><tspan fill="#d4d4d4">(.</tspan><tspan fill="#dcdcaa">reference</tspan><tspan fill="#d4d4d4">)</tspan></text>
+    <text x="220" y="272" fill="#5a5a5a">10</text>
+    <text x="220" y="292" fill="#5a5a5a">11</text><text x="246" y="292"><tspan fill="#4ec9b0">Union</tspan> <tspan fill="#d4d4d4">{</tspan></text>
+    <text x="220" y="312" fill="#5a5a5a">12</text><text x="246" y="312"><tspan fill="#d4d4d4">    base.</tspan><tspan fill="#dcdcaa">layer</tspan><tspan fill="#d4d4d4">(baseLayer)</tspan></text>
+    <text x="220" y="332" fill="#5a5a5a">13</text><text x="246" y="332"><tspan fill="#d4d4d4">    lid.</tspan><tspan fill="#dcdcaa">layer</tspan><tspan fill="#d4d4d4">(lidLayer)</tspan></text>
+    <text x="220" y="352" fill="#5a5a5a">14</text><text x="246" y="352"><tspan fill="#d4d4d4">    board</tspan></text>
+    <text x="220" y="372" fill="#5a5a5a">15</text><text x="246" y="372"><tspan fill="#d4d4d4">}</tspan></text>
+  </g>
+
+  <!-- Autocomplete popup hint -->
+  <rect x="294" y="336" width="236" height="84" rx="5" fill="#252526" stroke="#454545"/>
+  <rect x="295" y="337" width="234" height="22" rx="4" fill="#094771"/>
+  <g font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="11.5">
+    <text x="306" y="352" fill="#ffffff">layer(.default | .reference)</text>
+    <text x="306" y="373" fill="#cccccc">fillet(r:, edges:)</text>
+    <text x="306" y="393" fill="#cccccc">chamfer(size:, edges:)</text>
+    <text x="306" y="413" fill="#cccccc">resize(x:, y:, z:, auto:)</text>
+  </g>
+
+  <!-- Problems panel -->
+  <line x1="208" y1="454" x2="628" y2="454" stroke="#333333"/>
+  <text x="222" y="474" fill="#cccccc" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11" font-weight="600">PROBLEMS  <tspan fill="#5cc98a">0</tspan>     OUTPUT     TERMINAL</text>
+  <text x="222" y="500" fill="#858585" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">No problems have been detected in raspberry_pi_case.forma.</text>
+
+  <!-- Vertical split -->
+  <line x1="628" y1="34" x2="628" y2="536" stroke="#333333"/>
+
+  <!-- Right pane: Forma 3D Preview Webview -->
+  <rect x="629" y="34" width="471" height="32" fill="#252526"/>
+  <rect x="629" y="34" width="162" height="32" fill="#1e1e1e"/>
+  <rect x="629" y="34" width="162" height="2" fill="#e8661c"/>
+  <text x="644" y="54" fill="#ffffff" font-family="ui-sans-serif,system-ui,sans-serif" font-size="12">Forma 3D Preview</text>
+
+  <!-- Preview toolbar -->
+  <rect x="629" y="66" width="471" height="30" fill="#252526"/>
+  <g font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5">
+    <rect x="640" y="71" width="34" height="20" rx="4" fill="#3a3d41"/><text x="657" y="85" text-anchor="middle" fill="#fff">Iso</text>
+    <rect x="679" y="71" width="44" height="20" rx="4" fill="#3a3d41"/><text x="701" y="85" text-anchor="middle" fill="#fff">Front</text>
+    <rect x="728" y="71" width="44" height="20" rx="4" fill="#3a3d41"/><text x="750" y="85" text-anchor="middle" fill="#fff">Right</text>
+    <rect x="777" y="71" width="36" height="20" rx="4" fill="#3a3d41"/><text x="795" y="85" text-anchor="middle" fill="#fff">Top</text>
+    <rect x="818" y="71" width="32" height="20" rx="4" fill="#3a3d41"/><text x="834" y="85" text-anchor="middle" fill="#fff">Fit</text>
+    <rect x="928" y="71" width="76" height="20" rx="4" fill="#e8661c"/><text x="966" y="85" text-anchor="middle" fill="#fff">Export STL</text>
+    <rect x="1010" y="71" width="78" height="20" rx="4" fill="#3a3d41"/><text x="1049" y="85" text-anchor="middle" fill="#fff">Export 3MF</text>
+  </g>
+
+  <!-- Embedded real 3D preview -->
+  <rect x="642" y="102" width="438" height="332" rx="6" fill="#eef0ed"/>
+  <image x="642" y="102" width="438" height="332" href="data:image/png;base64,${piPngB64}" clip-path="url(#vsPreviewClip)"/>
+
+  <!-- Layer pills -->
+  <rect x="629" y="446" width="471" height="34" fill="#1e1e1e"/>
+  <line x1="629" y1="446" x2="1100" y2="446" stroke="#333333"/>
+  <g font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5">
+    <rect x="642" y="453" width="66" height="20" rx="10" fill="#252526" stroke="#444"/><circle cx="654" cy="463" r="4" fill="#3a78c9"/><text x="664" y="467" fill="#e0e0e0">Base</text>
+    <rect x="716" y="453" width="58" height="20" rx="10" fill="#252526" stroke="#444"/><circle cx="728" cy="463" r="4" fill="#e8661c"/><text x="738" y="467" fill="#e0e0e0">Lid</text>
+    <rect x="782" y="453" width="72" height="20" rx="10" fill="#252526" stroke="#444"/><circle cx="794" cy="463" r="4" fill="#3fa34d"/><text x="804" y="467" fill="#e0e0e0">Board</text>
+  </g>
+
+  <!-- Preview stats bar -->
+  <rect x="629" y="480" width="471" height="56" fill="#252526"/>
+  <line x1="629" y1="480" x2="1100" y2="480" stroke="#333333"/>
+  <text x="642" y="504" fill="#cccccc" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="11.5">${piX.toFixed(1)} × ${piY.toFixed(1)} × ${piZ.toFixed(1)} mm   ${(piRep.volume_mm3 / 1000).toFixed(1)} cm³   ${piRep.triangles.toLocaleString('en')} tris   <tspan fill="#5cc98a">✓ ready to print</tspan></text>
+
+  <!-- VSCode status bar -->
+  <rect y="536" width="1100" height="24" rx="0" fill="#007acc"/>
+  <text x="14" y="552" fill="#ffffff" font-family="ui-sans-serif,system-ui,sans-serif" font-size="11.5">main   Forma CAD ${pkg.version}   Ln 13, Col 24   UTF-8   Forma</text>
+</svg>`);
+
+// ---- CLI page ----------------------------------------------------------------------------------------
 
 page({
-  file: 'tools.html', title: 'Forma tools — CLI and VSCode',
-  description: 'Use Forma from the command line, in CI, and in Visual Studio Code.',
+  file: 'cli.html', title: 'Forma CLI — Command line & Node API',
+  description: 'Install and use the Forma CLI from npm (STL, 3MF, SVG, DXF, layers, 4-view PNG previews, watch mode, and JSON reports).',
   body: `<main class="page narrow">
-  <h1>Tools</h1>
-  <p class="lead">The playground is the quickest way to start. For your own projects, use the command line and your editor.</p>
+  <h1>Command line (CLI)</h1>
+  <p class="lead">Build, validate, and export <code>.forma</code> models from your terminal, scripts, and CI pipelines.
+  Needs <a href="https://nodejs.org">Node.js</a> 22.3 or newer.</p>
 
-  <h2 id="cli">Command line</h2>
-  <p>Needs <a href="https://nodejs.org">Node.js</a> 22.3 or newer. Install globally from <a href="https://www.npmjs.com/package/formacad">npm</a>, or run directly with <code>npx</code>:</p>
+  <figure class="shot">
+    <img src="images/cli-usage.svg" alt="Forma CLI exporting multi-layer 3MF files and rendering a 4-view PNG preview">
+    <figcaption>Exporting every layer to separate <code>.3mf</code> files and rendering a 4-view PNG preview in a single command.</figcaption>
+  </figure>
+
+  <h2 id="install">Install</h2>
+  <p>Install globally from <a href="https://www.npmjs.com/package/formacad">npm</a>, or run directly with <code>npx</code>:</p>
 ${shell(`npm install -g formacad        # installs the 'forma' command globally
 # or run without installing:
-npx formacad model.forma
+npx formacad model.forma`)}
 
-forma model.forma                                    # → model.stl
+  <h2 id="usage">Common commands</h2>
+${shell(`forma model.forma                                    # → model.stl
 forma model.forma -o out/model.3mf                   # → 3MF with colours
 forma plate.forma -o out/plate.svg                   # → 2D SVG (or .dxf) in mm
 forma case.forma --export-layers out/ -o .3mf        # → one file per layer
 forma model.forma --preview out.png --preview-size 1200x900
 forma cup.forma -D height=120mm --watch              # rebuild on file save
 forma --list-std                                     # list built-in std/*.forma libraries`)}
-  <p>All options:</p>
+
+  <h2 id="options">All options</h2>
   <div class="table-wrap"><table>
     <thead><tr><th>Option</th><th>What it does</th></tr></thead>
     <tbody>
@@ -463,6 +639,8 @@ forma --list-std                                     # list built-in std/*.forma
       <tr><td><code>-v, --version</code></td><td>Print the Forma version and exit</td></tr>
     </tbody>
   </table></div>
+
+  <h2 id="json">JSON report (CI &amp; AI)</h2>
 ${shell((() => {
   const r = core.build({ host: new core.MemoryHost({ '/project/pencil_cup.forma': read('examples/pencil_cup.forma') }, '/project/'), file: '/project/pencil_cup.forma' }).report;
   const shown = { ok: r.ok, file: 'examples/pencil_cup.forma', size_mm: r.size_mm, volume_mm3: r.volume_mm3, triangles: r.triangles,
@@ -479,17 +657,53 @@ ${shell(`import { build, MemoryHost, stlBytes } from 'formacad';
 const host = new MemoryHost({ '/main.forma': 'Sphere(r: 10mm)' });
 const { report, polys } = build({ host, file: '/main.forma' });
 if (report.ok) fs.writeFileSync('sphere.stl', stlBytes(polys));`)}
+  <p>Looking for editor integration? See <a href="vscode.html">Forma for VSCode →</a></p>
+</main>`,
+});
 
-  <h2 id="vscode">Visual Studio Code</h2>
-  <p>The dedicated Forma VSCode extension lives in <code>packages/vscode/</code> and provides <code>.forma</code> syntax highlighting,
-  live inline errors as you type, autocompletion (including <code>std/*.forma</code> libraries), an interactive 3D WebGL preview side panel,
-  and one-click STL/3MF/SVG/DXF export.</p>
+// ---- VSCode page -------------------------------------------------------------------------------------
+
+page({
+  file: 'vscode.html', title: 'Forma for Visual Studio Code',
+  description: 'Syntax highlighting, live inline diagnostics, autocompletion, 3D WebGL preview panel, and export for Forma (.forma) in VSCode.',
+  body: `<main class="page narrow">
+  <h1>Forma for Visual Studio Code</h1>
+  <p class="lead">Edit <code>.forma</code> files in VSCode with syntax highlighting, live errors as you type,
+  autocompletion for shapes and <code>std/*.forma</code> libraries, and a live 3D WebGL preview side panel.</p>
+
+  <figure class="shot">
+    <img src="images/vscode-preview.svg" alt="Forma CAD extension in Visual Studio Code with syntax highlighting, autocompletion, and live 3D preview panel">
+    <figcaption>Forma CAD in VSCode: syntax highlighting, autocompletion, zero-error Problems panel, and live multi-layer 3D preview side-by-side.</figcaption>
+  </figure>
+
+  <h2>Features</h2>
+  <div class="features">
+    <div class="card"><span class="icon">🎨</span><h3>Syntax highlighting</h3><p>Dedicated TextMate grammar for <code>.forma</code>: units (<code>10mm</code>, <code>45deg</code>), shapes, methods, named labels, and <code>\\(...)</code> interpolation.</p></div>
+    <div class="card"><span class="icon">⚡</span><h3>Live diagnostics</h3><p>Errors and <em>"did you mean"</em> hints appear inline and in the Problems panel as you type — powered directly by <code>packages/core</code>.</p></div>
+    <div class="card"><span class="icon">🧊</span><h3>3D WebGL preview</h3><p>Run <strong>Forma: Open 3D Preview</strong> to orbit, zoom, toggle layers, inspect dimensions, and export STL or 3MF without leaving VSCode.</p></div>
+  </div>
+
+  <h2 id="install">Build &amp; install</h2>
+  <p>The extension lives in <code>packages/vscode/</code> in the repository:</p>
 ${shell(`git clone ${REPO}.git && cd formacad
 npm install && npm run build && npm run build:vscode
-cd packages/vscode && npx @vscode/vsce package   # creates forma-vscode-0.1.0.vsix`)}
-  <p>Install the generated <code>.vsix</code> via <strong>Extensions → … → Install from VSIX</strong>, or open <code>packages/vscode</code> in VSCode and press <kbd>F5</kbd>.</p>
-  <h3>Lightweight task setup (without the extension)</h3>
-  <p>Alternatively, associate <code>*.forma</code> with Swift in <code>settings.json</code> and add a build task to <code>.vscode/tasks.json</code>:</p>
+cd packages/vscode && npx @vscode/vsce package   # creates forma-vscode-${pkg.version}.vsix`)}
+  <p>Install the generated <code>.vsix</code> via <strong>Extensions → … → Install from VSIX</strong>, or open <code>packages/vscode</code> in VSCode and press <kbd>F5</kbd> to launch a development window.</p>
+
+  <h2>Commands &amp; settings</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>Forma: Open 3D Preview</code></td><td>Open the interactive WebGL 3D preview side panel (also available via the editor title-bar icon)</td></tr>
+      <tr><td><code>Forma: Export STL</code></td><td>Export the active <code>.forma</code> model to binary STL</td></tr>
+      <tr><td><code>Forma: Export 3MF (with colours)</code></td><td>Export multi-colour 3MF for PrusaSlicer / Bambu Studio</td></tr>
+      <tr><td><code>Forma: Export 2D SVG</code> / <code>DXF</code></td><td>Export 2D outlines or projected silhouettes in mm</td></tr>
+    </tbody>
+  </table></div>
+  <p>Settings: <code>forma.quality</code> (<code>draft</code> | <code>normal</code> | <code>fine</code>) and <code>forma.autoRebuild</code> (<code>true</code> by default).</p>
+
+  <h2 id="tasks">Lightweight task setup (without the extension)</h2>
+  <p>If you only want a keyboard shortcut with the <a href="cli.html">Forma CLI</a>, associate <code>*.forma</code> with Swift in <code>settings.json</code> and add this task to <code>.vscode/tasks.json</code> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>):</p>
 ${shell(`{
   "version": "2.0.0",
   "tasks": [{
@@ -508,6 +722,20 @@ ${shell(`{
     }
   }]
 }`)}
+</main>`,
+});
+
+// Keep tools.html as a hub page so existing links never 404
+page({
+  file: 'tools.html', active: 'cli.html', title: 'Forma tools — CLI and VSCode',
+  description: 'Use Forma from the command line (CLI) or in Visual Studio Code.',
+  body: `<main class="page narrow">
+  <h1>Tools</h1>
+  <p class="lead">The Tools section is now split into two dedicated guides:</p>
+  <div class="features">
+    <a class="card" href="cli.html"><span class="icon">💻</span><h3>Command line (CLI)</h3><p>Install from npm, export STL/3MF/SVG/DXF, batch-export layers, render 4-view PNGs, and use the JS/TS API.</p></a>
+    <a class="card" href="vscode.html"><span class="icon">🧩</span><h3>Visual Studio Code</h3><p>Syntax highlighting, live diagnostics, autocompletion, and an interactive 3D WebGL preview panel.</p></a>
+  </div>
 </main>`,
 });
 

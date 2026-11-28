@@ -235,6 +235,22 @@ th { color: var(--ink-2); font-weight: 600; background: var(--surface-2); }
   overflow: hidden; box-shadow: var(--shadow);
 }
 .lib-preview img { display: block; width: 100%; height: auto; }
+.shot {
+  margin: 22px 0 28px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  background: #14171c;
+}
+.shot img { display: block; width: 100%; height: auto; }
+.shot figcaption {
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
 .lib-import h2 { margin-top: 0; font-size: 19px; }
 .lib-import pre.code { margin: 10px 0 16px; }
 .lib-nav {
