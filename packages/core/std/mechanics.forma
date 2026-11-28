@@ -61,12 +61,14 @@ func gearPoints(teeth: Number, mod: Length, pressureAngle: Angle, backlash: Leng
     }
 }
 
-// True involute spur, helical, or herringbone (double-helical) gear
+// True involute spur, helical, or herringbone (double-helical) gear with FDM bore & elephant's-foot compensation
 component SpurGear(
     teeth: Number = 16,
     mod: Length = 2mm,
     thickness: Length = 6mm,
     bore: Length = 5mm,
+    boreClearance: Length = 0.15mm,
+    elephantsFoot: Length = 0.3mm,
     pressureAngle: Angle = 20deg,
     helix: Angle = 0deg,
     herringbone: Bool = false,
@@ -79,6 +81,7 @@ component SpurGear(
     assert(mod > 0mm && thickness > 0mm, "SpurGear mod and thickness must be positive")
     let pr = pitchRadius(teeth: teeth, mod: mod)
     let rRoot = pr - 1.25 * mod + profileShift * mod
+    let rTip = pr + 1.0 * mod + profileShift * mod
     assert(bore < rRoot * 1.9, "SpurGear bore is too large for the root diameter")
 
     let profile = Polygon(points: gearPoints(
@@ -86,28 +89,40 @@ component SpurGear(
         backlash: backlash, profileShift: profileShift, internal: false
     ))
 
+    let rawGear = Union {
+        if herringbone && helix != 0deg {
+            let halfH = thickness / 2
+            let halfTwist = ((halfH * tan(helix)) / pr) * (180deg / pi)
+            let slices = max(6, ceil(abs(halfTwist) / 4deg))
+            let lower = profile.extrude(height: halfH, twist: halfTwist, slices: slices)
+            lower
+            lower.mirror(.z).at(z: thickness)
+        } else if helix != 0deg {
+            let twist = ((thickness * tan(helix)) / pr) * (180deg / pi)
+            let slices = max(8, ceil(abs(twist) / 4deg))
+            profile.extrude(height: thickness, twist: twist, slices: slices)
+        } else {
+            profile.extrude(height: thickness)
+        }
+        if hubD > bore && hubH > 0mm {
+            Cylinder(d: hubD, h: thickness + hubH).chamfer(0.4mm, edges: .top)
+        }
+    }
+
     Difference {
-        Union {
-            if herringbone && helix != 0deg {
-                let halfH = thickness / 2
-                let halfTwist = ((halfH * tan(helix)) / pr) * (180deg / pi)
-                let slices = max(6, ceil(abs(halfTwist) / 4deg))
-                let lower = profile.extrude(height: halfH, twist: halfTwist, slices: slices)
-                lower
-                lower.mirror(.z).at(z: thickness)
-            } else if helix != 0deg {
-                let twist = ((thickness * tan(helix)) / pr) * (180deg / pi)
-                let slices = max(8, ceil(abs(twist) / 4deg))
-                profile.extrude(height: thickness, twist: twist, slices: slices)
-            } else {
-                profile.extrude(height: thickness)
+        if elephantsFoot > 0mm {
+            Intersection {
+                rawGear
+                Union {
+                    Cone(r1: rTip - elephantsFoot, r2: rTip + 0.5mm, h: elephantsFoot + 0.5mm)
+                    Cylinder(r: rTip + 0.5mm, h: thickness + hubH + 1mm).at(z: elephantsFoot)
+                }
             }
-            if hubD > bore && hubH > 0mm {
-                Cylinder(d: hubD, h: thickness + hubH).chamfer(0.4mm, edges: .top)
-            }
+        } else {
+            rawGear
         }
         if bore > 0mm {
-            Cylinder(d: bore, h: thickness + hubH + 2mm).at(z: -1mm)
+            Cylinder(d: bore + boreClearance, h: thickness + hubH + 2mm).at(z: -1mm)
         }
     }
 }
@@ -118,6 +133,7 @@ component RingGear(
     mod: Length = 2mm,
     thickness: Length = 6mm,
     rim: Length = 4mm,
+    elephantsFoot: Length = 0.3mm,
     pressureAngle: Angle = 20deg,
     helix: Angle = 0deg,
     herringbone: Bool = false,
@@ -127,6 +143,7 @@ component RingGear(
     assert(rim > 0mm && thickness > 0mm, "RingGear rim and thickness must be positive")
     let pr = pitchRadius(teeth: teeth, mod: mod)
     let outerR = pr + 1.25 * mod + rim
+    let innerR = pr - 1.0 * mod
     let profile = Polygon(points: gearPoints(
         teeth: teeth, mod: mod, pressureAngle: pressureAngle,
         backlash: backlash, profileShift: 0, internal: true
@@ -150,6 +167,9 @@ component RingGear(
             profile.extrude(height: cutH, twist: twist, slices: slices).at(z: -1mm)
         } else {
             profile.extrude(height: cutH).at(z: -1mm)
+        }
+        if elephantsFoot > 0mm {
+            Cone(r1: innerR + elephantsFoot + 0.2mm, r2: innerR, h: elephantsFoot + 0.2mm).at(z: -0.1mm)
         }
     }
 }
@@ -187,14 +207,15 @@ component GearRack(
     }
 }
 
-// GT2 2mm-pitch timing belt pulley with top & bottom flanges
-component PulleyGT2(teeth: Number = 20, beltW: Length = 6.5mm, bore: Length = 5mm, flangeH: Length = 1.4mm) {
+// GT2 2mm-pitch timing belt pulley with support-free 45-degree chamfered top flange and FDM bore clearance
+component PulleyGT2(teeth: Number = 20, beltW: Length = 6.5mm, bore: Length = 5mm, boreClearance: Length = 0.15mm, flangeH: Length = 1.4mm) {
     assert(teeth >= 12, "PulleyGT2 requires at least 12 teeth")
     let pitch = 2mm
     let pr = (teeth * pitch) / (2 * pi)
     let rOut = pr - 0.254mm
     let rIn = rOut - 0.75mm
-    let rFlange = rOut + 1.8mm
+    let rFlange = rOut + 1.6mm
+    let rampH = rFlange - rOut
     let step = 360deg / teeth
     let pts = stride(from: 0, to: teeth * 6, by: 1).map { k in
         let i = floor(k / 6)
@@ -204,15 +225,17 @@ component PulleyGT2(teeth: Number = 20, beltW: Length = 6.5mm, bore: Length = 5m
         let a = (i + frac) * step
         return [r * cos(a), r * sin(a)]
     }
-    let totalH = beltW + 2 * flangeH
+    let totalH = flangeH + beltW + rampH + flangeH
     Difference {
         Union {
             Cylinder(r: rFlange, h: flangeH).chamfer(0.3mm, edges: .bottom)
             Polygon(points: pts).extrude(height: beltW + 0.2mm).at(z: flangeH - 0.1mm)
-            Cylinder(r: rFlange, h: flangeH).chamfer(0.3mm, edges: .top).at(z: flangeH + beltW)
+            // 45-degree overhang-free transition into upper flange
+            Cone(r1: rOut, r2: rFlange, h: rampH).at(z: flangeH + beltW)
+            Cylinder(r: rFlange, h: flangeH).chamfer(0.3mm, edges: .top).at(z: flangeH + beltW + rampH)
         }
         if bore > 0mm {
-            Cylinder(d: bore, h: totalH + 2mm).at(z: -1mm)
+            Cylinder(d: bore + boreClearance, h: totalH + 2mm).at(z: -1mm)
         }
     }
 }

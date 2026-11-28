@@ -25,13 +25,15 @@ func threadProfileRadius(u: Number, rMinor: Length, rMajor: Length) -> Length {
 
 // True coaxial helical trapezoidal/ISO V-thread rod (or internal tap cutter when internal: true).
 // Built directly as a closed, watertight Polyhedron with flat crest/root and lead-in chamfers.
+// Use flankAngle: 90deg for 45-degree overhang-free FDM threads, or flatSide: true for horizontal bed printing.
 component MetricThread(
     d: Length = 12mm,
     pitch: Length = 2mm,
     h: Length = 16mm,
     internal: Bool = false,
     clearance: Length = 0.25mm,
-    flankAngle: Angle = 60deg
+    flankAngle: Angle = 60deg,
+    flatSide: Bool = false
 ) {
     assert(d > 2 * pitch, "MetricThread diameter must exceed 2 * pitch")
     assert(pitch > 0mm && h > 0mm, "MetricThread pitch and height must be positive")
@@ -85,13 +87,21 @@ component MetricThread(
         core
     } else {
         let lead = min(pitch * 0.65, h * 0.2)
-        Intersection {
+        let chamfered = Intersection {
             core
             Union {
                 Cone(r1: rMinor, r2: rMajor + 0.1mm, h: lead)
                 Cylinder(r: rMajor + 0.1mm, h: h - 2 * lead).at(z: lead)
                 Cone(r1: rMajor + 0.1mm, r2: rMinor, h: lead).at(z: h - lead)
             }
+        }
+        if flatSide {
+            Difference {
+                chamfered
+                Box(width: d + 4mm, depth: d, height: h + 2mm).at(y: -rMajor * 0.85 - d / 2, z: -1mm)
+            }
+        } else {
+            chamfered
         }
     }
 }
@@ -119,14 +129,17 @@ component BottleNeck(h: Length = 14mm, wall: Length = 2.4mm) {
     }
 }
 
-// Matching screw-on cap for BottleNeck() with vertical grip flutes
+// Matching screw-on cap for BottleNeck() with bed-flush chamfered vertical grip flutes
 component BottleCap(h: Length = 13mm, wall: Length = 2.2mm, clearance: Length = 0.3mm) {
     let outerD = 27.4mm + 2 * clearance + 2 * wall
     Difference {
         Union {
             Cylinder(d: outerD, h: h).chamfer(0.8mm, edges: .top)
             for i in 0..<24 {
-                Cylinder(d: 1.4mm, h: h - 2mm).at(x: outerD / 2, z: 0.8mm).rotate(z: i * 15deg)
+                Cylinder(d: 1.4mm, h: h - 1.2mm)
+                    .chamfer(0.3mm, edges: .horizontal)
+                    .at(x: outerD / 2 - 0.15mm)
+                    .rotate(z: i * 15deg)
             }
         }
         MetricThread(d: 27.4mm, pitch: 2.7mm, h: h - 1.5mm, internal: true, clearance: clearance).at(z: -0.5mm)

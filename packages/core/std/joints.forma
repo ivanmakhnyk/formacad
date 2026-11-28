@@ -1,14 +1,13 @@
 // std/joints.forma — Screwless 3D-printable joints: tapered snap-fits, dovetails, print-in-place hinges, and alignment pins.
 // Usage:  import "std/joints.forma" as joints
 
-// Tapered cantilever snap-fit clip with root reinforcement (base at z = 0, hook facing +Y at top).
-// Tapered thickness distributes bending stress evenly so PLA/PETG clips don't snap at the root.
-component SnapFit(width: Length = 6mm, length: Length = 14mm, thick: Length = 2.0mm, hook: Length = 1.2mm) {
+// Tapered cantilever snap-fit clip with root reinforcement.
+// Set flat: true to print lying in XY so continuous perimeter loops run along the beam (5x stronger in FDM).
+component SnapFit(width: Length = 6mm, length: Length = 14mm, thick: Length = 2.0mm, hook: Length = 1.2mm, flat: Bool = false) {
     assert(length > hook * 3 && thick >= 1mm, "SnapFit length must exceed 3 * hook")
     let tipThick = thick * 0.55
     let rootPad = thick * 0.45
-    // 2D side profile in (Y, Z) extruded along X
-    Polygon(points: [
+    let profile = Polygon(points: [
         [-thick - rootPad, 0mm],
         [rootPad, 0mm],
         [0mm, rootPad * 1.4],
@@ -17,9 +16,14 @@ component SnapFit(width: Length = 6mm, length: Length = 14mm, thick: Length = 2.
         [0mm, length],
         [-tipThick, length],
         [-thick, rootPad * 1.4]
-    ]).extrude(height: width, center: true)
-      .rotate(y: -90deg)
-      .rotate(z: 90deg)
+    ])
+    if flat {
+        profile.extrude(height: width)
+    } else {
+        profile.extrude(height: width, center: true)
+            .rotate(y: -90deg)
+            .rotate(z: 90deg)
+    }
 }
 
 // Matching receiver slot cutter for SnapFit() (use inside Difference)
@@ -56,41 +60,49 @@ component DovetailSlot(width: Length = 12mm, depth: Length = 6mm, height: Length
 }
 
 // Print-in-place self-centering 45-degree double-cone knuckle hinge along the X axis.
-// Conical pins avoid horizontal bridging so the hinge prints freely without fusing.
+// Flattened bottom gives solid build-plate adhesion; conical pins eliminate horizontal bridging.
 component Hinge(length: Length = 36mm, d: Length = 8mm, leaf: Length = 12mm, thick: Length = 3mm, knuckles: Number = 3, clearance: Length = 0.35mm) {
     assert(knuckles >= 3, "Hinge requires at least 3 knuckles")
     assert(d >= 5mm && clearance >= 0.2mm, "Hinge d >= 5mm and clearance >= 0.2mm")
     let segW = length / knuckles
     let coneR = d * 0.32
     let coneH = min(coneR, segW * 0.42)
+    let flatDrop = 0.4mm
+    let axisZ = d / 2 - flatDrop
 
-    for i in 0..<knuckles {
-        let x0 = -length / 2 + i * segW + clearance / 2
-        let w = segW - clearance
-        let side = (i % 2 == 0) ? 1 : -1
-        let isPinKnuckle = (i % 2 == 0)
+    Intersection {
+        Union {
+            for i in 0..<knuckles {
+                let x0 = -length / 2 + i * segW + clearance / 2
+                let w = segW - clearance
+                let side = (i % 2 == 0) ? 1 : -1
+                let isPinKnuckle = (i % 2 == 0)
 
-        if isPinKnuckle {
-            Union {
-                Cylinder(d: d, h: w).rotate(y: 90deg).at(x: x0, z: d / 2)
-                Box(width: w, depth: leaf, height: thick).at(x: x0 + w / 2, y: side * (leaf / 2 + d * 0.25))
-                if i > 0 {
-                    Cone(r1: coneR, r2: 0.4mm, h: coneH).rotate(y: -90deg).at(x: x0 + 0.1mm, z: d / 2)
+                if isPinKnuckle {
+                    Union {
+                        Cylinder(d: d, h: w).rotate(y: 90deg).at(x: x0, z: axisZ)
+                        Box(width: w, depth: leaf, height: thick).at(x: x0 + w / 2, y: side * (leaf / 2 + d * 0.25))
+                        if i > 0 {
+                            Cone(r1: coneR, r2: 0.4mm, h: coneH).rotate(y: -90deg).at(x: x0 + 0.1mm, z: axisZ)
+                        }
+                        if i < knuckles - 1 {
+                            Cone(r1: coneR, r2: 0.4mm, h: coneH).rotate(y: 90deg).at(x: x0 + w - 0.1mm, z: axisZ)
+                        }
+                    }
+                } else {
+                    Difference {
+                        Union {
+                            Cylinder(d: d, h: w).rotate(y: 90deg).at(x: x0, z: axisZ)
+                            Box(width: w, depth: leaf, height: thick).at(x: x0 + w / 2, y: side * (leaf / 2 + d * 0.25))
+                        }
+                        Cone(r1: coneR + clearance, r2: 0.4mm, h: coneH + clearance).rotate(y: 90deg).at(x: x0 - 0.1mm, z: axisZ)
+                        Cone(r1: coneR + clearance, r2: 0.4mm, h: coneH + clearance).rotate(y: -90deg).at(x: x0 + w + 0.1mm, z: axisZ)
+                    }
                 }
-                if i < knuckles - 1 {
-                    Cone(r1: coneR, r2: 0.4mm, h: coneH).rotate(y: 90deg).at(x: x0 + w - 0.1mm, z: d / 2)
-                }
-            }
-        } else {
-            Difference {
-                Union {
-                    Cylinder(d: d, h: w).rotate(y: 90deg).at(x: x0, z: d / 2)
-                    Box(width: w, depth: leaf, height: thick).at(x: x0 + w / 2, y: side * (leaf / 2 + d * 0.25))
-                }
-                Cone(r1: coneR + clearance, r2: 0.4mm, h: coneH + clearance).rotate(y: 90deg).at(x: x0 - 0.1mm, z: d / 2)
-                Cone(r1: coneR + clearance, r2: 0.4mm, h: coneH + clearance).rotate(y: -90deg).at(x: x0 + w + 0.1mm, z: d / 2)
             }
         }
+        // Clip cleanly at z = 0 to create a flat bed-adhesion surface on every knuckle
+        Box(width: length + 4mm, depth: 2 * leaf + 2 * d + 4mm, height: d + 4mm)
     }
 }
 

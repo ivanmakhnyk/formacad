@@ -10,40 +10,46 @@ export const STD_DOCS = [
     tagline: 'Metric screw holes (socket, ISO 10642 countersunk, hex, FDM sacrificial bridge), heat-set inserts, nut traps, magnet pockets, and reference bolts.',
     items: [
       ['defaultClearance', 'Constant', 'Default 3D-printing radial clearance (`0.2mm`).'],
+      ['perimeters(count:, nozzle:)', 'Function', 'Exact FDM wall thickness for `count` perimeter loops (avoids weak slicer gap-fill).'],
       ['holeDiameter(size:, clearance:)', 'Function', 'Clearance hole diameter for M2..M8 screws.'],
       ['nutWidth(size:)', 'Function', 'ISO hex nut width across flats for M2..M8.'],
       ['headDiameter(size:)', 'Function', 'ISO 4762 socket-head cap diameter for M2..M8.'],
       ['countersunkDiameter(size:)', 'Function', 'ISO 10642 90° flat countersunk head diameter for M2..M8.'],
       ['ScrewHole(size:, depth:, head:, clearance:, sacrificialLayer:)', 'Component', 'Through-hole cutter with `.socket`, `.countersunk`, `.hex`, or `.none`, plus optional 0.2mm FDM bridge layer.'],
+      ['TeardropHole(d:, depth:, clearance:)', 'Component', 'Horizontal-axis teardrop hole cutter with 45° roof (zero crown sag in FDM).'],
       ['HeatInsert(size:, depth:, meltZone:)', 'Component', 'Heat-set brass insert pocket (M2..M8) with lead-in chamfer and bottom melt-zone relief.'],
-      ['NutTrap(size:, depth:, clearance:, slot:)', 'Component', 'Hexagonal nut pocket with flats aligned to an optional side insertion slot along `+X`.'],
-      ['MagnetPocket(d:, h:, clearance:)', 'Component', 'Press-fit pocket for neodymium disc magnets (default 6×2mm).'],
+      ['NutTrap(size:, depth:, clearance:, slot:, bridgeStep:)', 'Component', 'Hexagonal nut pocket with aligned `+X` slot and optional sequential-bridge step.'],
+      ['MagnetPocket(d:, h:, clearance:, knockout:)', 'Component', 'Press-fit magnet pocket with optional 2mm air-escape / punch-out pinhole.'],
       ['Bolt(size:, length:)', 'Component', 'Reference socket-head bolt model (use with `.layer(.reference)`).'],
+      ['ToleranceTest(thick:)', 'Component', 'Print-in-place FDM clearance gauge (`0.15`..`0.40mm` radial gaps).'],
     ],
     demo: `// std/fasteners.forma — showcases every function & component in the library.
 import "std/fasteners.forma" as f
 
+let wall = f.perimeters(count: 4, nozzle: 0.4mm)
 let m3Hole = f.holeDiameter(size: 3, clearance: f.defaultClearance)
 let m3Head = f.headDiameter(size: 3)
 let m3Cs   = f.countersunkDiameter(size: 3)
 let m3Nut  = f.nutWidth(size: 3)
 
 let block = Difference {
-    Box(width: 80mm, depth: 24mm, height: 11mm)
+    Box(width: 82mm, depth: 24mm, height: 11mm)
         .fillet(r: 3mm, edges: .vertical)
         .chamfer(0.6mm, edges: .top)
-    f.ScrewHole(size: 3, depth: 11mm, head: .socket).at(x: -30mm)
-    f.ScrewHole(size: 3, depth: 11mm, head: .countersunk).at(x: -16mm)
-    f.ScrewHole(size: 3, depth: 11mm, head: .hex, sacrificialLayer: true).at(x: -2mm)
-    f.HeatInsert(size: 3, depth: 6mm, meltZone: 1.5mm).at(x: 12mm, z: 5mm)
-    f.NutTrap(size: 3, depth: 3.2mm, slot: 14mm).at(x: 28mm, z: 2mm)
-    f.MagnetPocket(d: 6mm, h: 2mm).at(x: 28mm, z: 9mm)
+    f.ScrewHole(size: 3, depth: 11mm, head: .socket).at(x: -31mm)
+    f.ScrewHole(size: 3, depth: 11mm, head: .countersunk).at(x: -17mm)
+    f.ScrewHole(size: 3, depth: 11mm, head: .hex, sacrificialLayer: true).at(x: -3mm)
+    f.HeatInsert(size: 3, depth: 6mm, meltZone: 1.5mm).at(x: 11mm, z: 5mm)
+    f.NutTrap(size: 3, depth: 3.2mm, slot: 14mm, bridgeStep: true).at(x: 28mm, z: 2mm)
+    f.MagnetPocket(d: 6mm, h: 2mm, knockout: true).at(x: 28mm, z: 9mm)
+    f.TeardropHole(d: 4mm, depth: 26mm).at(x: 11mm, z: 5.5mm)
 }.color(.blue)
 
-// Visual reference M3 bolt positioned above the socket counterbore
-let bolt = f.Bolt(size: 3, length: 12mm).at(x: -30mm, z: 11mm).layer(.reference)
+// Visual reference M3 bolt + print-in-place FDM clearance gauge
+let bolt = f.Bolt(size: 3, length: 12mm).at(x: -31mm, z: 11mm).layer(.reference)
+let gauge = f.ToleranceTest(thick: 6mm).at(y: -26mm).color(.orange)
 
-Union { block; bolt }`,
+Union { block; bolt; gauge }`,
   },
   {
     id: 'joints',
@@ -52,7 +58,7 @@ Union { block; bolt }`,
     alias: 'joints',
     tagline: 'Screwless 3D-printable connections: tapered snap-fit clips & slots, 60° dovetails, 45° double-cone print-in-place hinges, and alignment pins.',
     items: [
-      ['SnapFit(width:, length:, thick:, hook:)', 'Component', 'Tapered cantilever snap-fit clip with root reinforcement for uniform bending stress.'],
+      ['SnapFit(width:, length:, thick:, hook:, flat:)', 'Component', 'Tapered cantilever snap-fit clip with root reinforcement (`flat: true` prints in XY for 5× layer strength).'],
       ['SnapSlot(width:, catchH:, depth:, clearance:)', 'Component', 'Matching receiver slot cutter for `SnapFit` (use inside `Difference`).'],
       ['DovetailPin(width:, depth:, height:, angle:, clearance:)', 'Component', 'Male dovetail pin with chamfered lead-in edges (default 60°).'],
       ['DovetailSlot(width:, depth:, height:, angle:, clearance:)', 'Component', 'Matching female dovetail slot cutter (use inside `Difference`).'],
@@ -189,10 +195,10 @@ Union { faceplate; cradle; cell; piTray; rpi; esp }`,
       ['pitchRadius(teeth:, mod:)', 'Function', 'Pitch circle radius `teeth * mod / 2`.'],
       ['centerDistance(z1:, z2:, mod:, backlash:)', 'Function', 'Exact center-to-center spacing for two meshing external gears.'],
       ['meshAngle(teeth:)', 'Function', 'Phase rotation for the mating gear on `+X` so a tooth lands in a valley.'],
-      ['SpurGear(teeth:, mod:, thickness:, bore:, pressureAngle:, helix:, herringbone:, backlash:, profileShift:, hubD:, hubH:)', 'Component', 'True involute spur, helical, or double-helical herringbone gear with backlash, profile shift, and optional hub.'],
-      ['RingGear(teeth:, mod:, thickness:, rim:, pressureAngle:, helix:, herringbone:, backlash:)', 'Component', 'Internal involute ring gear for planetary gearboxes.'],
+      ['SpurGear(teeth:, mod:, thickness:, bore:, boreClearance:, elephantsFoot:, pressureAngle:, helix:, herringbone:, backlash:, profileShift:, hubD:, hubH:)', 'Component', 'True involute spur/helical/herringbone gear with FDM bore shrinkage & elephant’s-foot compensation.'],
+      ['RingGear(teeth:, mod:, thickness:, rim:, elephantsFoot:, pressureAngle:, helix:, herringbone:, backlash:)', 'Component', 'Internal involute ring gear with bottom chamfer for planetary gearboxes.'],
       ['GearRack(teeth:, mod:, thickness:, back:, pressureAngle:, backlash:)', 'Component', 'Linear involute gear rack with exact pressure angle matching `SpurGear`.'],
-      ['PulleyGT2(teeth:, beltW:, bore:, flangeH:)', 'Component', 'GT2 2mm-pitch timing belt pulley with top & bottom flanges.'],
+      ['PulleyGT2(teeth:, beltW:, bore:, boreClearance:, flangeH:)', 'Component', 'Support-free GT2 2mm-pitch timing pulley with 45° chamfered upper flange and FDM bore clearance.'],
       ['Bearing(od:, id:, width:)', 'Component', 'Reference ball bearing model (default 608: 22×8×7mm).'],
       ['BearingSeat(od:, width:, clearance:)', 'Component', 'Press-fit bearing pocket cutter.'],
       ['DShaftHole(d:, flat:, depth:, clearance:)', 'Component', 'D-shaft cutout with flat on `+X`.'],
@@ -242,7 +248,7 @@ Union { g1; g2; rack; ring; pulley; bracket; bearing }`,
     tagline: 'True coaxial helical ISO metric threads & hex nuts, PCO-1881 PET bottle neck & matching cap, and 1/4"-20 tripod mounts.',
     items: [
       ['isoPitch(d:)', 'Function', 'Standard ISO coarse metric thread pitch lookup (M3..M20).'],
-      ['MetricThread(d:, pitch:, h:, internal:, clearance:, flankAngle:)', 'Component', 'True coaxial helical V-thread built as a watertight `Polyhedron` with flat crest/root and lead-in chamfers.'],
+      ['MetricThread(d:, pitch:, h:, internal:, clearance:, flankAngle:, flatSide:)', 'Component', 'True coaxial helical V-thread (`Polyhedron`); use `flankAngle: 90deg` for 45° FDM overhangs or `flatSide: true` for horizontal bed printing.'],
       ['IsoNut(d:, pitch:, h:, clearance:)', 'Component', 'Printable hex nut with matching internal `MetricThread` and chamfered faces.'],
       ['BottleNeck(h:, wall:)', 'Component', 'Standard 28mm PET bottle neck (PCO-1881, 2.7mm pitch).'],
       ['BottleCap(h:, wall:, clearance:)', 'Component', 'Matching fluted screw-on cap for `BottleNeck`.'],
@@ -285,8 +291,8 @@ Union { bolt; nut; neck; cap; tripod }`,
       ['BaseFoot(magnets:)', 'Component', '42×42mm stepped Gridfinity base foot matching `Baseplate` with 0.2mm clearance.'],
       ['Baseplate(x:, y:)', 'Component', 'Stepped 45° Gridfinity baseplate grid (`x` by `y` units).'],
       ['Bin(x:, y:, z:, wall:, magnets:, dividersX:, dividersY:, stackingLip:, label:)', 'Component', 'Stackable Gridfinity bin with optional dividers, label shelf, and magnet pockets.'],
-      ['SkadisHook(reach:, thick:)', 'Component', 'IKEA Skadis pegboard hook (5×15mm slots).'],
-      ['DinRailClip(width:, thick:)', 'Component', 'Snap clip for standard 35mm top-hat DIN rail (EN 60715).'],
+      ['SkadisHook(reach:, thick:)', 'Component', 'IKEA Skadis hook oriented flat in XY for 5× layer-line strength and zero supports.'],
+      ['DinRailClip(width:, thick:)', 'Component', 'Flexure snap-clip for 35mm top-hat DIN rail (EN 60715) with spring arm and release tab.'],
     ],
     demo: `// std/gridfinity.forma — showcases every constant & component.
 import "std/gridfinity.forma" as gf
@@ -315,8 +321,8 @@ Union { plate; bin; foot; hook; din }`,
       ['GridArray(cols:, rows:, stepX:, stepY:, center:)', 'Component', 'Repeat child shapes in a 2D X×Y rectangular grid.'],
       ['CircularArray(count:, r:, startAngle:, sweepAngle:, rotateItems:)', 'Component', 'Repeat child shapes around a circle or arc of radius `r`.'],
       ['HexGrid(cols:, rows:, cell:, wall:, depth:)', 'Component', 'Centered hexagonal honeycomb cutout grid (use inside `Difference`).'],
-      ['KnurledKnob(d:, h:, teeth:, bore:, shaft:, flat:)', 'Component', 'Diamond-knurled rotary knob with `.dshaft` or `.round` bore and top pointer groove.'],
-      ['CableClip(cableD:, count:, wall:)', 'Component', 'Snap-in desk/wall cable organizer clip.'],
+      ['KnurledKnob(d:, h:, teeth:, bore:, shaft:, flat:, setScrew:)', 'Component', 'Diamond-knurled knob with `.dshaft`/`.round` bore, bottom chamfer, pointer groove, and optional M3 set-screw.'],
+      ['CableClip(cableD:, count:, wall:)', 'Component', 'Snap-in cable organizer clip with 45° V-funnel lead-ins.'],
       ['ZipTieSlot(width:, thick:, depth:)', 'Component', 'Pass-through zip-tie slot cutter.'],
     ],
     demo: `// std/patterns.forma — showcases every component in the library.

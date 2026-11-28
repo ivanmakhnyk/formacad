@@ -58,14 +58,15 @@ component HexGrid(cols: Number = 4, rows: Number = 3, cell: Length = 8mm, wall: 
     }
 }
 
-// Grippy diamond-knurled rotary knob with .round or .dshaft bore and top indicator notch
+// Grippy diamond-knurled rotary knob with .round/.dshaft bore, bottom chamfer, top pointer, and optional M3 set-screw
 component KnurledKnob(
     d: Length = 24mm,
     h: Length = 14mm,
     teeth: Number = 24,
     bore: Length = 6mm,
     shaft: Enum = .dshaft,
-    flat: Length = 1.5mm
+    flat: Length = 1.5mm,
+    setScrew: Bool = false
 ) {
     assert(d > bore + 4mm && h >= 6mm && teeth >= 8, "KnurledKnob dimensions invalid")
     let rOut = d / 2
@@ -81,7 +82,7 @@ component KnurledKnob(
         Intersection {
             Polygon(points: pts).extrude(height: h, twist: 25deg, slices: 8)
             Polygon(points: pts).extrude(height: h, twist: -25deg, slices: 8)
-            Cylinder(d: d, h: h).chamfer(1.2mm, edges: .top)
+            Cylinder(d: d, h: h).chamfer(1.2mm, edges: .top).chamfer(0.4mm, edges: .bottom)
         }
         // Top pointer indicator groove along +X
         Box(width: rOut * 0.55, depth: 1.4mm, height: 1.2mm).at(x: rOut * 0.52, z: h - 0.8mm)
@@ -97,23 +98,35 @@ component KnurledKnob(
                 Cylinder(d: bore + 0.3mm, h: boreH + 0.5mm).at(z: -0.5mm)
             }
         }
+        // Optional radial M3 set-screw hole on +X side
+        if setScrew {
+            Cylinder(d: 2.8mm, h: rOut + 2mm).rotate(y: 90deg).at(z: boreH * 0.5)
+        }
     }
 }
 
-// Desk/wall snap-in cable organizer clip
+// Desk/wall snap-in cable organizer clip with 45-degree V-funnel lead-ins
 component CableClip(cableD: Length = 5mm, count: Number = 3, wall: Length = 2.4mm) {
     assert(cableD >= 2mm && count >= 1, "CableClip cableD >= 2mm and count >= 1")
     let pitch = cableD + wall + 2.5mm
     let totalW = count * pitch + wall
-    let h = cableD + wall + 2mm
+    let h = cableD + wall + 2.4mm
+    let slotW = cableD * 0.72
     Difference {
         Box(width: totalW, depth: 12mm, height: h)
             .fillet(r: 2.5mm, edges: .vertical)
-            .chamfer(0.8mm, edges: .top)
+            .chamfer(0.4mm, edges: .bottom)
         for i in 0..<count {
             let cx = -((count - 1) * pitch) / 2 + i * pitch
             Cylinder(d: cableD + 0.4mm, h: 16mm, center: true).rotate(x: 90deg).at(x: cx, z: wall + cableD / 2)
-            Box(width: cableD * 0.72, depth: 16mm, height: h).at(x: cx, z: wall + cableD / 2)
+            Box(width: slotW, depth: 16mm, height: h).at(x: cx, z: wall + cableD / 2)
+            // 45-degree V-funnel lead-in at the top of each slot for one-finger snap-in
+            Polygon(points: [
+                [-slotW / 2, h - 1.8mm],
+                [slotW / 2, h - 1.8mm],
+                [slotW / 2 + 2.2mm, h + 0.4mm],
+                [-slotW / 2 - 2.2mm, h + 0.4mm]
+            ]).extrude(height: 16mm, center: true).rotate(x: 90deg).at(x: cx)
         }
     }
 }

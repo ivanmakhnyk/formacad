@@ -146,25 +146,37 @@ component Bin(
     }
 }
 
-// IKEA Skadis pegboard hook (fits standard 5mm x 15mm slots)
+// IKEA Skadis pegboard hook printed flat on its side in XY for maximum layer-line strength and zero supports
 component SkadisHook(reach: Length = 22mm, thick: Length = 4.6mm) {
     assert(reach >= 8mm && thick >= 3mm, "SkadisHook reach >= 8mm and thick >= 3mm")
-    // Back peg entering board (-Y) and dropping down (-Z)
-    Box(width: thick, depth: 5.5mm, height: 4.5mm).at(y: -2.75mm, z: 9.5mm)
-    Box(width: thick, depth: 3.2mm, height: 10mm).at(y: -7mm, z: 4mm)
-    // Front backplate and hook arm (+Y)
-    Box(width: thick, depth: 3mm, height: 18mm).at(y: 1.5mm)
-    Box(width: thick, depth: reach, height: 4.5mm).at(y: reach / 2 + 1.5mm)
-    Box(width: thick, depth: 4mm, height: 9mm).at(y: reach + 1.5mm)
+    // Continuous 2D profile in XY (back peg enters -X, drops -Y; front hook extends +X and curves +Y)
+    Polygon(points: [
+        [-8.5mm, 4mm],
+        [-5.3mm, 4mm],
+        [-5.3mm, 9.5mm],
+        [0mm, 9.5mm],
+        [0mm, 0mm],
+        [reach + 4mm, 0mm],
+        [reach + 4mm, 9mm],
+        [reach, 9mm],
+        [reach, 4.5mm],
+        [3.2mm, 4.5mm],
+        [3.2mm, 18mm],
+        [0mm, 18mm],
+        [0mm, 14mm],
+        [-8.5mm, 14mm]
+    ]).extrude(height: thick).chamfer(0.4mm, edges: .horizontal)
 }
 
-// Clip for standard 35mm top-hat DIN rail (EN 60715)
+// Flexure snap-clip for standard 35mm top-hat DIN rail (EN 60715) with spring arm & release tab
 component DinRailClip(width: Length = 15mm, thick: Length = 3mm) {
     assert(width > 0mm && thick >= 2mm, "DinRailClip width > 0 and thick >= 2mm")
+    // Fixed hook on -X, flexible cantilevered latch + release tab on +X
     Polygon(points: [
-        [-21mm, 0mm], [21mm, 0mm], [21mm, 9mm], [16.5mm, 9mm],
-        [16.5mm, 6.5mm], [18mm, 6.5mm], [18mm, thick],
-        [-18mm, thick], [-18mm, 6.5mm], [-16.5mm, 6.5mm],
-        [-16.5mm, 9mm], [-21mm, 9mm]
+        [-21mm, 0mm], [25mm, 0mm], [25mm, 2.2mm], [21.5mm, 2.2mm],
+        [21.5mm, 9.5mm], [16.5mm, 9.5mm], [16.5mm, 7.0mm], [18.5mm, 6.2mm],
+        [18.5mm, thick], [14mm, thick], [14mm, 1.5mm], [19.2mm, 1.5mm],
+        [19.2mm, thick + 0.4mm], [-18mm, thick + 0.4mm], [-18mm, 6.5mm],
+        [-16.5mm, 6.5mm], [-16.5mm, 9mm], [-21mm, 9mm]
     ]).extrude(height: width)
 }

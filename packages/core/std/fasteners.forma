@@ -3,6 +3,12 @@
 
 let defaultClearance = 0.2mm
 
+// Recommended FDM wall thickness for an exact integer number of perimeters (avoids weak gap-fill)
+func perimeters(count: Number = 4, nozzle: Length = 0.4mm) -> Length {
+    assert(count >= 1 && nozzle > 0mm, "perimeters requires count >= 1 and nozzle > 0")
+    return count * nozzle * 1.05
+}
+
 // Clearance hole diameter for metric screws (M2..M8)
 func holeDiameter(size: Number, clearance: Length = 0.2mm) -> Length {
     assert(size >= 1.6, "screw size must be at least M1.6")
@@ -93,20 +99,62 @@ component HeatInsert(size: Number = 3, depth: Length = 6mm, meltZone: Length = 1
     Cone(d1: od, d2: od + 0.8mm, h: 0.8mm).at(z: depth - 0.8mm)
 }
 
-// Hexagonal nut trap pocket with optional side insertion slot along +X (flats aligned parallel to X)
-component NutTrap(size: Number = 3, depth: Length = 3.2mm, clearance: Length = 0.2mm, slot: Length = 0mm) {
+// Hexagonal nut trap pocket with optional side insertion slot along +X and sequential-bridge step on top
+component NutTrap(size: Number = 3, depth: Length = 3.2mm, clearance: Length = 0.2mm, slot: Length = 0mm, bridgeStep: Bool = false) {
     assert(depth > 0mm, "NutTrap depth must be positive")
     let w = nutWidth(size: size) + 2 * clearance
+    let dHole = holeDiameter(size: size, clearance: clearance)
     Polygon(sides: 6, d: w / cos(30deg)).extrude(height: depth)
     if slot > 0mm {
         Box(width: slot, depth: w, height: depth).at(x: slot / 2)
     }
+    if bridgeStep {
+        // 1-layer rectangular bridge step so a circular screw hole above the hex pocket prints cleanly
+        Box(width: dHole, depth: w, height: 0.25mm).at(z: depth)
+    }
 }
 
-// Neodymium magnet pocket with press-fit clearance
-component MagnetPocket(d: Length = 6mm, h: Length = 2mm, clearance: Length = 0.15mm) {
+// Horizontal-axis teardrop hole cutter (axis along Y, 45-degree peaked roof prevents FDM crown sagging)
+component TeardropHole(d: Length = 4mm, depth: Length = 10mm, clearance: Length = 0.2mm) {
+    assert(d > 0mm && depth > 0mm, "TeardropHole d and depth must be positive")
+    let r = d / 2 + clearance
+    Hull {
+        Circle(r: r)
+        Polygon(points: [[-r * 0.707, r * 0.707], [r * 0.707, r * 0.707], [0mm, r * 1.414]])
+    }.extrude(height: depth + 2mm, center: true).rotate(x: 90deg)
+}
+
+// Neodymium magnet pocket with press-fit clearance and optional 2mm air-escape / punch-out pinhole
+component MagnetPocket(d: Length = 6mm, h: Length = 2mm, clearance: Length = 0.15mm, knockout: Bool = false) {
     assert(d > 0mm && h > 0mm, "MagnetPocket d and h must be positive")
     Cylinder(d: d + 2 * clearance, h: h + 0.3mm).at(z: -0.1mm)
+    if knockout {
+        Cylinder(d: 2mm, h: h + 6mm).at(z: -5.5mm)
+    }
+}
+
+// Quick 3D-printer FDM clearance calibration gauge (pegs with 0.15, 0.20, 0.25, 0.30, 0.40 mm radial gaps)
+component ToleranceTest(thick: Length = 6mm) {
+    let gaps = [0.15mm, 0.20mm, 0.25mm, 0.30mm, 0.40mm]
+    let pitch = 14mm
+    let totalW = gaps.count * pitch + 6mm
+    let pegD = 6mm
+    Union {
+        Difference {
+            Box(width: totalW, depth: 18mm, height: thick)
+                .fillet(r: 3mm, edges: .vertical)
+                .chamfer(0.4mm, edges: .horizontal)
+            for i in 0..<gaps.count {
+                let cx = -((gaps.count - 1) * pitch) / 2 + i * pitch
+                Cylinder(d: pegD + 2 * gaps[i], h: thick + 2mm).at(x: cx, z: -1mm)
+            }
+        }
+        // Captive test pins inside each hole (print-in-place: test which pins break free cleanly)
+        for i in 0..<gaps.count {
+            let cx = -((gaps.count - 1) * pitch) / 2 + i * pitch
+            Cylinder(d: pegD, h: thick + 2mm).chamfer(0.4mm, edges: .horizontal).at(x: cx)
+        }
+    }
 }
 
 // Visual reference socket-head bolt (use with .layer(.reference) for fit checks)

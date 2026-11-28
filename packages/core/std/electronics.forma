@@ -96,7 +96,7 @@ component Battery18650() {
     Cylinder(d: 18.2mm, h: 65mm, center: true).rotate(y: 90deg)
 }
 
-// Printable 18650 snap-in cradle with end contact slots and bottom push-out opening
+// Printable 18650 snap-in cradle with flex-relief side slots, end contact slots, and bottom push-out opening
 component BatteryHolder18650(wall: Length = 2.2mm) {
     assert(wall >= 1.5mm, "BatteryHolder18650 wall should be at least 1.5mm")
     let len = 65.6mm
@@ -104,9 +104,14 @@ component BatteryHolder18650(wall: Length = 2.2mm) {
     Difference {
         Box(width: len + 2 * wall, depth: d + 2 * wall, height: d * 0.65)
             .fillet(r: 2mm, edges: .vertical)
+            .chamfer(0.4mm, edges: .horizontal)
         // Cylindrical cell cradle + top snap opening
         Cylinder(d: d, h: len, center: true).rotate(y: 90deg).at(z: d / 2 + 1.5mm)
         Box(width: len, depth: d * 0.88, height: d).at(z: d * 0.55)
+        // Longitudinal flex-relief slots so PLA walls flex smoothly without cracking
+        for sy in [-1, 1] {
+            Box(width: len - 14mm, depth: 2.2mm, height: 3.5mm).at(y: sy * (d / 2 + wall * 0.4), z: -0.5mm)
+        }
         // End contact strip / leaf-spring slots at both ends
         Box(width: len + 2 * wall + 2mm, depth: 8mm, height: 8mm).at(z: d * 0.28)
         // Bottom finger push-out window for easy cell removal
