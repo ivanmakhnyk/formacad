@@ -217,6 +217,31 @@ th { color: var(--ink-2); font-weight: 600; background: var(--surface-2); }
 .gallery .meta h3 { margin: 0 0 4px; font-size: 17px; }
 .gallery .meta p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
 .gallery .open { margin-top: 10px; font-size: 14px; color: var(--accent); font-weight: 500; }
+.gallery .card-actions { display: flex; gap: 14px; margin-top: 12px; font-size: 14px; font-weight: 500; }
+.badge {
+  display: inline-block; font-size: 12px; font-weight: 500; color: var(--ink-2);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px;
+  padding: 2px 9px; vertical-align: middle; margin-left: 6px;
+}
+
+/* libraries */
+.breadcrumb { margin: 0 0 14px; font-size: 14px; }
+.lib-hero {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px;
+  align-items: start; margin: 24px 0 36px;
+}
+.lib-preview {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  overflow: hidden; box-shadow: var(--shadow);
+}
+.lib-preview img { display: block; width: 100%; height: auto; }
+.lib-import h2 { margin-top: 0; font-size: 19px; }
+.lib-import pre.code { margin: 10px 0 16px; }
+.lib-nav {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 15px;
+}
+@media (max-width: 820px) { .lib-hero { grid-template-columns: 1fr; } }
 
 /* docs */
 .docs { max-width: 1240px; margin: 0 auto; padding: 32px 24px 80px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 48px; }

@@ -13,6 +13,7 @@ import {
 import { manifoldContoursToPrism, manifoldHull3d, manifoldMinkowski, manifoldOffset2d, manifoldProject, manifoldSlice } from './manifold.js';
 import { applyBevel2d, applyBevel3d, BevelKind, EDGE_SELECTORS, EdgeSelector } from './bevel.js';
 import { getBundledFont, layoutText, parseTtfBytes, TtfFont } from './ttf.js';
+import { getStdSource, listStdModules } from './std.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
 import {
@@ -335,9 +336,20 @@ export class Interp {
     const [, pos, rel, alias] = st as [string, Pos, string, string | null];
     if (!env.vars.has(' dir')) throw new FormaError('import must be at the top of the file, not inside a block', pos);
     if (!rel.endsWith('.forma')) throw new FormaError(`import loads .forma files; for meshes use Import("${rel}") as a shape`, pos);
-    const full = join(env.vars.get(' dir') as string, rel);
-    if (!this.host.isFile(full)) throw new FormaError(`can't find '${rel}' (looked for ${full})`, pos);
-    const mod = this.loadModule(full, pos);
+    let mod: Module;
+    if (rel.startsWith('std/')) {
+      const name = rel.slice(4);
+      const src = getStdSource(name);
+      if (src === null) {
+        const avail = listStdModules();
+        throw new FormaError(`unknown standard library 'std/${name}'${suggest(name, avail)}. Available: ${avail.map((f) => 'std/' + f).join(', ')}`, pos);
+      }
+      mod = this.loadModuleFromSource('std/' + name, src, pos);
+    } else {
+      const full = join(env.vars.get(' dir') as string, rel);
+      if (!this.host.isFile(full)) throw new FormaError(`can't find '${rel}' (looked for ${full})`, pos);
+      mod = this.loadModule(full, pos);
+    }
     if (alias) {
       env.define(alias, mod, pos);
       return;
@@ -348,6 +360,27 @@ export class Interp {
         throw new FormaError(`'${name}' from ${rel} clashes with a name defined here — use: import "${rel}" as ${s.replace(/-/g, '_')}`, pos);
       }
       env.vars.set(name, mod.env.vars.get(name)!);
+    }
+  }
+
+  private loadModuleFromSource(key: string, source: string, pos: Pos): Module {
+    if (this.modules.has(key)) return this.modules.get(key)!;
+    if (this.loading.includes(key)) {
+      const chain = this.loading.slice(this.loading.indexOf(key)).concat(key).map(basename).join(' → ');
+      throw new FormaError(`circular import: ${chain}`, pos);
+    }
+    this.loading.push(key);
+    this.moduleDepth++;
+    try {
+      const env = new Env(this.builtins);
+      env.vars.set(' dir', dirname(key));
+      for (const st of new Parser(lex(source, key)).program()) this.exec(st, env, []);
+      const mod = new Module(stem(basename(key)), env, key);
+      this.modules.set(key, mod);
+      return mod;
+    } finally {
+      this.moduleDepth--;
+      this.loading.pop();
     }
   }
 

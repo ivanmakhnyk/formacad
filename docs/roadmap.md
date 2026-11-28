@@ -12,8 +12,9 @@ Status as of November 2026. Update this file when a feature lands.
 - Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.resize(x:, y:, z:, auto:)`, `.mirror`, `.color`, `.layer(...)` (built-in `.default`/`.debug`/`.reference`/`.hidden` + reusable `Layer(...)`, Playground Layers panel, CLI `--layer`), `.fillet(r:, edges:)`, `.chamfer(size:, edges:)`; size, volume, area, bbox.
 - Import: STL, OBJ (+MTL colours), SVG, 3MF (with colours).
 - Output: STL, 3MF with colours, 2D SVG/DXF in mm (CLI and website), 4-view PNG `--preview` (CLI), JSON report, watertight check.
+- Standard library: 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) available in both CLI and browser Playground, with dedicated documentation and preview pages on the website.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, parameter sliders, export, share links),
-  docs, gallery, tools, AI page, `llms.txt`. CI: tests on every push; site published only if they pass.
+  docs, libraries (overview + 8 library pages), gallery, tools, AI page, `llms.txt`. CI: tests on every push; site published only if they pass.
 
 ## Next — closing the gap with OpenSCAD
 
@@ -26,8 +27,7 @@ In suggested order:
 ## Ecosystem
 
 - **Packages**: npm/CocoaPods-style, versioned, with dependencies (`import "gears@1.2" as G`), a registry,
-  a lock file. Today only local files work.
-- **Standard library**: threads, gears, rounded boxes, screw holes, nuts and bolts (extend `examples/lib`).
+  a lock file. Today built-in `std/` and local files work.
 - **VSCode extension**: highlighting, errors as you type, preview panel, export — reusing `packages/core`.
 - **OpenSCAD converter** (to and from `.scad`) — postponed on purpose; revisit once the feature gap is smaller.
 - Make the language even easier for AI: keep `llms.txt` complete, add more examples with explanations.

@@ -1,0 +1,92 @@
+// std/gridfinity.forma — Modular storage systems: Gridfinity bins & baseplates, IKEA Skadis hooks, DIN rail clips.
+// Usage:  import "std/gridfinity.forma" as gf
+
+let pitch = 42mm
+
+// Single 42x42mm Gridfinity stepped base foot with optional 6x2mm corner magnet pockets
+component BaseFoot(magnets: Bool = true) {
+    let c = 0.5mm
+    Difference {
+        Union {
+            Box(width: pitch - c - 4.8mm, depth: pitch - c - 4.8mm, height: 1.8mm)
+                .fillet(r: 2.2mm, edges: .vertical)
+                .chamfer(0.8mm, edges: .bottom)
+            Box(width: pitch - c - 1.6mm, depth: pitch - c - 1.6mm, height: 3.25mm)
+                .fillet(r: 3.2mm, edges: .vertical)
+                .chamfer(1.2mm, edges: .bottom)
+                .at(z: 1.5mm)
+        }
+        if magnets {
+            for ix in 0..<2 {
+                for iy in 0..<2 {
+                    Cylinder(d: 6.2mm, h: 2.2mm)
+                        .at(x: (ix == 0 ? -1 : 1) * 13mm, y: (iy == 0 ? -1 : 1) * 13mm, z: -0.1mm)
+                }
+            }
+        }
+    }
+}
+
+// Gridfinity baseplate (x by y units)
+component Baseplate(x: Number = 2, y: Number = 2) {
+    let w = x * pitch
+    let d = y * pitch
+    let h = 4.65mm
+    Difference {
+        Box(width: w, depth: d, height: h).fillet(r: 4mm, edges: .vertical)
+        for ix in 0..<x {
+            for iy in 0..<y {
+                let cx = (ix - (x - 1) / 2) * pitch
+                let cy = (iy - (y - 1) / 2) * pitch
+                Box(width: pitch - 5.6mm, depth: pitch - 5.6mm, height: h + 2mm)
+                    .fillet(r: 2.2mm, edges: .vertical)
+                    .at(x: cx, y: cy, z: -1mm)
+            }
+        }
+    }
+}
+
+// Parametric Gridfinity storage bin
+component Bin(x: Number = 1, y: Number = 1, z: Number = 3, wall: Length = 1.6mm, magnets: Bool = true) {
+    let outerW = x * pitch - 0.5mm
+    let outerD = y * pitch - 0.5mm
+    let footH = 4.75mm
+    let bodyH = z * 7mm - footH
+    Union {
+        for ix in 0..<x {
+            for iy in 0..<y {
+                BaseFoot(magnets: magnets).at(x: (ix - (x - 1) / 2) * pitch, y: (iy - (y - 1) / 2) * pitch)
+            }
+        }
+        Difference {
+            Box(width: outerW, depth: outerD, height: bodyH)
+                .fillet(r: 3.75mm, edges: .vertical)
+                .chamfer(0.6mm, edges: .top)
+                .at(z: footH)
+            Box(width: outerW - 2 * wall, depth: outerD - 2 * wall, height: bodyH)
+                .fillet(r: 2.2mm, edges: .vertical)
+                .at(z: footH + 1.8mm)
+        }
+    }
+}
+
+// IKEA Skadis pegboard hook (fits standard 5mm x 15mm slots)
+component SkadisHook(reach: Length = 22mm, thick: Length = 4.6mm) {
+    // Back peg entering board (-Y) and dropping down (-Z)
+    Box(width: thick, depth: 5.5mm, height: 4.5mm).at(y: -2.75mm, z: 9.5mm)
+    Box(width: thick, depth: 3.2mm, height: 10mm).at(y: -7mm, z: 4mm)
+    // Front backplate and hook arm (+Y)
+    Box(width: thick, depth: 3mm, height: 18mm).at(y: 1.5mm)
+    Box(width: thick, depth: reach, height: 4.5mm).at(y: reach / 2 + 1.5mm)
+    Box(width: thick, depth: 4mm, height: 9mm).at(y: reach + 1.5mm)
+}
+
+// Clip for standard 35mm top-hat DIN rail (EN 60715)
+component DinRailClip(width: Length = 15mm, thick: Length = 3mm) {
+    Polygon(points: [
+        [-21mm, 0mm], [21mm, 0mm], [21mm, 9mm], [16.5mm, 9mm],
+        [16.5mm, 6.5mm], [18mm, 6.5mm], [18mm, thick],
+        [-18mm, thick], [-18mm, 6.5mm], [-16mm, 6.5mm],
+        [-16mm, 9mm], [-21mm, 9mm]
+    ]).extrude(height: width)
+}

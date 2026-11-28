@@ -1,0 +1,62 @@
+// std/enclosures.forma — Building blocks for 3D-printable enclosures: standoffs, vents, lips, and ears.
+// Usage:  import "std/enclosures.forma" as enclosures
+
+// PCB mounting standoff with optional reinforcing gussets and screw pilot hole
+component Standoff(h: Length = 6mm, od: Length = 6.5mm, hole: Length = 2.6mm, gussets: Number = 4) {
+    Difference {
+        Union {
+            Cylinder(d: od, h: h)
+            if gussets > 0 {
+                for i in 0..<gussets {
+                    let a = i * (360deg / gussets)
+                    Box(width: od * 0.85, depth: 1.2mm, height: h * 0.55)
+                        .at(x: od * 0.4)
+                        .rotate(z: a)
+                }
+            }
+        }
+        Cylinder(d: hole, h: h + 2mm).at(z: -0.5mm)
+    }
+}
+
+// Parametric ventilation slot array cutter (use inside Difference)
+component VentSlots(count: Number = 6, slotW: Length = 2.8mm, slotL: Length = 20mm, pitch: Length = 5.5mm, depth: Length = 6mm) {
+    let total = (count - 1) * pitch
+    for i in 0..<count {
+        Rect(width: slotW, height: slotL)
+            .fillet(r: slotW * 0.45)
+            .extrude(height: depth)
+            .at(x: -total / 2 + i * pitch)
+    }
+}
+
+// Centering lip for an enclosure lid (fits inside an inner cavity of width x depth)
+component LidLip(width: Length = 60mm, depth: Length = 40mm, height: Length = 2.5mm, wall: Length = 1.6mm, r: Length = 2.5mm, clearance: Length = 0.25mm) {
+    let w = width - 2 * clearance
+    let d = depth - 2 * clearance
+    Difference {
+        Box(width: w, depth: d, height: height).fillet(r: r, edges: .vertical)
+        Box(width: w - 2 * wall, depth: d - 2 * wall, height: height + 2mm)
+            .fillet(r: max(0.5mm, r - wall), edges: .vertical)
+            .at(z: -1mm)
+    }
+}
+
+// External mounting ear / flange with screw hole
+component MountingEar(width: Length = 14mm, length: Length = 14mm, thick: Length = 3.5mm, hole: Length = 4.4mm) {
+    Difference {
+        Hull {
+            Box(width: width, depth: 2mm, height: thick).at(y: 1mm)
+            Cylinder(d: width, h: thick).at(y: length - width / 2)
+        }
+        Cylinder(d: hole, h: thick + 2mm).at(y: length - width / 2, z: -1mm)
+    }
+}
+
+// Corner screw boss inside an enclosure
+component CornerPost(h: Length = 15mm, od: Length = 7mm, hole: Length = 2.8mm) {
+    Difference {
+        Cylinder(d: od, h: h)
+        Cylinder(d: hole, h: h + 1mm).at(z: 1.5mm)
+    }
+}

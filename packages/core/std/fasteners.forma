@@ -1,0 +1,84 @@
+// std/fasteners.forma — Metric fasteners, heat-set inserts, nut traps, and magnet pockets for 3D printing.
+// Usage:  import "std/fasteners.forma" as fasteners
+
+let defaultClearance = 0.2mm
+
+// Clearance hole diameter for metric screws (M2..M8)
+func holeDiameter(size: Number, clearance: Length = 0.2mm) -> Length {
+    size * 1mm + 2 * clearance
+}
+
+// ISO hex nut width across flats
+func nutWidth(size: Number) -> Length {
+    size == 2 ? 4.0mm
+        : size == 2.5 ? 5.0mm
+        : size == 3 ? 5.5mm
+        : size == 4 ? 7.0mm
+        : size == 5 ? 8.0mm
+        : size == 6 ? 10.0mm
+        : size == 8 ? 13.0mm
+        : size * 1.65mm
+}
+
+// ISO socket-head cap diameter
+func headDiameter(size: Number) -> Length {
+    size == 2 ? 3.8mm
+        : size == 2.5 ? 4.5mm
+        : size == 3 ? 5.5mm
+        : size == 4 ? 7.0mm
+        : size == 5 ? 8.5mm
+        : size == 6 ? 10.0mm
+        : size == 8 ? 13.0mm
+        : size * 1.8mm
+}
+
+// Through-hole with optional socket counterbore or 90-degree countersink at top (z = depth)
+component ScrewHole(size: Number = 3, depth: Length = 10mm, head: Enum = .socket, clearance: Length = 0.2mm) {
+    let d = holeDiameter(size: size, clearance: clearance)
+    let hd = headDiameter(size: size) + 2 * clearance
+    Cylinder(d: d, h: depth + 2mm).at(z: -1mm)
+    if head == .socket {
+        let hh = size * 1mm + 0.4mm
+        Cylinder(d: hd, h: hh + 1mm).at(z: depth - hh)
+    } else if head == .countersunk {
+        let ch = (hd - d) / 2
+        Cone(d1: d, d2: hd + 0.4mm, h: ch + 0.2mm).at(z: depth - ch)
+    }
+}
+
+// Heat-set threaded brass insert pocket (Ruthex / CNC Kitchen style) with lead-in chamfer
+component HeatInsert(size: Number = 3, depth: Length = 6mm) {
+    let od = size == 2 ? 3.2mm
+        : size == 2.5 ? 4.0mm
+        : size == 3 ? 4.6mm
+        : size == 4 ? 5.6mm
+        : size == 5 ? 6.4mm
+        : size * 1.5mm
+    Cylinder(d: od, h: depth + 0.5mm).at(z: -0.5mm)
+    Cone(d1: od, d2: od + 0.8mm, h: 0.8mm).at(z: depth - 0.8mm)
+}
+
+// Hexagonal nut trap pocket with optional side insertion slot
+component NutTrap(size: Number = 3, depth: Length = 3.2mm, clearance: Length = 0.2mm, slot: Length = 0mm) {
+    let w = nutWidth(size: size) + 2 * clearance
+    Polygon(sides: 6, d: w / cos(30deg)).extrude(height: depth)
+    if slot > 0mm {
+        Box(width: slot, depth: w, height: depth).at(x: slot / 2)
+    }
+}
+
+// Neodymium magnet pocket with press-fit clearance
+component MagnetPocket(d: Length = 6mm, h: Length = 2mm, clearance: Length = 0.15mm) {
+    Cylinder(d: d + 2 * clearance, h: h + 0.3mm).at(z: -0.1mm)
+}
+
+// Visual reference bolt (use with .layer(.reference) for fit checks)
+component Bolt(size: Number = 3, length: Length = 12mm) {
+    let hd = headDiameter(size: size)
+    let hh = size * 1mm
+    Cylinder(d: size * 1mm, h: length).at(z: -length)
+    Difference {
+        Cylinder(d: hd, h: hh).chamfer(0.3mm, edges: .top)
+        Polygon(sides: 6, d: hd * 0.55).extrude(height: hh * 0.65).at(z: hh * 0.4)
+    }
+}

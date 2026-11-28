@@ -1,0 +1,75 @@
+// std/electronics.forma — Reference PCBs/batteries (.reference) and port/fan cutouts for enclosures.
+// Usage:  import "std/electronics.forma" as elec
+
+// Raspberry Pi 4/5 reference model (85 x 56 mm, use with .layer(.reference))
+component RaspberryPiBoard() {
+    Box(width: 85mm, depth: 56mm, height: 1.6mm)
+    Box(width: 15mm, depth: 15mm, height: 3mm).at(x: -10mm, y: 2mm, z: 1.6mm)
+    Box(width: 51mm, depth: 5mm, height: 8.5mm).at(x: -10mm, y: 24.5mm, z: 1.6mm)
+    Box(width: 21mm, depth: 16mm, height: 13.5mm).at(x: 33.5mm, y: -17mm, z: 1.6mm)
+    Box(width: 17mm, depth: 13mm, height: 15mm).at(x: 35.5mm, y: 1mm, z: 1.6mm)
+    Box(width: 17mm, depth: 13mm, height: 15mm).at(x: 35.5mm, y: 18mm, z: 1.6mm)
+}
+
+// ESP32 DevKit reference model (51 x 28 mm)
+component ESP32Board() {
+    Box(width: 51.5mm, depth: 28mm, height: 1.6mm)
+    Box(width: 18mm, depth: 16mm, height: 3.2mm).at(x: 14mm, z: 1.6mm)
+    Box(width: 7mm, depth: 9mm, height: 3.2mm).at(x: -23mm, z: 1.6mm)
+}
+
+// USB-C port cutout (centered, cuts along Y through a wall of given thickness)
+component USBC_Cutout(wall: Length = 4mm, clearance: Length = 0.4mm) {
+    let w = 9.0mm + 2 * clearance
+    let h = 3.2mm + 2 * clearance
+    Rect(width: w, height: h)
+        .fillet(r: h * 0.48)
+        .extrude(height: wall + 2mm, center: true)
+        .rotate(x: 90deg)
+}
+
+// Cooling fan cutout with circular airway and 4 corner mounting holes (30, 40, 50, 60, 80, 120 mm)
+component FanCutout(size: Length = 40mm, wall: Length = 5mm, hole: Length = 3.4mm) {
+    let spacing = size == 30mm ? 24mm
+        : size == 40mm ? 32mm
+        : size == 50mm ? 40mm
+        : size == 60mm ? 50mm
+        : size == 80mm ? 71.5mm
+        : size == 120mm ? 105mm
+        : size * 0.8
+    Cylinder(d: size - 3mm, h: wall + 2mm, center: true)
+    for ix in 0..<2 {
+        for iy in 0..<2 {
+            Cylinder(d: hole, h: wall + 2mm, center: true)
+                .at(x: (ix == 0 ? -1 : 1) * spacing / 2, y: (iy == 0 ? -1 : 1) * spacing / 2)
+        }
+    }
+}
+
+// 0.96" I2C OLED display cutout (active window + 4 M2 mounting holes)
+component OLED_Cutout(wall: Length = 4mm) {
+    Box(width: 24.5mm, depth: 13.5mm, height: wall + 2mm, center: true)
+    for ix in 0..<2 {
+        for iy in 0..<2 {
+            Cylinder(d: 2.3mm, h: wall + 2mm, center: true)
+                .at(x: (ix == 0 ? -1 : 1) * 11.5mm, y: (iy == 0 ? -1 : 1) * 11.5mm)
+        }
+    }
+}
+
+// 18650 lithium-ion cell reference model (18 x 65 mm, horizontal along X)
+component Battery18650() {
+    Cylinder(d: 18.2mm, h: 65mm, center: true).rotate(y: 90deg)
+}
+
+// Printable 18650 snap-in cradle
+component BatteryHolder18650(wall: Length = 2.2mm) {
+    let len = 65.6mm
+    let d = 18.6mm
+    Difference {
+        Box(width: len + 2 * wall, depth: d + 2 * wall, height: d * 0.65)
+            .fillet(r: 2mm, edges: .vertical)
+        Cylinder(d: d, h: len, center: true).rotate(y: 90deg).at(z: d / 2 + 1.5mm)
+        Box(width: len, depth: d * 0.88, height: d).at(z: d * 0.55)
+    }
+}

@@ -1,0 +1,77 @@
+// std/patterns.forma — Parametric arrays, honeycomb grids, knurled knobs, and cable management.
+// Usage:  import "std/patterns.forma" as pat
+
+// Repeat children in a straight line along X
+component LinearArray(count: Number = 4, step: Length = 10mm, center: Bool = true) {
+    let x0 = center ? -((count - 1) * step) / 2 : 0mm
+    for i in 0..<count {
+        Union { children }.at(x: x0 + i * step)
+    }
+}
+
+// Repeat children around a circle of radius r
+component CircularArray(count: Number = 6, r: Length = 15mm) {
+    for i in 0..<count {
+        let a = i * (360deg / count)
+        Union { children }.at(x: r).rotate(z: a)
+    }
+}
+
+// Hexagonal honeycomb cutout grid (use inside Difference for lightweight panels or vents)
+component HexGrid(cols: Number = 4, rows: Number = 3, cell: Length = 8mm, wall: Length = 1.6mm, depth: Length = 6mm) {
+    let dx = (cell + wall) * 0.866025
+    let dy = cell + wall
+    let wTotal = (cols - 1) * dx
+    let hTotal = (rows - 1) * dy
+    for c in 0..<cols {
+        for r in 0..<rows {
+            let ox = -wTotal / 2 + c * dx
+            let oy = -hTotal / 2 + r * dy + (c % 2 == 1 ? dy / 2 : 0mm)
+            Polygon(sides: 6, d: cell).extrude(height: depth, center: true).at(x: ox, y: oy)
+        }
+    }
+}
+
+// Grippy diamond-knurled rotary knob with optional D-shaft bore
+component KnurledKnob(d: Length = 24mm, h: Length = 14mm, teeth: Number = 24, bore: Length = 6mm) {
+    let rOut = d / 2
+    let rIn = rOut - 0.7mm
+    let step = 360deg / teeth
+    let pts = stride(from: 0, to: teeth * 2, by: 1).map { k in
+        let a = k * (step / 2)
+        let r = (k % 2 == 0) ? rIn : rOut
+        return [r * cos(a), r * sin(a)]
+    }
+    Difference {
+        Intersection {
+            Polygon(points: pts).extrude(height: h, twist: 25deg, slices: 8)
+            Polygon(points: pts).extrude(height: h, twist: -25deg, slices: 8)
+            Cylinder(d: d, h: h).chamfer(1.2mm, edges: .top)
+        }
+        if bore > 0mm {
+            Cylinder(d: bore, h: h - 3mm).at(z: -0.5mm)
+        }
+    }
+}
+
+// Desk/wall snap-in cable organizer clip
+component CableClip(cableD: Length = 5mm, count: Number = 3, wall: Length = 2.4mm) {
+    let pitch = cableD + wall + 2.5mm
+    let totalW = count * pitch + wall
+    let h = cableD + wall + 2mm
+    Difference {
+        Box(width: totalW, depth: 12mm, height: h)
+            .fillet(r: 2.5mm, edges: .vertical)
+            .chamfer(0.8mm, edges: .top)
+        for i in 0..<count {
+            let cx = -((count - 1) * pitch) / 2 + i * pitch
+            Cylinder(d: cableD + 0.4mm, h: 16mm, center: true).rotate(x: 90deg).at(x: cx, z: wall + cableD / 2)
+            Box(width: cableD * 0.72, depth: 16mm, height: h).at(x: cx, z: wall + cableD / 2)
+        }
+    }
+}
+
+// Zip-tie pass-through slot cutter (use inside Difference)
+component ZipTieSlot(width: Length = 4.5mm, thick: Length = 2mm, depth: Length = 6mm) {
+    Box(width: width, depth: thick, height: depth, center: true)
+}

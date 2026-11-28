@@ -131,9 +131,10 @@ A classic trick: a plate with rounded corners is a `Hull` of four cylinders (see
 
 ## Other files
 ```swift
-import "lib/fasteners.forma" as fasteners    // a library with a namespace
+import "std/fasteners.forma" as fasteners    // built-in standard library
 fasteners.ScrewHole(size: 3, depth: 5mm)
 
+import "lib/fasteners.forma" as local        // local library with a namespace
 import "lib/fasteners.forma"                 // or bring everything into your file
 ScrewHole(size: 3)
 
@@ -144,7 +145,8 @@ let logo = Import("logo.svg", center: true)  // an SVG becomes a 2D shape
 logo.extrude(height: 3mm)
 ```
 
-- `import` goes at the top of the file; the path is relative to the file that contains the `import`.
+- `import` goes at the top of the file; relative paths are resolved next to the importing file.
+- Paths starting with `std/` resolve to the 8 built-in standard libraries (`std/fasteners.forma`, `std/joints.forma`, `std/enclosures.forma`, `std/electronics.forma`, `std/mechanics.forma`, `std/threads.forma`, `std/gridfinity.forma`, `std/patterns.forma`) in both the CLI and the browser playground.
 - A library provides its `let`, `func`, `component` and `param` (as constants). Its shapes and `export` are not added to your model.
 - If a name from a library clashes with one of yours, the engine asks you to use `as`. Import cycles are detected too.
 - `Import` reads:

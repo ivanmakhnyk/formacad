@@ -1,6 +1,7 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
 import { build, dxfText, isManifoldReady, MemoryHost, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
+import { STD_DOCS } from '../../scripts/std-docs.mjs';
 
 const host = new MemoryHost({
   '/project/lib/parts.forma': 'func half(x: Length) -> Length { x / 2 }\ncomponent Peg(h: Length = 5mm) { Cylinder(d: 4mm, h: h) }',
@@ -392,6 +393,23 @@ check('layer .reference is measurable but excluded from export',
   lyRef.report.ok && JSON.stringify(lyRef.report.size_mm) === JSON.stringify([25, 10, 10])
   && lyRef.layers.some((l) => l.name === 'reference' && !l.export),
   JSON.stringify(lyRef.report));
+
+// Built-in standard libraries (std/*.forma)
+for (const lib of STD_DOCS) {
+  const sr = build({ host: new MemoryHost({}, '/project/'), file: '/project/demo.forma', source: lib.demo });
+  check(`std/${lib.id}.forma demo builds watertight`,
+    sr.report.ok && sr.report.watertight && sr.report.triangles > 0,
+    JSON.stringify(sr.report.error ?? sr.report));
+}
+
+const stdBad = build({
+  host: new MemoryHost({}, '/project/'),
+  file: '/project/test.forma',
+  source: 'import "std/fastners.forma" as f\nBox(size: 10mm)',
+});
+check('unknown std/ library suggests did-you-mean',
+  !stdBad.report.ok && stdBad.report.error.message.includes('std/fasteners.forma'),
+  JSON.stringify(stdBad.report.error));
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

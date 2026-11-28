@@ -91,6 +91,7 @@ class Playground {
         this.toast('This share link is broken — showing an example instead');
       }
     }
+    if (!loaded && params.get('std')) loaded = await this.loadStdDemo(params.get('std')!);
     if (!loaded && params.get('example')) loaded = await this.loadExample(params.get('example')!);
     if (!loaded && !this.embed) {
       const saved = storageGet(STORAGE_KEY);
@@ -136,6 +137,22 @@ class Playground {
       return true;
     } catch {
       this.toast(`Could not load the example "${ex.title}"`);
+      return false;
+    }
+  }
+
+  async loadStdDemo(id: string): Promise<boolean> {
+    try {
+      const r = await fetch(`std/demos/${encodeURIComponent(id)}.forma`);
+      if (!r.ok) throw new Error(`${id}: ${r.status}`);
+      const text = await r.text();
+      const name = `${id}_demo.forma`;
+      this.setProject({ [name]: text }, name);
+      this.fitNext = true;
+      $<HTMLSelectElement>('#example').value = '';
+      return true;
+    } catch {
+      this.toast(`Could not load the library demo "${id}"`);
       return false;
     }
   }

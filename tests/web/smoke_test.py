@@ -70,9 +70,16 @@ async def main():
         await other.wait_for_function(BUILT, timeout=60000)
         check('share link restores the code', 'param holes = 5' in await other.evaluate("document.querySelector('.ce-input').value"))
 
-        for url in ['', 'docs.html', 'gallery.html', 'tools.html', 'ai.html', 'llms.txt']:
+        for url in ['', 'docs.html', 'libraries.html', 'gallery.html', 'tools.html', 'ai.html', 'llms.txt',
+                    'lib-fasteners.html', 'lib-joints.html', 'lib-enclosures.html', 'lib-electronics.html',
+                    'lib-mechanics.html', 'lib-threads.html', 'lib-gridfinity.html', 'lib-patterns.html']:
             r = await page.goto(BASE + url)
             check(f'page /{url} loads', r.status == 200, str(r.status))
+
+        await page.goto(BASE + 'play.html?std=mechanics')
+        await page.wait_for_function(BUILT, timeout=60000)
+        ok = not await page.is_visible('#status-error')
+        check('std library demo (?std=mechanics) builds', ok, await page.inner_text('#status-error') if not ok else '')
 
         check('no JavaScript errors', not js_errors, '; '.join(js_errors))
         await b.close()

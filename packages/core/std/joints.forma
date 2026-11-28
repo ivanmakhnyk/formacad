@@ -1,0 +1,72 @@
+// std/joints.forma — Screwless 3D-printable joints: snap-fits, dovetails, hinges, and alignment pins.
+// Usage:  import "std/joints.forma" as joints
+
+// Cantilever snap-fit clip (base at z = 0, hook facing +Y at top)
+component SnapFit(width: Length = 6mm, length: Length = 14mm, thick: Length = 1.6mm, hook: Length = 1.2mm) {
+    Box(width: width, depth: thick, height: length).at(y: -thick / 2)
+    // Triangular catch ramp at the tip
+    Polygon(points: [
+        [0mm, length - hook * 2.5],
+        [hook, length - hook],
+        [0mm, length]
+    ]).extrude(height: width, center: true)
+      .rotate(y: -90deg)
+      .rotate(z: 90deg)
+}
+
+// Dovetail male pin (centered in X, protruding along +Y from y = 0..depth)
+component DovetailPin(width: Length = 12mm, depth: Length = 6mm, height: Length = 10mm, flare: Length = 2mm, clearance: Length = 0.2mm) {
+    let w0 = width - 2 * clearance
+    let w1 = width + 2 * flare - 2 * clearance
+    Polygon(points: [
+        [-w0 / 2, 0mm],
+        [w0 / 2, 0mm],
+        [w1 / 2, depth - clearance],
+        [-w1 / 2, depth - clearance]
+    ]).extrude(height: height)
+}
+
+// Dovetail female slot cutter (use inside Difference)
+component DovetailSlot(width: Length = 12mm, depth: Length = 6mm, height: Length = 10mm, flare: Length = 2mm, clearance: Length = 0.2mm) {
+    let w0 = width + 2 * clearance
+    let w1 = width + 2 * flare + 2 * clearance
+    Polygon(points: [
+        [-w0 / 2, -0.5mm],
+        [w0 / 2, -0.5mm],
+        [w1 / 2, depth + clearance],
+        [-w1 / 2, depth + clearance]
+    ]).extrude(height: height + 1mm).at(z: -0.5mm)
+}
+
+// Print-in-place knuckle hinge along the X axis
+component Hinge(length: Length = 36mm, d: Length = 8mm, leaf: Length = 12mm, thick: Length = 3mm, knuckles: Number = 3, clearance: Length = 0.35mm) {
+    let segW = length / knuckles
+    let pinD = d * 0.45
+    // Central pin
+    Cylinder(d: pinD, h: length).rotate(y: 90deg).at(x: -length / 2, z: d / 2)
+    // Alternating knuckles + leaves
+    for i in 0..<knuckles {
+        let x0 = -length / 2 + i * segW + clearance / 2
+        let w = segW - clearance
+        let side = (i % 2 == 0) ? 1 : -1
+        Difference {
+            Union {
+                Cylinder(d: d, h: w).rotate(y: 90deg).at(x: x0, z: d / 2)
+                Box(width: w, depth: leaf, height: thick).at(x: x0 + w / 2, y: side * (leaf / 2 + d * 0.25))
+            }
+            if i % 2 == 1 {
+                Cylinder(d: pinD + 2 * clearance, h: w + 1mm).rotate(y: 90deg).at(x: x0 - 0.5mm, z: d / 2)
+            }
+        }
+    }
+}
+
+// Alignment pin with tapered lead-in chamfer
+component AlignmentPin(d: Length = 4mm, h: Length = 6mm) {
+    Cylinder(d: d, h: h).chamfer(0.6mm, edges: .top)
+}
+
+// Matching alignment hole cutter (use inside Difference)
+component AlignmentHole(d: Length = 4mm, h: Length = 6mm, clearance: Length = 0.2mm) {
+    Cylinder(d: d + 2 * clearance, h: h + 0.6mm).at(z: -0.1mm)
+}

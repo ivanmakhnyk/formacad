@@ -1,0 +1,80 @@
+// std/mechanics.forma — Gears, racks, bearings, shafts, and NEMA 17 stepper mounts.
+// Usage:  import "std/mechanics.forma" as mech
+
+// Pitch radius of a spur gear
+func pitchRadius(teeth: Number, mod: Length = 2mm) -> Length {
+    teeth * mod / 2
+}
+
+// 3D-printable involute-approximated spur or helical gear
+component SpurGear(teeth: Number = 16, mod: Length = 2mm, thickness: Length = 6mm, bore: Length = 5mm, twist: Angle = 0deg) {
+    let pr = teeth * mod / 2
+    let rRoot = pr - 1.25 * mod
+    let rTip = pr + 1.0 * mod
+    let step = 360deg / teeth
+    let pts = stride(from: 0, to: teeth * 5, by: 1).map { k in
+        let i = floor(k / 5)
+        let s = k % 5
+        let frac = s == 0 ? 0.00 : s == 1 ? 0.22 : s == 2 ? 0.34 : s == 3 ? 0.54 : 0.66
+        let r = (s == 2 || s == 3) ? rTip : rRoot
+        let a = (i + frac) * step
+        return [r * cos(a), r * sin(a)]
+    }
+    Difference {
+        Polygon(points: pts).extrude(height: thickness, twist: twist)
+        if bore > 0mm {
+            Cylinder(d: bore, h: thickness + 2mm).at(z: -1mm)
+        }
+    }
+}
+
+// Linear gear rack matching SpurGear(mod:)
+component GearRack(teeth: Number = 10, mod: Length = 2mm, thickness: Length = 6mm, back: Length = 5mm) {
+    let pitch = pi * mod
+    let totalL = teeth * pitch
+    Union {
+        Box(width: totalL, depth: back, height: thickness).at(y: -back / 2)
+        for i in 0..<teeth {
+            let x0 = -totalL / 2 + (i + 0.5) * pitch
+            Polygon(points: [
+                [x0 - pitch * 0.36, 0mm],
+                [x0 + pitch * 0.36, 0mm],
+                [x0 + pitch * 0.18, 2.1 * mod],
+                [x0 - pitch * 0.18, 2.1 * mod]
+            ]).extrude(height: thickness)
+        }
+    }
+}
+
+// Ball bearing reference model (default 608: 22mm OD x 8mm ID x 7mm W; also 625: 16x5x5, 6800: 19x10x5)
+component Bearing(od: Length = 22mm, id: Length = 8mm, width: Length = 7mm) {
+    Difference {
+        Cylinder(d: od, h: width).chamfer(0.4mm, edges: .horizontal)
+        Cylinder(d: id, h: width + 2mm).at(z: -1mm)
+    }
+}
+
+// Bearing press-fit seat cutter (use inside Difference)
+component BearingSeat(od: Length = 22mm, width: Length = 7mm, clearance: Length = 0.15mm) {
+    Cylinder(d: od + 2 * clearance, h: width + 0.3mm).at(z: -0.1mm)
+}
+
+// D-shaft hole cutter (flat cut on +X side; use inside Difference)
+component DShaftHole(d: Length = 5mm, flat: Length = 0.5mm, depth: Length = 10mm, clearance: Length = 0.2mm) {
+    let r = d / 2 + clearance
+    Difference {
+        Cylinder(r: r, h: depth + 2mm).at(z: -1mm)
+        Box(width: d, depth: d + 2mm, height: depth + 4mm).at(x: r - flat + d / 2, z: -2mm)
+    }
+}
+
+// NEMA 17 stepper motor faceplate cutout (31mm M3 bolt pattern + 22.5mm pilot boss)
+component Nema17Mount(wall: Length = 5mm) {
+    Cylinder(d: 22.6mm, h: wall + 2mm, center: true)
+    for ix in 0..<2 {
+        for iy in 0..<2 {
+            Cylinder(d: 3.4mm, h: wall + 2mm, center: true)
+                .at(x: (ix == 0 ? -1 : 1) * 15.5mm, y: (iy == 0 ? -1 : 1) * 15.5mm)
+        }
+    }
+}

@@ -14,6 +14,8 @@ const REPO = 'https://github.com/ivanmakhnyk/formacad';
 const { renderMarkdown, inline } = await import(pathToFileURL(path.join(ROOT, 'build/web/src/markdown.js')).href);
 const { highlight, escapeHtml } = await import(pathToFileURL(path.join(ROOT, 'build/web/src/highlight.js')).href);
 const core = await import(pathToFileURL(path.join(ROOT, 'build/core/src/index.js')).href);
+const { renderPreviewPng } = await import(pathToFileURL(path.join(ROOT, 'build/cli/src/preview.js')).href);
+const { STD_DOCS } = await import(pathToFileURL(path.join(ROOT, 'scripts/std-docs.mjs')).href);
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -41,7 +43,7 @@ const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v
 const GH = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`;
 const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="#e8661c"/><path d="M16 2 29 9.5 16 17 3 9.5z" fill="#fff" opacity=".35"/><path d="M16 17v13L3 22.5v-13z" fill="#000" opacity=".12"/></svg>`;
 
-const NAV = [['play.html', 'Playground'], ['docs.html', 'Docs'], ['gallery.html', 'Gallery'], ['tools.html', 'Tools'], ['ai.html', 'For AI']];
+const NAV = [['play.html', 'Playground'], ['docs.html', 'Docs'], ['libraries.html', 'Libraries'], ['gallery.html', 'Gallery'], ['tools.html', 'Tools'], ['ai.html', 'For AI']];
 
 function header(active) {
   return `<header class="site-header">
@@ -52,7 +54,7 @@ function header(active) {
 </header>`;
 }
 
-const FOOTER = `<footer class="site-footer"><span>Forma ${pkg.version}</span><a href="play.html">Playground</a><a href="docs.html">Docs</a><a href="gallery.html">Gallery</a><a href="tools.html">Tools</a><a href="ai.html">For AI</a><a href="llms.txt">llms.txt</a><a href="${REPO}">GitHub</a></footer>`;
+const FOOTER = `<footer class="site-footer"><span>Forma ${pkg.version}</span><a href="play.html">Playground</a><a href="docs.html">Docs</a><a href="libraries.html">Libraries</a><a href="gallery.html">Gallery</a><a href="tools.html">Tools</a><a href="ai.html">For AI</a><a href="llms.txt">llms.txt</a><a href="${REPO}">GitHub</a></footer>`;
 
 function page({ file, title, description, body, bodyClass = '', active = file, footer = true, scripts = '' }) {
   write(file, `<!doctype html>
@@ -103,6 +105,7 @@ write('favicon.svg', FAVICON);
 write('.nojekyll', '');
 copyDir('build/core/src', 'js/core/src', (n) => n.endsWith('.js'));
 copyDir('packages/core/fonts', 'js/core/fonts', (n) => n.endsWith('.ttf'));
+copyDir('packages/core/std', 'js/core/std', (n) => n.endsWith('.forma'));
 copyDir('build/web/src', 'js/web/src', (n) => n.endsWith('.js') && n !== 'markdown.js');
 write('js/vendor/manifold-3d/manifold.js', fs.readFileSync(path.join(ROOT, 'node_modules/manifold-3d/manifold.js')));
 write('js/vendor/manifold-3d/manifold.wasm', fs.readFileSync(path.join(ROOT, 'node_modules/manifold-3d/manifold.wasm')));
@@ -242,7 +245,7 @@ page({
   <h2>Examples</h2>
   <p class="muted">Open any of them in the playground and start changing numbers.</p>
   ${galleryCards(featured)}
-  <p><a href="gallery.html">All examples →</a></p>
+  <p><a href="gallery.html">All examples →</a> · <a href="libraries.html">Standard libraries →</a></p>
 </section>
 
 <section class="section">
@@ -301,6 +304,107 @@ page({
   <p class="lead">Every example opens in the playground, where you can edit the code, move the sliders and export the model.</p>
   ${galleryCards(examples)}
 </main>`,
+});
+
+// ---- standard libraries ----------------------------------------------------------------------------
+
+for (const lib of STD_DOCS) {
+  const built = core.build({
+    host: new core.MemoryHost({}, '/project/'),
+    file: '/project/demo.forma',
+    source: lib.demo,
+  });
+  if (!built.report.ok || !built.report.watertight) {
+    throw new Error(`std/${lib.id} demo failed: ${JSON.stringify(built.report.error ?? built.report)}`);
+  }
+  write(`images/std/${lib.id}.png`, renderPreviewPng(built.polys, 960, 720));
+  write(`std/demos/${lib.id}.forma`, lib.demo + '\n');
+}
+
+const libCards = `<div class="gallery">${STD_DOCS.map((lib) => `<div class="item">
+  <a class="thumb" href="lib-${lib.id}.html"><img src="images/std/${lib.id}.png" alt="${escapeHtml(lib.title)} preview" loading="lazy"></a>
+  <div class="meta">
+    <h3><a href="lib-${lib.id}.html">${escapeHtml(lib.title)}</a><span class="badge">${lib.items.length} items</span></h3>
+    <p>${escapeHtml(lib.tagline)}</p>
+    <div class="card-actions">
+      <a href="lib-${lib.id}.html">Docs &amp; API →</a>
+      <a href="play.html?std=${lib.id}">Playground →</a>
+    </div>
+  </div>
+</div>`).join('')}</div>`;
+
+page({
+  file: 'libraries.html',
+  title: 'Forma standard libraries',
+  description: 'Eight built-in parametric libraries for Forma: fasteners, joints, enclosures, electronics, mechanics, threads, Gridfinity and patterns.',
+  body: `<main class="page">
+  <h1>Standard libraries</h1>
+  <p class="lead">Eight built-in parametric libraries ready to import in both the CLI and the browser playground — nothing to install or download.</p>
+
+  <h2>How to import</h2>
+  <p>Import any built-in library from <code>std/</code> with a namespace (recommended) or directly into your file:</p>
+${code(`import "std/fasteners.forma" as fasteners
+import "std/enclosures.forma" as enc
+
+Difference {
+    enc.RoundedBox(width: 60mm, depth: 40mm, height: 15mm, r: 4mm, wall: 2mm)
+    fasteners.ScrewHole(size: 3, depth: 10mm)
+}`)}
+  <p class="muted">You can also omit <code>as alias</code> to bring all symbols into the current scope. Standard libraries work identically in <code>node build/cli/src/forma.js</code> and in the web playground.</p>
+
+  <h2>Available libraries</h2>
+  ${libCards}
+</main>`,
+});
+
+STD_DOCS.forEach((lib, idx) => {
+  const prev = idx > 0 ? STD_DOCS[idx - 1] : null;
+  const next = idx < STD_DOCS.length - 1 ? STD_DOCS[idx + 1] : null;
+  const rows = lib.items.map(([sig, kind, desc]) => `<tr>
+      <td><code>${escapeHtml(sig)}</code></td>
+      <td>${escapeHtml(kind)}</td>
+      <td>${inline(desc)}</td>
+    </tr>`).join('');
+  page({
+    file: `lib-${lib.id}.html`,
+    active: 'libraries.html',
+    title: `${lib.title} — Forma standard library`,
+    description: `${lib.tagline} Import via "${lib.file}".`,
+    body: `<main class="page">
+  <p class="breadcrumb"><a href="libraries.html">← All libraries</a></p>
+  <h1>${escapeHtml(lib.title)} <span class="badge">${escapeHtml(lib.file)}</span></h1>
+  <p class="lead">${escapeHtml(lib.tagline)}</p>
+
+  <div class="lib-hero">
+    <div class="lib-preview">
+      <img src="images/std/${lib.id}.png" alt="${escapeHtml(lib.title)} 4-view preview">
+    </div>
+    <div class="lib-import">
+      <h2>Import</h2>
+${code(`import "${lib.file}" as ${lib.alias}`)}
+      <p class="muted small">Or without a namespace: <code>import "${lib.file}"</code></p>
+      <p><a class="btn primary big" href="play.html?std=${lib.id}">Open example in Playground →</a></p>
+    </div>
+  </div>
+
+  <h2>API reference</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Signature</th><th>Kind</th><th>Description</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>
+
+  <h2>Example</h2>
+  <p>This example builds the preview above using <code>${escapeHtml(lib.file)}</code>:</p>
+${code(lib.demo)}
+  <p><a class="btn" href="play.html?std=${lib.id}">Open example in Playground →</a></p>
+
+  <nav class="lib-nav">
+    <span>${prev ? `<a href="lib-${prev.id}.html">← ${escapeHtml(prev.title)}</a>` : ''}</span>
+    <a href="libraries.html">All libraries</a>
+    <span>${next ? `<a href="lib-${next.id}.html">${escapeHtml(next.title)} →</a>` : ''}</span>
+  </nav>
+</main>`,
+  });
 });
 
 // ---- tools -------------------------------------------------------------------------------------------
@@ -395,6 +499,9 @@ Rules that are easy to get wrong:
 - 2D shapes (Circle, Rect, Polygon) must become 3D with \`.extrude(height:)\` or \`.revolve()\` before printing.
 - \`let\` values cannot be reassigned. Functions are \`func name(a: Length) -> Length { ... }\`.
 
+Built-in standard libraries (import with \`import "std/<name>.forma" as <alias>\`):
+${STD_DOCS.map((l) => `- \`${l.file}\` (\`${l.alias}\`): ${l.tagline} — ${l.items.map(([sig]) => sig.split('(')[0]).join(', ')}`).join('\n')}
+
 ---
 
 ${languageMd}
@@ -448,4 +555,4 @@ page({
 });
 
 const count = (dir) => fs.readdirSync(dir, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
-console.log(`site-dist/: ${count(OUT)} files, ${examples.length} examples`);
+console.log(`site-dist/: ${count(OUT)} files, ${examples.length} examples, ${STD_DOCS.length} libraries`);

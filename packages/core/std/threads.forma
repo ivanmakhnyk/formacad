@@ -1,0 +1,49 @@
+// std/threads.forma — 3D-printable helical threads (metric, bottle necks, tripod mounts).
+// Usage:  import "std/threads.forma" as threads
+
+// 3D-printable helical thread rod (or internal tap cutter when internal: true).
+// Uses a twisted lobed profile for fast, guaranteed-watertight Manifold output.
+component MetricThread(d: Length = 12mm, pitch: Length = 2mm, h: Length = 16mm, internal: Bool = false, clearance: Length = 0.25mm) {
+    let turns = h / pitch
+    let dEff = internal ? d + 2 * clearance : d
+    let rMajor = dEff / 2
+    let rMinor = rMajor - 0.54 * pitch
+    let rMid = (rMajor + rMinor) / 2
+    let amp = (rMajor - rMinor) / 2
+    let angles = stride(from: 0deg, to: 360deg, by: 15deg)
+    let pts = angles.map { a in
+        let r = rMid + amp * cos(a)
+        return [r * cos(a), r * sin(a)]
+    }
+    let lead = min(pitch * 0.6, h * 0.2)
+    let core = Polygon(points: pts).extrude(height: h, twist: turns * 360deg, slices: max(12, round(turns * 10)))
+    if internal {
+        core
+    } else {
+        // Chamfered lead-in at top and bottom so nuts start smoothly
+        Intersection {
+            core
+            Union {
+                Cone(r1: rMinor, r2: rMajor, h: lead)
+                Cylinder(r: rMajor, h: h - 2 * lead).at(z: lead)
+                Cone(r1: rMajor, r2: rMinor, h: lead).at(z: h - lead)
+            }
+        }
+    }
+}
+
+// Standard 28mm PET bottle neck (PCO-1881 style, 2.7mm pitch)
+component BottleNeck(h: Length = 14mm, wall: Length = 2.4mm) {
+    Difference {
+        Union {
+            MetricThread(d: 27.4mm, pitch: 2.7mm, h: h)
+            Cylinder(d: 33mm, h: 2.5mm).chamfer(0.6mm, edges: .horizontal)
+        }
+        Cylinder(d: 27.4mm - 2 * wall - 2.5mm, h: h + 2mm).at(z: -1mm)
+    }
+}
+
+// 1/4"-20 camera tripod mounting hole cutter (use inside Difference)
+component TripodHole(depth: Length = 8mm, clearance: Length = 0.2mm) {
+    MetricThread(d: 6.35mm, pitch: 1.27mm, h: depth + 1mm, internal: true, clearance: clearance).at(z: -0.5mm)
+}
