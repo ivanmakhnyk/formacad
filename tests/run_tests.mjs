@@ -10,7 +10,8 @@
 //   * every file in tests/errors/ fails with the expected message at the expected line:column.
 //     The first line of such a file is:  // expect: [line:col] message fragment
 //   * every OpenSCAD model in tests/scad/ (*.scad, or */main.scad) converts with 'forma convert', builds, and
-//     matches the size and volume OpenSCAD 2021.01 gives (first line: // openscad: size [x, y, z] volume V);
+//     matches the size and volume OpenSCAD 2021.01 gives (first line: // openscad: size [x, y, z] volume V,
+//     or // openscad (how it was measured): size ...);
 //   * every file in tests/scad/errors/ is refused (first line: // expect: line message fragment).
 
 import fs from 'node:fs';
@@ -130,7 +131,7 @@ function main() {
   });
   for (const fullPath of scadModels) {
     const name = path.relative(ROOT, fullPath).replace(/\\/g, '/');
-    const m = /^\/\/ openscad: size \[([^\]]+)\] volume ([\d.]+)/.exec(fs.readFileSync(fullPath, 'utf8'));
+    const m = /^\/\/ openscad(?: \([^)]*\))?: size \[([^\]]+)\] volume ([\d.]+)/.exec(fs.readFileSync(fullPath, 'utf8'));
     if (!m) { failures.push(`${name}: the first line must be // openscad: size [x, y, z] volume V`); continue; }
     const out = path.join(tmp, name.replace(/[\/.]/g, '_'), 'model.forma');
     const c = runConvert(engineParts, name, out);

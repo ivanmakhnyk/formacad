@@ -219,7 +219,8 @@ options:
                          files for 'use' libraries are written next to it
   --units {mm,cm,inch}   units the OpenSCAD model was designed in (default: mm)
   --segments {keep,quality}
-                         keep the file's $fn as segments:, or let Forma's quality decide (default: keep)
+                         keep the file's $fn as segments:, or let Forma's quality decide; a small $fn
+                         (3 to 12, like a hexagon) is always kept (default: keep)
   --json                 machine-readable JSON report`;
 
 async function convertCommand(argv: string[]): Promise<number> {
