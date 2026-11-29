@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import { chromium } from 'playwright';
 
 const BASE = process.env.FORMA_SITE || 'http://localhost:8765/';
-const CHROME = process.env.CHROME || '/usr/bin/google-chrome';
+const CHROME = process.env.CHROME || '';
 const BUILT = "document.querySelector('#stats').textContent.includes('mm') || !document.querySelector('#status-error').hidden";
+const READY = "document.querySelector('#view-status')?.dataset.state === 'ready'";
 
 const failures = [];
 function check(name, ok, detail = '') {
@@ -45,20 +46,38 @@ async function main() {
   };
 
   await page.goto(BASE + 'play.html?example=snowman');
-  await page.waitForFunction(BUILT, undefined, { timeout: 60_000 });
+  await page.waitForFunction(READY, undefined, { timeout: 60_000 });
+  check('viewport status is ready after build', await page.getAttribute('#view-status', 'data-state') === 'ready');
   await edit('Sphere(r: 18mm)', 'Spher(r: 18mm)');
   await page.waitForSelector('#status-error:not([hidden])', { timeout: 30_000 });
   check('error is shown with a hint', (await page.innerText('#status-error')).includes("did you mean 'Sphere'"));
   check('error word is underlined', (await page.innerText('.squiggle')) === 'Spher');
+  check('viewport status is failed on error', await page.getAttribute('#view-status', 'data-state') === 'failed');
 
   await page.goto(BASE + 'play.html?example=pencil_cup');
-  await page.waitForFunction(BUILT, undefined, { timeout: 60_000 });
+  await page.waitForFunction(READY, undefined, { timeout: 60_000 });
+  // Disable Auto, edit source, verify stale state blocks STL export until Run
+  await page.uncheck('#auto');
+  await edit('param height = 90mm', 'param height = 100mm');
+  check('viewport status becomes stale after edit with Auto off',
+    await page.getAttribute('#view-status', 'data-state') === 'stale');
+  await page.click('.menu > summary');
+  await page.click('[data-export="stl"]');
+  await page.waitForSelector('#toast:not([hidden])', { timeout: 5_000 });
+  check('stale STL export is blocked with toast',
+    (await page.innerText('#toast')).toLowerCase().includes('rebuild'));
+  await page.click('#run');
+  await page.waitForFunction(READY, undefined, { timeout: 60_000 });
+  check('viewport status returns to ready after Run',
+    await page.getAttribute('#view-status', 'data-state') === 'ready');
+  await page.check('#auto');
+
   await page.evaluate(() => {
     const s = document.querySelector('input[data-param="height"]');
     s.value = '150';
     s.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await page.waitForFunction("document.querySelector('#stats').textContent.includes('150.0 mm')", undefined, { timeout: 60_000 });
+  await page.waitForFunction("document.querySelector('#stats').textContent.includes('150.0 mm') && document.querySelector('#view-status')?.dataset.state === 'ready'", undefined, { timeout: 60_000 });
   check('parameter slider rebuilds the model', true);
 
   for (const kind of ['stl', '3mf']) {

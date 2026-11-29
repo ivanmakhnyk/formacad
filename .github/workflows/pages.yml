@@ -33,6 +33,22 @@ jobs:
       - name: Build the website
         run: node scripts/build-site.mjs
 
+      - name: Install Playwright Chromium for browser smoke tests
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright browser smoke tests
+        run: |
+          node scripts/serve.mjs 8765 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8765/ >/dev/null; then break; fi
+            sleep 0.5
+          done
+          node tests/web/smoke_test.mjs
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
