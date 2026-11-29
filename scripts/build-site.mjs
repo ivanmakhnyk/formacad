@@ -119,7 +119,30 @@ const diskHost = {
 };
 
 const titleCase = (id) => id.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
-const examples = fs.readdirSync(path.join(ROOT, 'examples')).filter((f) => f.endsWith('.forma')).sort().map((f) => {
+const GALLERY_ORDER = [
+  'remote_control',
+  'twisted_vase',
+  'gridfinity_bin',
+  'raspberry_pi_case',
+  'keycap',
+  'snowman',
+  'gem_ring',
+  'bracket',
+  'nameplate',
+  'pencil_cup',
+  'coin_bank',
+  'keychain',
+  'goblet',
+  'goblet_section',
+];
+const orderOf = (f) => {
+  const idx = GALLERY_ORDER.indexOf(f.replace(/\.forma$/, ''));
+  return idx === -1 ? GALLERY_ORDER.length : idx;
+};
+const examples = fs.readdirSync(path.join(ROOT, 'examples'))
+  .filter((f) => f.endsWith('.forma'))
+  .sort((a, b) => orderOf(a) - orderOf(b) || a.localeCompare(b))
+  .map((f) => {
   const id = f.replace(/\.forma$/, '');
   const src = read('examples/' + f);
   const comment = [];
