@@ -3,12 +3,16 @@
 //   node forma.js model.forma [-o out.stl|3mf|svg|dxf] [-D name=value]... [--quality draft|normal|fine]
 //                             [--layer NAME] [--export-layers DIR] [--preview PNG] [--preview-size WxH]
 //                             [--watch] [--check] [--json] [--list-std] [--version]
+//   node forma.js convert model.scad [-o out.forma] [--units mm|cm|inch] [--segments keep|quality] [--json]
 
 import {
   build, BuildReport, dxfBytes, FormaError, glbBytes, gltfBytes, Host, LayerMesh, listStdModules,
   parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, VERSION,
 } from '../../core/src/index.js';
 import { renderPreviewPng } from './preview.js';
+import { convertScad } from '../../core/src/scad/convert.js';
+import type { ScadUnits } from '../../core/src/scad/convert.js';
+import { includeCandidates, libraryOf, looksLikeHtml, scanIncludes } from '../../core/src/scad/sources.js';
 
 const proc: any = (globalThis as any).process;
 const fs: any = proc.getBuiltinModule('fs');
@@ -27,8 +31,10 @@ const diskHost: Host = {
 const USAGE = `usage: forma [-h] [-v] [-o OUTPUT] [-D DEFINES] [--quality {draft,normal,fine}]
              [--layer NAME] [--export-layers DIR] [--preview PNG] [--preview-size WxH]
              [--animate DIR] [--frames N] [--watch] [--check] [--json] [--list-std] [file]
+       forma convert model.scad [-o out.forma] [--units {mm,cm,inch}] [--segments {keep,quality}] [--json]
 
 Forma: build 3D models from Swift-style code.
+'forma convert' turns an OpenSCAD model (and the files it includes or uses) into Forma code.
 
 positional arguments:
   file                   .forma source file
@@ -241,7 +247,104 @@ function runOnce(opts: CliOpts): number {
   return 1;
 }
 
+const CONVERT_USAGE = `usage: forma convert model.scad [-o out.forma] [--units {mm,cm,inch}] [--segments {keep,quality}] [--json]
+
+Converts an OpenSCAD model to Forma. include/use files are read next to the model; MCAD is downloaded.
+
+options:
+  -o, --output OUTPUT    the Forma file to write (default: model.forma next to the .scad file);
+                         files for 'use' libraries are written next to it
+  --units {mm,cm,inch}   units the OpenSCAD model was designed in (default: mm)
+  --segments {keep,quality}
+                         keep the file's $fn as segments:, or let Forma's quality decide; a small $fn
+                         (3 to 12, like a hexagon) is always kept (default: keep)
+  --json                 machine-readable JSON report`;
+
+async function convertCommand(argv: string[]): Promise<number> {
+  let file: string | null = null, output: string | null = null, units = 'mm', segments = 'keep', json = false;
+  const cfail = (msg: string): never => {
+    proc.stderr.write(CONVERT_USAGE.split('\n')[0] + '\nforma convert: error: ' + msg + '\n');
+    proc.exit(2);
+    throw new Error('unreachable');
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const value = () => (i + 1 < argv.length ? argv[++i] : cfail(`argument ${a}: expected one argument`));
+    if (a === '-h' || a === '--help') { proc.stdout.write(CONVERT_USAGE + '\n'); return 0; }
+    else if (a === '-o' || a === '--output') output = value();
+    else if (a === '--units') units = value();
+    else if (a === '--segments') segments = value();
+    else if (a === '--json') json = true;
+    else if (a.startsWith('-')) cfail(`unrecognized arguments: ${a}`);
+    else if (file === null) file = a;
+    else cfail(`unrecognized arguments: ${a}`);
+  }
+  if (file === null) cfail('the following arguments are required: model.scad');
+  if (!['mm', 'cm', 'inch'].includes(units)) cfail(`argument --units: invalid choice: '${units}' (choose from 'mm', 'cm', 'inch')`);
+  if (!['keep', 'quality'].includes(segments)) cfail(`argument --segments: invalid choice: '${segments}' (choose from 'keep', 'quality')`);
+  const src = file!;
+  if (!diskHost.isFile(src)) cfail(`can't open '${src}': no such file`);
+  const dir = nodePath.dirname(nodePath.resolve(src));
+  const mainKey = toSlash(nodePath.basename(src));
+  const files: Record<string, string> = { [mainKey]: fs.readFileSync(src, 'utf8') };
+  // read the include/use files: next to the including file on disk, or a known library from the web
+  const tried = new Set<string>();
+  for (let round = 0; round < 8; round++) {
+    let added = false;
+    for (const [key, text] of Object.entries(files)) {
+      for (const inc of scanIncludes(text)) {
+        const lib = libraryOf(inc.path);
+        if (lib && lib.base === null) continue;
+        const cands = includeCandidates(key, inc.path);
+        if (cands.some((c) => c in files)) continue;
+        for (const c of cands) {
+          if (tried.has(c)) continue;
+          tried.add(c);
+          if (/^https:\/\//.test(c)) {
+            try {
+              const res = await fetch(c);
+              const body = res.ok ? await res.text() : '';
+              if (body && !looksLikeHtml(body)) { files[c] = body; added = true; break; }
+            } catch { /* reported by the converter as missing */ }
+          } else {
+            const p = nodePath.join(dir, c);
+            if (diskHost.isFile(p)) { files[c] = fs.readFileSync(p, 'utf8'); added = true; break; }
+          }
+        }
+      }
+    }
+    if (!added) break;
+  }
+  const r = convertScad({
+    main: mainKey, files, units: units as ScadUnits, segments: segments as 'keep' | 'quality', source: mainKey,
+  });
+  const outPath = output ?? nodePath.join(nodePath.dirname(src), r.main);
+  const written: string[] = [];
+  if (r.ok) {
+    for (const [name, text] of Object.entries(r.files)) {
+      const p = name === r.main ? outPath : nodePath.join(nodePath.dirname(outPath), name);
+      ensureDir(p);
+      fs.writeFileSync(p, text);
+      written.push(toSlash(p));
+    }
+  }
+  if (json) {
+    proc.stdout.write(JSON.stringify({ ok: r.ok, written, issues: r.issues, params: r.params, missing: r.missing }, null, 2) + '\n');
+  } else {
+    for (const i of r.issues) {
+      proc.stderr.write(`${i.file}${i.line ? `:${i.line}` : ''}: ${i.severity}: ${i.message}\n`);
+    }
+    if (r.ok) proc.stdout.write(`✓ converted ${src}\n${written.map((w) => `  wrote:     ${w}\n`).join('')}`);
+    else proc.stderr.write(`✗ ${src} can't be converted to Forma (see the reasons above)\n`);
+  }
+  return r.ok ? 0 : 1;
+}
+
 function main(argv: string[]): number {
+  if (argv[0] === 'convert') {
+    convertCommand(argv.slice(1)).then((code) => { proc.exitCode = code; });
+    return 0;
+  }
   let file: string | null = null, output: string | null = null, preview: string | null = null;
   let layer: string | null = null, exportLayersDir: string | null = null, animateDir: string | null = null, quality = 'normal';
   let frames: number | null = null;

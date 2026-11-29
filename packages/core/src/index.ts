@@ -29,6 +29,12 @@ export { listStdModules } from './std.js';
 export type { Vec3, QualityName } from './geometry.js';
 export { MemoryHost, normalize, join, dirname, basename, relative, isAbsolute } from './host.js';
 export type { Host } from './host.js';
+export { convertScad } from './scad/convert.js';
+export type { ScadConvertOptions, ScadConvertResult, ScadIssue, ScadUnits } from './scad/convert.js';
+export {
+  normalizeModelLink, fetchFailureReason, looksLikeHtml, includeCandidates, scanIncludes, libraryOf, KNOWN_LIBRARIES,
+} from './scad/sources.js';
+export { ZipReader } from './inflate.js';
 
 export const VERSION = '0.1.0';
 

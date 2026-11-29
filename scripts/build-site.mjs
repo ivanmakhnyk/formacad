@@ -43,7 +43,7 @@ const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v
 const GH = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`;
 const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="#e8661c"/><path d="M16 2 29 9.5 16 17 3 9.5z" fill="#fff" opacity=".35"/><path d="M16 17v13L3 22.5v-13z" fill="#000" opacity=".12"/></svg>`;
 
-const NAV = [['play.html', 'Playground'], ['docs.html', 'Docs'], ['libraries.html', 'Libraries'], ['gallery.html', 'Gallery'], ['cli.html', 'CLI'], ['vscode.html', 'VSCode'], ['ai.html', 'For AI']];
+const NAV = [['play.html', 'Playground'], ['openscad.html', 'OpenSCAD'], ['docs.html', 'Docs'], ['libraries.html', 'Libraries'], ['gallery.html', 'Gallery'], ['cli.html', 'CLI'], ['vscode.html', 'VSCode'], ['ai.html', 'For AI']];
 
 function header(active) {
   return `<header class="site-header">
@@ -54,7 +54,7 @@ function header(active) {
 </header>`;
 }
 
-const FOOTER = `<footer class="site-footer"><span>Forma ${pkg.version}</span><a href="play.html">Playground</a><a href="docs.html">Docs</a><a href="libraries.html">Libraries</a><a href="gallery.html">Gallery</a><a href="cli.html">CLI</a><a href="vscode.html">VSCode</a><a href="ai.html">For AI</a><a href="llms.txt">llms.txt</a><a href="${REPO}">GitHub</a></footer>`;
+const FOOTER = `<footer class="site-footer"><span>Forma ${pkg.version}</span><a href="play.html">Playground</a><a href="openscad.html">OpenSCAD</a><a href="docs.html">Docs</a><a href="libraries.html">Libraries</a><a href="gallery.html">Gallery</a><a href="cli.html">CLI</a><a href="vscode.html">VSCode</a><a href="ai.html">For AI</a><a href="llms.txt">llms.txt</a><a href="${REPO}">GitHub</a></footer>`;
 
 function page({ file, title, description, body, bodyClass = '', active = file, footer = true, scripts = '' }) {
   write(file, `<!doctype html>
@@ -274,6 +274,63 @@ page({
   })();
 </script>
 <script type="module" src="js/web/src/app.js"></script>`,
+});
+
+// ---- OpenSCAD import -----------------------------------------------------------------------------
+
+page({
+  file: 'openscad.html', title: 'Open an OpenSCAD model in Forma',
+  description: 'Paste a link to an OpenSCAD .scad file or drop the files: Forma converts the code and opens it in the playground.',
+  body: `<main class="page scad-page">
+  <h1>Open an OpenSCAD model</h1>
+  <p class="lead">Paste a link to a <code>.scad</code> file, or drop the files. Forma converts the OpenSCAD code to Forma code
+  and opens it in the playground, where you can change it and export STL or 3MF.</p>
+  <form id="scad-link-form" class="scad-link">
+    <input id="scad-link" type="url" placeholder="https://github.com/user/repo/blob/main/model.scad" aria-label="Link to a .scad file" autocomplete="off" spellcheck="false">
+    <button class="btn primary" type="submit">Convert</button>
+  </form>
+  <div id="scad-drop" class="scad-drop" tabindex="0" role="button" aria-label="Choose .scad or .zip files">
+    <strong>Drop .scad files or a .zip here</strong>
+    <span class="muted">or click to choose them. Include the files the model includes or uses.</span>
+  </div>
+  <input id="scad-files" type="file" accept=".scad,.zip" multiple hidden>
+  <div id="scad-status" class="scad-status" hidden aria-live="polite"></div>
+
+  <h2>What works</h2>
+  <ul>
+    <li>Plain OpenSCAD: shapes, transforms, booleans, extrusions, modules, functions, loops and list comprehensions.</li>
+    <li>Customizer parameters become sliders and menus in the playground.</li>
+    <li><code>include</code> and <code>use</code> of files next to the model, and the MCAD library.</li>
+    <li>Links to GitHub, GitHub Gist, GitLab and any site that allows downloads from other websites.</li>
+  </ul>
+  <h2>What doesn't</h2>
+  <ul>
+    <li>BOSL2, BOSL, NopSCADlib and dotSCAD: they rely on OpenSCAD features Forma does not have.
+      Forma's own <a href="libraries.html">libraries</a> cover threads, fasteners, joints and enclosures.</li>
+    <li>Links to Thingiverse, Printables, MakerWorld and similar sites: they don't let other websites download files.
+      Download the <code>.scad</code> file (or the .zip) there and drop it here.</li>
+    <li>Imported STL/SVG/DXF files and <code>surface()</code> are not downloaded: add them in the playground.</li>
+  </ul>
+  <p class="muted">The code is converted in your browser, nothing is uploaded. Check the license of a model before you share or sell prints of it.</p>
+</main>
+<dialog id="scad-dialog" class="dialog scad-dialog">
+  <form method="dialog">
+    <h3>Open in the playground</h3>
+    <label class="scad-row" id="scad-main-row" hidden><span>Main file</span><select id="scad-main"></select></label>
+    <label class="scad-row"><span>The model is in</span>
+      <select id="scad-units"><option value="mm" selected>millimetres (mm)</option><option value="cm">centimetres (cm)</option><option value="inch">inches</option></select>
+    </label>
+    <label class="scad-row"><span>Round shapes</span>
+      <select id="scad-segments"><option value="keep" selected>as in the file ($fn)</option><option value="quality">smoothness set by Forma's quality (small $fn like hexagons are kept)</option></select>
+    </label>
+    <div id="scad-dialog-info"></div>
+    <div class="dialog-actions">
+      <button class="btn" type="button" id="scad-cancel">Cancel</button>
+      <button class="btn primary" type="button" id="scad-open">Open in Playground</button>
+    </div>
+  </form>
+</dialog>`,
+  scripts: '<script type="module" src="js/web/src/openscad.js"></script>',
 });
 
 // ---- home ------------------------------------------------------------------------------------------
@@ -678,7 +735,15 @@ forma case.forma --export-layers out/ -o .3mf        # → one file per layer
 forma model.forma --preview out.png --preview-size 1200x900
 forma gear.forma --animate frames/ --frames 36       # → numbered PNG frames for .animate() params
 forma cup.forma -D height=120mm --watch              # rebuild on file save
-forma --list-std                                     # list built-in std/*.forma libraries`)}
+forma --list-std                                     # list built-in std/*.forma libraries
+forma convert box.scad --units mm                    # OpenSCAD → box.forma`)}
+
+  <h2 id="convert">Converting OpenSCAD models</h2>
+  <p><code>forma convert model.scad</code> writes <code>model.forma</code> next to the file (or <code>-o out.forma</code>).
+  Files the model includes or uses are read from its folder; MCAD is downloaded. <code>--units mm|cm|inch</code> says what units
+  the model was designed in, <code>--segments keep|quality</code> keeps the file's <code>$fn</code> or lets Forma's quality decide (a small <code>$fn</code> of 3 to 12, like a hexagon, is always kept),
+  and <code>--json</code> prints the result with every warning and error. When a model can't be converted, every reason is
+  printed with its line. The same converter runs on the <a href="openscad.html">OpenSCAD page</a> of the website.</p>
 
   <h2 id="options">All options</h2>
   <div class="table-wrap"><table>
@@ -824,6 +889,8 @@ How to check a model (install with \`npm install -g formacad\` or run via \`npx 
 - \`forma model.forma --preview out.png\` renders a 4-view PNG (3D, Front, Right, Top)
   for visual inspection.
 - \`forma --list-std\` lists all built-in \`std/*.forma\` libraries.
+- \`forma convert model.scad\` converts an OpenSCAD model to Forma (\`--units mm|cm|inch\`, \`--json\`);
+  the website's openscad.html page does the same and opens the result in the playground.
 
 Rules that are easy to get wrong:
 - Use named arguments: \`Cylinder(d: 10mm, h: 20mm)\`, not positional values.

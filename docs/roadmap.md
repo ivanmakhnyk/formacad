@@ -14,7 +14,7 @@ Status as of November 2026. Update this file when a feature lands.
 - Output & CLI: STL, 3MF with colours, static glTF 2.0 / binary GLB, 2D SVG/DXF/1:1 PDF in mm (CLI and website), 4-view PNG `--preview` / `--preview-size`, `--animate DIR` / `--frames N` PNG frame export, `--export-layers`, `--watch`, `--list-std`, `--version`, JSON report, watertight check. 100% pure Node.js / TypeScript test suite.
 - Standard library: 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) available in both CLI and browser Playground, with dedicated documentation and preview pages on the website.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, WebGL section-plane cutaway & click-to-measure ruler with vertex snapping, parameter sliders, opt-in `.animate()` Play/Pause/Scrub timeline, local asset uploads for `Import`/`Surface`/`Font`, build-revision stale-export protection, export, share links),
-  docs, libraries (overview + 8 library pages), gallery, tools, AI page, `llms.txt`. CI: core/golden tests on every push plus Playwright browser smoke tests before Pages deploy.
+  docs, libraries (overview + 8 library pages), gallery, tools, AI page, OpenSCAD import page, `llms.txt`. CI: core/golden tests on every push plus Playwright browser smoke tests before Pages deploy.
 - npm package (`formacad` on npmjs.org, Apache-2.0) and VSCode extension (`packages/vscode`: syntax highlighting, live diagnostics, autocompletion, interactive WebGL 3D preview panel, and STL/3MF/SVG/DXF export).
 
 ## Ecosystem
@@ -22,7 +22,8 @@ Status as of November 2026. Update this file when a feature lands.
 - **VSCode Marketplace / Open VSX publishing**: automate releases for `packages/vscode` so users can install with one click.
 - **Forma MCP server**: expose build, `--check --json`, and 4-view `--preview` PNG rendering as tools so AI assistants can iterate on models visually.
 - **Packages** *(staged)*: Phase 1 — GitHub/URL or npm-backed packages with a lockfile (`import "gears@1.2" as G`); Phase 2 — dedicated registry if adoption warrants it. Today built-in `std/` and local files work.
-- **OpenSCAD converter** (to and from `.scad`) — postponed on purpose; revisit once adoption warrants it.
+- **OpenSCAD converter**: `.scad` → Forma is done (`forma convert`, the website's OpenSCAD page). Next: more of
+  OpenSCAD's library world (BOSL2 needs function literals), imported meshes in zips, Forma → `.scad` export.
 - **AI ergonomics**: keep `llms.txt` complete and add more annotated examples.
 
 ## Long-term ideas

@@ -1,5 +1,6 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
+import { convertScad, normalizeModelLink, includeCandidates, scanIncludes, fetchFailureReason } from '../../build/core/src/index.js';
 import { build, dxfText, evalAnimateProgress, glbBytes, gltfText, isManifoldReady, MemoryHost, pdfText, sampleAnimatedFrame, sampleAnimatedParams, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
 import { renderPreviewPng } from '../../build/cli/src/preview.js';
 import { STD_DOCS } from '../../scripts/std-docs.mjs';
@@ -1222,6 +1223,51 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
   check('.sweep(path:, closed: true, smooth: true) produces watertight closed loop',
     sweepClosed.report.ok && sweepClosed.report.watertight && sweepClosed.report.volume_mm3 > 2000,
     JSON.stringify(sweepClosed.report.error ?? sweepClosed.report));
+}
+
+// OpenSCAD conversion
+{
+  const scad = [
+    'width = 40; // [10:100]',
+    'module peg(h) { translate([5, 0, 0]) cylinder(r = 2, h = h); }',
+    'difference() { cube([width, 20, 10]); translate([2, 2, 2]) cube([width - 4, 16, 10]); }',
+    'rotate([0, 0, 90]) peg(5);',
+  ].join('\n');
+  const inProject = (files) => new MemoryHost(Object.fromEntries(Object.entries(files).map(([k, v]) => ['/project/' + k, v])), '/project/');
+  const r = convertScad({ main: 'box.scad', files: { 'box.scad': scad } });
+  check('convertScad converts plain OpenSCAD', r.ok && r.main === 'box.forma' && r.params.includes('width'), JSON.stringify(r.issues));
+  const built = build({ host: inProject(r.files), file: '/project/box.forma' });
+  check('converted model builds with OpenSCAD positions', built.report.ok
+    && JSON.stringify(built.report.bbox_mm.min) === JSON.stringify([-2, 0, 0])
+    && JSON.stringify(built.report.bbox_mm.max) === JSON.stringify([40, 20, 10]), JSON.stringify(built.report.bbox_mm ?? built.report.error));
+  const inch = convertScad({ main: 'a.scad', files: { 'a.scad': 'cube(1);' }, units: 'inch' });
+  const bi = build({ host: inProject(inch.files), file: '/project/a.forma' });
+  check('units: inch scales the model', bi.report.ok && Math.abs(bi.report.size_mm[0] - 25.4) < 1e-6, JSON.stringify(bi.report.size_mm));
+  const lib = convertScad({ main: 'a.scad', files: { 'a.scad': 'use <lib.scad>\nthing(3);', 'lib.scad': 'module thing(s) { sphere(s); }\nthing(100);' } });
+  check('use <file> becomes an import', lib.ok && Object.keys(lib.files).length === 2 && /import "lib\.forma" as/.test(lib.files['a.forma']), JSON.stringify(lib));
+  const missing = convertScad({ main: 'a.scad', files: { 'a.scad': 'include <parts.scad>\npart();' } });
+  check('a missing include is explained', !missing.ok && missing.missing.includes('parts.scad')
+    && missing.issues.filter((i) => i.severity === 'error').length === 1, JSON.stringify(missing.issues));
+  const bosl = convertScad({ main: 'a.scad', files: { 'a.scad': 'include <BOSL2/std.scad>\ncuboid(10);' } });
+  check('BOSL2 is refused with a reason', !bosl.ok && bosl.issues[0].message.includes('BOSL2') && bosl.issues[0].line === 1);
+  const hex = 'cylinder(h = 5, r = 3, $fn = 6);\nsphere(r = 2, $fn = 40);';
+  const hq = convertScad({ main: 'a.scad', files: { 'a.scad': hex }, segments: 'quality' });
+  check('quality mode keeps a small $fn (a hexagon) but drops smoothness', hq.ok && /Cylinder\(r: 3, h: 5, segments: 6\)/.test(hq.files['a.forma'])
+    && /Sphere\(r: 2\)/.test(hq.files['a.forma']), hq.files['a.forma']);
+  const mk = convertScad({ main: 'a.scad', files: { 'a.scad': 'minkowski() { for (i = [0:2]) translate([i * 10, 0, 0]) cube(2); sphere(1, $fn = 8); }' } });
+  check('a for loop inside minkowski() is one shape (Union)', mk.ok && /Minkowski \{\n\s+Union \{/.test(mk.files['a.forma']), mk.files['a.forma']);
+  const syntax = convertScad({ main: 'a.scad', files: { 'a.scad': 'cube(1;' } });
+  check('a syntax error has a line', !syntax.ok && syntax.issues[0].line === 1);
+
+  check('GitHub blob link → raw', normalizeModelLink('https://github.com/u/r/blob/main/x/m.scad').url === 'https://raw.githubusercontent.com/u/r/main/x/m.scad');
+  check('Thingiverse link is explained', !normalizeModelLink('https://www.thingiverse.com/thing:1').ok
+    && normalizeModelLink('https://www.thingiverse.com/thing:1').reason.includes('Thingiverse'));
+  check('http and credentials are refused', !normalizeModelLink('http://a.com/m.scad').ok && !normalizeModelLink('https://u:p@a.com/m.scad').ok);
+  check('include candidates: next to the file, then the library',
+    JSON.stringify(includeCandidates('https://h.com/a/m.scad', 'MCAD/gears.scad'))
+      === JSON.stringify(['https://h.com/a/MCAD/gears.scad', 'https://raw.githubusercontent.com/openscad/MCAD/master/gears.scad']));
+  check('scanIncludes skips comments', JSON.stringify(scanIncludes('// include <x.scad>\nuse <y.scad>').map((i) => i.path)) === '["y.scad"]');
+  check('fetch failure explains CORS', fetchFailureReason('https://a.com/m.scad', null).includes('CORS'));
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
