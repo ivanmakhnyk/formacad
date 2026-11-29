@@ -23,9 +23,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'npm'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Test the engine (the site is only published if it passes)
         run: npm test
@@ -35,7 +36,7 @@ jobs:
 
       - name: Install Playwright Chromium for browser smoke tests
         run: |
-          npm install --no-save --no-audit --no-fund playwright
+          npm install --no-save --no-audit --no-fund playwright@1.65.1
           npx playwright install --with-deps chromium
 
       - name: Run Playwright browser smoke tests
