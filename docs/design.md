@@ -92,3 +92,11 @@ can be imported, so Forma can build on models made elsewhere.
 
 The code belongs to the author. No open-source license is included on purpose.
 Using a Swift-like syntax does not require any license from Apple — Forma does not use Swift itself.
+
+## OpenSCAD conversion
+
+The converter (`packages/core/src/scad/`) writes Forma code instead of running OpenSCAD code, so the result is a normal,
+editable Forma model. It refuses a model with a clear reason rather than guessing: a converted model must build to the
+same shape OpenSCAD makes (tests/scad/ checks size and volume against OpenSCAD). OpenSCAD transforms act around the
+world origin, Forma's around the shape's own origin; the converter carries literal moves through rotations and falls
+back to `.transform(matrix:)` when it can't. Helpers it needs (`scadRotate`, `scadIsList`, ...) are written into the file.

@@ -9,9 +9,13 @@
 //   * every example builds; its size and volume match golden.json; the mesh is closed (watertight);
 //   * every file in tests/errors/ fails with the expected message at the expected line:column.
 //     The first line of such a file is:  // expect: [line:col] message fragment
+//   * every OpenSCAD model in tests/scad/ (*.scad, or */main.scad) converts with 'forma convert', builds, and
+//     matches the size and volume OpenSCAD 2021.01 gives (first line: // openscad: size [x, y, z] volume V);
+//   * every file in tests/scad/errors/ is refused (first line: // expect: line message fragment).
 
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -26,6 +30,16 @@ function runEngine(engineParts, relPath) {
   } catch {
     const tail = ((out.stderr || out.stdout || '') + '').slice(-400);
     return { ok: false, error: { message: 'engine crashed: ' + tail } };
+  }
+}
+
+function runConvert(engineParts, relPath, out) {
+  const [cmd, ...args] = [...engineParts, 'convert', relPath, '-o', out, '--json'];
+  const res = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', timeout: 600_000 });
+  try {
+    return JSON.parse(res.stdout);
+  } catch {
+    return { ok: false, error: 'convert crashed: ' + ((res.stderr || res.stdout || '') + '').slice(-400) };
   }
 }
 
@@ -104,6 +118,50 @@ function main() {
     passed++;
     console.log('  ok  ' + name);
   }
+
+  // OpenSCAD conversion: the converted model must match what OpenSCAD builds
+  const scadDir = path.join(ROOT, 'tests', 'scad');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forma-scad-'));
+  const scadModels = fs.readdirSync(scadDir).sort().flatMap((f) => {
+    const full = path.join(scadDir, f);
+    if (f.endsWith('.scad')) return [full];
+    if (f !== 'errors' && fs.existsSync(path.join(full, 'main.scad'))) return [path.join(full, 'main.scad')];
+    return [];
+  });
+  for (const fullPath of scadModels) {
+    const name = path.relative(ROOT, fullPath).replace(/\\/g, '/');
+    const m = /^\/\/ openscad: size \[([^\]]+)\] volume ([\d.]+)/.exec(fs.readFileSync(fullPath, 'utf8'));
+    if (!m) { failures.push(`${name}: the first line must be // openscad: size [x, y, z] volume V`); continue; }
+    const out = path.join(tmp, name.replace(/[\/.]/g, '_'), 'model.forma');
+    const c = runConvert(engineParts, name, out);
+    if (!c.ok) { failures.push(`${name}: not converted: ${JSON.stringify(c.issues ?? c.error)}`); continue; }
+    const r = runEngine(engineParts, out);
+    if (!r.ok) { failures.push(`${name}: the converted model fails: ${r.error?.message} (line ${r.error?.line})`); continue; }
+    const size = m[1].split(',').map(Number), vol = Number(m[2]);
+    const bad = [0, 1, 2].some((k) => Math.abs(r.size_mm[k] - size[k]) > 0.2 + size[k] * 0.01);
+    const dv = Math.abs(r.volume_mm3 - vol) / Math.max(1.0, vol);
+    if (bad || dv > 0.03 || !r.watertight) {
+      failures.push(`${name}: size ${JSON.stringify(r.size_mm)} / volume ${r.volume_mm3} / closed ${r.watertight}, OpenSCAD gives ${JSON.stringify(size)} / ${vol}`);
+      continue;
+    }
+    passed++;
+    console.log('  ok  ' + name);
+  }
+  for (const f of fs.readdirSync(path.join(scadDir, 'errors')).filter((x) => x.endsWith('.scad')).sort()) {
+    const name = `tests/scad/errors/${f}`;
+    const m = /^\/\/ expect: (\d+) (.*)/.exec(fs.readFileSync(path.join(ROOT, name), 'utf8'));
+    if (!m) { failures.push(`${name}: the first line must be // expect: line message`); continue; }
+    const c = runConvert(engineParts, name, path.join(tmp, 'error.forma'));
+    const errs = (c.issues ?? []).filter((i) => i.severity === 'error');
+    const first = errs[0];
+    if (c.ok || !first || first.line !== Number(m[1]) || !first.message.includes(m[2].trim()) || errs.length > 1) {
+      failures.push(`${name}: expected only the error ${m[1]} "${m[2].trim()}", got ${JSON.stringify(errs)}`);
+      continue;
+    }
+    passed++;
+    console.log('  ok  ' + name);
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
 
   if (update) {
     fs.writeFileSync(GOLDEN, JSON.stringify(newGolden, null, 2) + '\n', 'utf8');

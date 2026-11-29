@@ -300,6 +300,22 @@ model.forma:2:5: error: unknown name 'Spher' (did you mean 'Sphere'?)
 With `--json` the same error comes as `{"ok": false, "error": {"message", "line", "column"}}`,
 so an AI assistant can read it and fix the code by itself.
 
+## Converting OpenSCAD models
+
+Open an OpenSCAD model on the website's [OpenSCAD page](https://ivanmakhnyk.github.io/formacad/openscad.html)
+(paste a link or drop `.scad` files or a `.zip`), or run `forma convert model.scad`. The converter writes readable
+Forma code: Customizer parameters become `param`s, modules become components, `use <file>` becomes an `import`.
+
+```
+forma convert box.scad --units inch     # → box.forma, sizes in mm
+```
+
+- Plain OpenSCAD converts: shapes, transforms (also `multmatrix`), booleans, extrusions, `hull`, `minkowski`,
+  `offset`, `text`, modules with `children()`, functions, loops, list comprehensions and `include`/`use`.
+- When a model can't be converted, every reason is listed with its line: function literals, BOSL2/BOSL/NopSCADlib/dotSCAD,
+  imported meshes and `surface()`, and include files that were not found.
+- Things that may differ slightly are listed as warnings (fonts, `rands()` values, `undef`). `$fa`/`$fs` are left to Forma's quality setting.
+
 ## Current limitations
 
 - The kernel is mesh-based (like OpenSCAD's): `.fillet()` and `.chamfer()` work on 2D outlines and 3D shapes (with edge selectors), but CAD-native STEP export is not available yet.
