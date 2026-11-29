@@ -194,9 +194,29 @@ const HELPERS: Record<string, string[]> = {
     '// polygon(points, paths) from OpenSCAD: the first path is the outline, the others are holes',
     'component ScadPolygon(points, paths) {',
     '    Difference {',
-    '        Polygon(points: paths[0].map { i in points[i] })',
+    '        ScadPolygonOrEmpty(points: paths[0].map { i in points[i] })',
     '        for k in 1..<paths.count {',
-    '            Polygon(points: paths[k].map { i in points[i] })',
+    '            ScadPolygonOrEmpty(points: paths[k].map { i in points[i] })',
+    '        }',
+    '    }',
+    '}',
+  ],
+  scadArea2: [
+    '// twice the area of an outline (positive or negative, by direction)',
+    'func scadArea2(p, i = 0) {',
+    '    i >= p.count ? 0 : p[i][0] * p[(i + 1) % p.count][1] - p[(i + 1) % p.count][0] * p[i][1] + scadArea2(p, i + 1)',
+    '}',
+  ],
+  ScadPolygonOrEmpty: [
+    '// OpenSCAD draws nothing for a polygon whose points are all on one line; Forma would stop with an error.',
+    '// Forma has no empty-shape literal, so the empty case cuts a square away completely.',
+    'component ScadPolygonOrEmpty(points) {',
+    '    if points.count >= 3 && abs(scadArea2(points)) > 0.000001 {',
+    '        Polygon(points: points)',
+    '    } else {',
+    '        Difference {',
+    '            Rect(width: 1, height: 1)',
+    '            Rect(width: 2, height: 2)',
     '        }',
     '    }',
     '}',
@@ -1416,10 +1436,18 @@ class FileConv {
         if (!a.has('points')) { this.err('polygon() needs points', s.pos); return []; }
         const paths = a.get('paths');
         if (paths && paths.k !== 'undef') {
-          this.helpers.add('ScadPolygon');
+          this.helpers.add('ScadPolygon'); this.helpers.add('ScadPolygonOrEmpty'); this.helpers.add('scadArea2');
           return [this.exprPiece(`ScadPolygon(points: ${E(a.get('points')!)}, paths: ${E(paths)})`, false, true)];
         }
-        return [this.exprPiece(`Polygon(points: ${E(a.get('points')!)})`, false, true)];
+        const pts = literalPoints(a.get('points')!);
+        if (pts) {
+          if (Math.abs(area2(pts)) > 1e-9) return [this.exprPiece(`Polygon(points: ${E(a.get('points')!)})`, false, true)];
+          this.warn('polygon() whose points are all on one line draws nothing, so it is left out', s.pos);
+          return [];
+        }
+        // points computed while the model runs: they may all end up on one line, which OpenSCAD quietly draws as nothing
+        this.helpers.add('ScadPolygonOrEmpty'); this.helpers.add('scadArea2');
+        return [this.exprPiece(`ScadPolygonOrEmpty(points: ${E(a.get('points')!)})`, false, true)];
       }
       case 'text': return this.text(s, scope);
       case 'import': {
@@ -2318,6 +2346,29 @@ function usesNames(e: Expr, names: string[]): boolean {
 function halfOf(c: Code): string {
   if (/^-?[0-9.]+$/.test(c[0])) return fmtNum(parseFloat(c[0]) / 2);
   return `${wrap(c, P.mul)} / 2`;
+}
+
+/** [[x, y], ...] written with plain numbers, or null. */
+function literalPoints(e: Expr): [number, number][] | null {
+  if (e.k !== 'vec') return null;
+  const num = (x: Expr): number | null => (x.k === 'num' ? x.v : x.k === 'un' && x.op === '-' && x.e.k === 'num' ? -x.e.v : null);
+  const out: [number, number][] = [];
+  for (const it of e.items) {
+    if (it.k !== 'vec' || it.items.length !== 2) return null;
+    const x = num(it.items[0] as Expr), y = num(it.items[1] as Expr);
+    if (x === null || y === null) return null;
+    out.push([x, y]);
+  }
+  return out;
+}
+
+function area2(p: [number, number][]): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) {
+    const [x0, y0] = p[i], [x1, y1] = p[(i + 1) % p.length];
+    s += x0 * y1 - x1 * y0;
+  }
+  return s;
 }
 
 function numList(e: Expr): number[] | null {
