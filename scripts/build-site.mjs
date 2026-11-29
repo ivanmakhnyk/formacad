@@ -196,7 +196,7 @@ page({
         <button data-view="grid" title="Show or hide the grid">Grid</button>
       </div>
       <div class="view-hint hide-embed">drag: rotate · right-drag / shift: pan · wheel: zoom</div>
-      <div id="busy" class="busy" hidden>Building…</div>
+      <div id="view-status" class="view-status" data-state="building" aria-live="polite">Building…</div>
     </div>
     <div id="stats" class="stats"></div>
     <div id="console" class="console" hidden></div>

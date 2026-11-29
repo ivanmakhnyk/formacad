@@ -697,7 +697,7 @@ check('unquoted text param override works and sets param_meta.type = string',
   JSON.stringify(strParamUnquoted.report.error ?? strParamUnquoted.report));
 
 // Playground revision tracking prevents exporting stale geometry
-const { BuildRevisionTracker } = await import('../../build/web/src/revision.js');
+const { BuildRevisionTracker, deriveViewportState } = await import('../../build/web/src/revision.js');
 {
   const rev = new BuildRevisionTracker();
   // Initial state: nothing compiled yet
@@ -733,6 +733,14 @@ const { BuildRevisionTracker } = await import('../../build/web/src/revision.js')
   check('revision tracker blocks export after quality change', !rev.isCurrent());
   rev.markCompiled(rev.current());
   check('revision tracker allows export after quality rebuild', rev.isCurrent());
+
+  // 6. 4-state viewport badge derivation
+  check('viewport state derives ready / building / stale / failed',
+    deriveViewportState({ busy: false, isCurrent: true, lastFailed: false }) === 'ready'
+    && deriveViewportState({ busy: true, isCurrent: false, lastFailed: false }) === 'building'
+    && deriveViewportState({ busy: true, isCurrent: false, lastFailed: true }) === 'building'
+    && deriveViewportState({ busy: false, isCurrent: false, lastFailed: false }) === 'stale'
+    && deriveViewportState({ busy: false, isCurrent: false, lastFailed: true }) === 'failed');
 }
 
 // Playground asset validation for PNG, DAT, CSV (Surface) & resolution limits

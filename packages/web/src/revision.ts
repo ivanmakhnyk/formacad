@@ -47,3 +47,16 @@ export class BuildRevisionTracker {
     return this.compiledRev !== null && this.compiledRev === this.current();
   }
 }
+
+export type ViewportState = 'ready' | 'building' | 'stale' | 'failed';
+
+export function deriveViewportState(opts: {
+  busy: boolean;
+  isCurrent: boolean;
+  lastFailed: boolean;
+}): ViewportState {
+  if (opts.busy) return 'building';
+  if (opts.isCurrent) return 'ready';
+  if (opts.lastFailed) return 'failed';
+  return 'stale';
+}

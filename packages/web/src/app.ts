@@ -6,7 +6,7 @@ import type { BuildRequest, BuildResponse, LayerTransfer, WorkerResponse } from 
 import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
 import { decodeProject, encodeProject } from './share.js';
 import { escapeHtml } from './highlight.js';
-import { BuildRevisionTracker } from './revision.js';
+import { BuildRevisionTracker, deriveViewportState } from './revision.js';
 import { snippetForAsset, validateDroppedAsset } from './assets.js';
 
 interface ExampleInfo { id: string; title: string; description: string; main: string; image?: string }
@@ -38,7 +38,6 @@ class Playground {
   private requestId = 0;
   private buildTimer = 0;
   private saveTimer = 0;
-  private busyTimer = 0;
 
   /** The user's files (editable .forma files and dropped assets), by relative path. */
   private files = new Map<string, string | Uint8Array>();
@@ -55,6 +54,8 @@ class Playground {
   private layerModes = new Map<string, LayerMode>();
   private soloLayer: string | null = null;
   private lastOk = false;
+  private lastFailed = false;
+  private hasRenderedMesh = false;
   private revisions = new BuildRevisionTracker();
   private fitNext = true;
   private embed = new URLSearchParams(location.search).has('embed');
@@ -177,7 +178,8 @@ class Playground {
     this.fitNext = true;
   }
 
-  private markStale(): void {
+  private markStale(failed = false): void {
+    this.lastFailed = failed;
     $('#stats').classList.add('stale');
     this.updateExportState();
   }
@@ -188,9 +190,31 @@ class Playground {
 
   private updateExportState(): void {
     const ready = this.isExportReady();
+    const state = deriveViewportState({ busy: this.busy, isCurrent: ready, lastFailed: this.lastFailed });
+    const viewerEl = $('#viewer');
+    if (viewerEl) viewerEl.dataset.state = state;
+    const badge = $('#view-status');
+    if (badge) {
+      badge.dataset.state = state;
+      if (state === 'ready') {
+        badge.textContent = 'Up to date';
+        badge.title = 'Model compiled successfully — export enabled';
+      } else if (state === 'building') {
+        badge.textContent = 'Building…';
+        badge.title = 'Compiling current revision — geometry export disabled';
+      } else if (state === 'failed') {
+        badge.textContent = this.hasRenderedMesh ? 'Build failed · last model' : 'Build failed';
+        badge.title = this.hasRenderedMesh
+          ? 'Build failed — showing last successful model; geometry export disabled'
+          : 'Build failed — geometry export disabled';
+      } else {
+        badge.textContent = 'Out of date';
+        badge.title = 'Source changed — press Run to rebuild; geometry export disabled';
+      }
+    }
     const hint = ready ? '' : this.busy
       ? 'Wait for the current build to finish'
-      : (this.lastError && !this.lastOk)
+      : this.lastFailed
         ? 'Fix the error first'
         : 'Press Run to rebuild before exporting';
     document.querySelectorAll<HTMLButtonElement>('[data-export="stl"], [data-export="3mf"], [data-export="svg"], [data-export="dxf"]').forEach((btn) => {
@@ -298,8 +322,7 @@ class Playground {
         this.lastOk = false;
         this.lastMesh = null;
         this.revisions.invalidateCompiled();
-        this.setBusy(false);
-        this.markStale();
+        this.markStale(true);
         this.showConsole([{ kind: 'error', text: 'The engine failed to start: ' + (e.message || 'unknown error') }]);
       };
     }
@@ -321,27 +344,19 @@ class Playground {
       quality,
     };
     this.busy = true;
-    this.markStale();
-    clearTimeout(this.busyTimer);
-    this.busyTimer = window.setTimeout(() => this.setBusy(true), 200);
+    this.markStale(false);
     this.worker.postMessage(req);
-  }
-
-  private setBusy(on: boolean): void {
-    $('#busy').hidden = !on;
   }
 
   private onResult(res: BuildResponse): void {
     if (res.id !== this.requestId) return;
     this.busy = false;
-    clearTimeout(this.busyTimer);
-    this.setBusy(false);
     const r = res.report;
     if (res.crash) {
       this.lastOk = false;
       this.lastMesh = null;
       this.revisions.invalidateCompiled();
-      this.markStale();
+      this.markStale(true);
       this.showError(null);
       this.showConsole([{ kind: 'error', text: 'Internal engine error — please report it with your code:\n' + res.crash }]);
       return;
@@ -353,16 +368,18 @@ class Playground {
       this.lastError = r.error ?? null;
       this.showError(this.lastError);
       this.showConsole([]);
-      this.markStale();
+      this.markStale(true);
       return;
     }
     this.lastOk = true;
+    this.lastFailed = false;
     this.lastError = null;
     this.showError(null);
     this.lastMesh = res.mesh!;
     this.lastLayers = res.layers ?? [];
     this.revisions.markCompiled(res.revision);
     if (this.viewer && res.mesh) {
+      this.hasRenderedMesh = true;
       const m = res.mesh;
       const toColors = (posLen: number, triColors: string[], fallback: string) => {
         const colors = new Float32Array(posLen);
