@@ -171,7 +171,7 @@ function runOnce(opts: CliOpts): number {
       proc.stdout.write(`  size:      ${sx.toFixed(1)} × ${sy.toFixed(1)} × ${sz.toFixed(1)} mm\n`);
       proc.stdout.write(`  volume:    ${(report.volume_mm3! / 1000).toFixed(1)} cm³\n`);
       proc.stdout.write(`  triangles: ${report.triangles}   (${report.seconds!.toFixed(2)}s)\n`);
-      proc.stdout.write(`  closed:    ${report.watertight ? 'yes, ready to print'
+      proc.stdout.write(`  closed:    ${report.watertight ? 'yes (watertight)'
         : `NO — ${report.open_edges} open edges, the slicer may need to repair it`}\n`);
       const params = Object.entries(report.params!);
       if (params.length) proc.stdout.write('  params:    ' + params.map(([k, v]) => `${k} = ${v}`).join(', ') + '\n');

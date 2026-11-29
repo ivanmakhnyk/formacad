@@ -283,7 +283,7 @@ window.addEventListener('message', (ev) => {
       \`<span>\${sx.toFixed(1)} × \${sy.toFixed(1)} × \${sz.toFixed(1)} mm</span>\`
       + \`<span>\${(msg.report.volume_mm3 / 1000).toFixed(1)} cm³</span>\`
       + \`<span>\${msg.report.triangles.toLocaleString('en')} tris</span>\`
-      + \`<span class="\${msg.report.watertight ? 'ok' : 'warn'}">\${msg.report.watertight ? '✓ ready to print' : '⚠ ' + msg.report.open_edges + ' open edges'}</span>\`
+      + \`<span class="\${msg.report.watertight ? 'ok' : 'warn'}" title="\${msg.report.watertight ? 'Closed watertight mesh (0 open edges) — check overhangs, wall thickness, and bed contact in your slicer' : 'Mesh has open edges'}">\${msg.report.watertight ? '✓ watertight' : '⚠ ' + msg.report.open_edges + ' open edges'}</span>\`
       + \`<span>\${msg.report.seconds.toFixed(2)}s</span>\`;
   }
 });

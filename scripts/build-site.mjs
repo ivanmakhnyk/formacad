@@ -252,7 +252,7 @@ page({
     <div class="card"><span class="icon">🤖</span><h3>Made for AI too</h3><p>Errors with line, column and a fix hint, a JSON report and a compact reference that fits in a prompt.</p></div>
     <div class="card"><span class="icon">🎛️</span><h3>Parameters → sliders</h3><p>Every <code>param</code> becomes a slider or dropdown (with optional <code>in min...max, step:</code> or <code>in [...]</code>).</p></div>
     <div class="card"><span class="icon">📦</span><h3>Import anything</h3><p>STL, OBJ, 3MF from your slicer, SVG outlines, and PNG heightmaps (<code>Surface</code>) — ready for booleans.</p></div>
-    <div class="card"><span class="icon">🖨️</span><h3>Ready to print</h3><p>Manifold-guaranteed closed meshes. Export STL, 3MF with colours, or 2D SVG/DXF — in browser, CLI, or VSCode.</p></div>
+    <div class="card"><span class="icon">🖨️</span><h3>Watertight meshes</h3><p>Manifold-guaranteed closed meshes. Export STL, 3MF with colours, or 2D SVG/DXF — in browser, CLI, or VSCode.</p></div>
   </div>
 </section>
 
@@ -284,7 +284,7 @@ Difference {
 ${shell((() => {
   const r = runEngine(`param height = 90mm\n\nDifference {\n    Cylinder(d: 70mm, h: height)\n    Cylinder(d: 64mm, h: height).at(z: 3mm)\n}`);
   const [x, y, z] = r.size_mm;
-  return `$ forma cup.forma\n✓ cup.forma\n  size:      ${x.toFixed(1)} × ${y.toFixed(1)} × ${z.toFixed(1)} mm\n  volume:    ${(r.volume_mm3 / 1000).toFixed(1)} cm³\n  closed:    ${r.watertight ? 'yes, ready to print' : 'NO'}`;
+  return `$ forma cup.forma\n✓ cup.forma\n  size:      ${x.toFixed(1)} × ${y.toFixed(1)} × ${z.toFixed(1)} mm\n  volume:    ${(r.volume_mm3 / 1000).toFixed(1)} cm³\n  closed:    ${r.watertight ? 'yes (watertight)' : 'NO'}`;
 })())}</div>
   </div>
 </section>
@@ -450,7 +450,7 @@ write('images/cli-usage.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="
     <text x="38" y="126" fill="#8b949e">size:      <tspan fill="#e6edf3">${piX.toFixed(1)} × ${piY.toFixed(1)} × ${piZ.toFixed(1)} mm</tspan></text>
     <text x="38" y="148" fill="#8b949e">volume:    <tspan fill="#e6edf3">${(piRep.volume_mm3 / 1000).toFixed(1)} cm³</tspan></text>
     <text x="38" y="170" fill="#8b949e">triangles: <tspan fill="#e6edf3">${piRep.triangles}</tspan>   <tspan fill="#6e7681">(${piRep.seconds.toFixed(2)}s)</tspan></text>
-    <text x="38" y="192" fill="#8b949e">closed:    <tspan fill="#5cc98a">yes, ready to print</tspan></text>
+    <text x="38" y="192" fill="#8b949e">closed:    <tspan fill="#5cc98a">yes (watertight)</tspan></text>
     <text x="38" y="214" fill="#8b949e">layers:    <tspan fill="#79b8ff">Base</tspan>, <tspan fill="#79b8ff">Lid</tspan>, <tspan fill="#e3b341">Board [no-export]</tspan></text>
     <text x="38" y="236" fill="#8b949e">wrote:     <tspan fill="#ff8a3d">out/raspberry_pi_case_Base.3mf</tspan></text>
     <text x="38" y="258" fill="#8b949e">wrote:     <tspan fill="#ff8a3d">out/raspberry_pi_case_Lid.3mf</tspan></text>
@@ -584,7 +584,7 @@ write('images/vscode-preview.svg', `<svg xmlns="http://www.w3.org/2000/svg" view
   <!-- Preview stats bar -->
   <rect x="629" y="480" width="471" height="56" fill="#252526"/>
   <line x1="629" y1="480" x2="1100" y2="480" stroke="#333333"/>
-  <text x="642" y="504" fill="#cccccc" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="11.5">${piX.toFixed(1)} × ${piY.toFixed(1)} × ${piZ.toFixed(1)} mm   ${(piRep.volume_mm3 / 1000).toFixed(1)} cm³   ${piRep.triangles.toLocaleString('en')} tris   <tspan fill="#5cc98a">✓ ready to print</tspan></text>
+  <text x="642" y="504" fill="#cccccc" font-family="ui-monospace,SFMono-Regular,Consolas,monospace" font-size="11.5">${piX.toFixed(1)} × ${piY.toFixed(1)} × ${piZ.toFixed(1)} mm   ${(piRep.volume_mm3 / 1000).toFixed(1)} cm³   ${piRep.triangles.toLocaleString('en')} tris   <tspan fill="#5cc98a">✓ watertight</tspan></text>
 
   <!-- VSCode status bar -->
   <rect y="536" width="1100" height="24" rx="0" fill="#007acc"/>
@@ -756,7 +756,7 @@ Standard libraries reference: libraries.html
 
 How to check a model (install with \`npm install -g formacad\` or run via \`npx formacad\`):
 - \`forma model.forma --check --json\` prints a JSON report.
-  \`"ok": true\` with \`"watertight": true\` means the model is valid and printable; otherwise \`"error"\`
+  \`"ok": true\` with \`"watertight": true\` means the model built a closed watertight mesh (0 open edges; still check overhangs, wall thickness, and bed contact in your slicer); otherwise \`"error"\`
   holds \`message\`, \`line\` and \`column\`. Fix the code and run the check again.
 - \`forma model.forma --preview out.png\` renders a 4-view PNG (3D, Front, Right, Top)
   for visual inspection.

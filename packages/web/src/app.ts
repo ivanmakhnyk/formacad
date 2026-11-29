@@ -420,7 +420,7 @@ class Playground {
     this.updateExportState();
     $('#stats').innerHTML = `<span title="width × depth × height">${sx.toFixed(1)} × ${sy.toFixed(1)} × ${sz.toFixed(1)} mm</span>`
       + `<span>${(r.volume_mm3! / 1000).toFixed(1)} cm³</span><span>${r.triangles!.toLocaleString('en')} triangles</span>`
-      + `<span class="${r.watertight ? 'ok' : 'warn'}">${r.watertight ? '✓ ready to print' : `⚠ ${r.open_edges} open edges`}</span>`
+      + `<span class="${r.watertight ? 'ok' : 'warn'}" title="${r.watertight ? 'Closed watertight mesh (0 open edges) — check overhangs, wall thickness, and bed contact in your slicer' : 'Mesh has open edges'}">${r.watertight ? '✓ watertight' : `⚠ ${r.open_edges} open edges`}</span>`
       + `<span class="muted">${r.seconds!.toFixed(2)} s</span>`;
     this.renderParams(r.params ?? {}, (r as any).param_meta ?? {});
     this.showConsole((r.log ?? []).map((e) => ({ kind: e.kind ?? 'print', text: `line ${e.line}: ${e.text}`, line: e.line })));

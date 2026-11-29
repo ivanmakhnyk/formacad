@@ -183,10 +183,12 @@ logo.extrude(height: 3mm)
 - `center: true` centres the imported model in X/Y.
 - If an imported mesh is not closed, the engine warns that booleans with it may give wrong results.
 
-## Ready to print
+## Watertight meshes
 
-After boolean operations the engine repairs T-junctions in the mesh and checks
-that it is closed. The result is shown in the report (`closed: yes, ready to print`) and in `--json` (`watertight`).
+After boolean operations the engine checks that the resulting mesh is closed (0 open edges).
+The result is shown in the report (`closed: yes (watertight)`) and in `--json` (`watertight`).
+Note that watertightness verifies manifold mesh closure — still check overhangs, wall thickness,
+and bed adhesion in your slicer before printing.
 
 ## Logic
 ```swift
