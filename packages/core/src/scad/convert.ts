@@ -51,6 +51,9 @@ export interface ScadConvertResult {
   missing: string[];
 }
 
+/** $fn up to this value is treated as a deliberate polygon, not as smoothness. */
+const MAX_SHAPE_FN = 12;
+
 const UNIT_SCALE: Record<ScadUnits, number> = { mm: 1, cm: 10, inch: 25.4 };
 /** OpenSCAD text(size: 10) has capital letters about 1.34 times as tall as Forma's Text(size: 10). */
 const TEXT_SCALE = 1.34;
@@ -1323,14 +1326,18 @@ class FileConv {
   }
 
   private segments(fn: Expr | null, scope: Scope): string {
-    if (this.c.opts.segments === 'quality') return '';
+    // A small $fn (3 to 12) makes a polygon on purpose (a hexagon hole, a triangle), so it is kept even when
+    // Forma's quality setting decides the smoothness of round shapes.
+    const isShape = (n: number) => n >= 3 && n <= MAX_SHAPE_FN;
+    const quality = this.c.opts.segments === 'quality';
     if (fn) {
-      if (fn.k === 'num') return fn.v > 0 ? `segments: ${fmtNum(fn.v)}` : '';
-      return `segments: ${this.ex(fn, scope)[0]}`;
+      if (fn.k === 'num') return fn.v > 0 && (!quality || isShape(fn.v)) ? `segments: ${fmtNum(fn.v)}` : '';
+      return quality ? '' : `segments: ${this.ex(fn, scope)[0]}`;
     }
     const v = scope.findVar('$fn');
     if (!v) return '';
     if (v.lit !== undefined && !(v.lit > 0)) return '';
+    if (quality) return v.lit !== undefined && isShape(v.lit) ? `segments: ${v.forma}` : '';
     return `segments: ${v.forma}`;
   }
 
@@ -1505,7 +1512,10 @@ class FileConv {
         const name = n === 'hull' ? 'Hull' : 'Minkowski';
         const info = this.info(kids);
         if (n === 'minkowski') this.warnOnce('minkowski', 'minkowski() can be slow on detailed shapes', s.pos);
-        return [this.baked([`${name} {`, ...indent([...pre, ...this.linesOf(kids)]), '}'].join('\n'), info.is2d)];
+        // Each OpenSCAD child is one shape: a for loop's shapes are one union. Forma's Minkowski sums every shape
+        // in its block, so loops (and other statements that make several shapes) are wrapped in Union { }.
+        const parts = n === 'minkowski' ? kids.map((k) => (k.t === 'stmt' ? this.toExpr([k])! : k)) : kids;
+        return [this.baked([`${name} {`, ...indent([...pre, ...this.linesOf(parts)]), '}'].join('\n'), info.is2d)];
       }
       case 'translate': {
         const p = kidExpr();

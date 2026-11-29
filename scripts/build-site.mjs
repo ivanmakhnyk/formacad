@@ -297,7 +297,7 @@ page({
       <select id="scad-units"><option value="mm" selected>millimetres (mm)</option><option value="cm">centimetres (cm)</option><option value="inch">inches</option></select>
     </label>
     <label class="scad-row"><span>Round shapes</span>
-      <select id="scad-segments"><option value="keep" selected>as in the file ($fn)</option><option value="quality">smoothness set by Forma's quality</option></select>
+      <select id="scad-segments"><option value="keep" selected>as in the file ($fn)</option><option value="quality">smoothness set by Forma's quality (small $fn like hexagons are kept)</option></select>
     </label>
     <div id="scad-dialog-info"></div>
     <div class="dialog-actions">
@@ -716,7 +716,7 @@ forma convert box.scad --units mm                    # OpenSCAD → box.forma`)}
   <h2 id="convert">Converting OpenSCAD models</h2>
   <p><code>forma convert model.scad</code> writes <code>model.forma</code> next to the file (or <code>-o out.forma</code>).
   Files the model includes or uses are read from its folder; MCAD is downloaded. <code>--units mm|cm|inch</code> says what units
-  the model was designed in, <code>--segments keep|quality</code> keeps the file's <code>$fn</code> or lets Forma's quality decide,
+  the model was designed in, <code>--segments keep|quality</code> keeps the file's <code>$fn</code> or lets Forma's quality decide (a small <code>$fn</code> of 3 to 12, like a hexagon, is always kept),
   and <code>--json</code> prints the result with every warning and error. When a model can't be converted, every reason is
   printed with its line. The same converter runs on the <a href="openscad.html">OpenSCAD page</a> of the website.</p>
 

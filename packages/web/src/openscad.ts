@@ -189,7 +189,11 @@ function prebuild(r: ScadConvertResult): Promise<string | null> {
       resolve(null);
       return;
     }
-    const timer = setTimeout(() => { worker.terminate(); resolve(null); }, 60_000);
+    const timer = setTimeout(() => {
+      worker.terminate();
+      resolve('the model takes more than a minute to build, so the Playground would look stuck. '
+        + 'Check minkowski() and very smooth round shapes, or try "smoothness set by Forma\'s quality".');
+    }, 60_000);
     worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
       if ('export2d' in e.data) return;
       clearTimeout(timer);

@@ -952,6 +952,12 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
     && missing.issues.filter((i) => i.severity === 'error').length === 1, JSON.stringify(missing.issues));
   const bosl = convertScad({ main: 'a.scad', files: { 'a.scad': 'include <BOSL2/std.scad>\ncuboid(10);' } });
   check('BOSL2 is refused with a reason', !bosl.ok && bosl.issues[0].message.includes('BOSL2') && bosl.issues[0].line === 1);
+  const hex = 'cylinder(h = 5, r = 3, $fn = 6);\nsphere(r = 2, $fn = 40);';
+  const hq = convertScad({ main: 'a.scad', files: { 'a.scad': hex }, segments: 'quality' });
+  check('quality mode keeps a small $fn (a hexagon) but drops smoothness', hq.ok && /Cylinder\(r: 3, h: 5, segments: 6\)/.test(hq.files['a.forma'])
+    && /Sphere\(r: 2\)/.test(hq.files['a.forma']), hq.files['a.forma']);
+  const mk = convertScad({ main: 'a.scad', files: { 'a.scad': 'minkowski() { for (i = [0:2]) translate([i * 10, 0, 0]) cube(2); sphere(1, $fn = 8); }' } });
+  check('a for loop inside minkowski() is one shape (Union)', mk.ok && /Minkowski \{\n\s+Union \{/.test(mk.files['a.forma']), mk.files['a.forma']);
   const syntax = convertScad({ main: 'a.scad', files: { 'a.scad': 'cube(1;' } });
   check('a syntax error has a line', !syntax.ok && syntax.issues[0].line === 1);
 
