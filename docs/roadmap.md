@@ -11,7 +11,7 @@ Status as of November 2026. Update this file when a feature lands.
 - Manifold WASM geometry backend in the TypeScript engine (fast guaranteed-manifold booleans, hulls, offsets, slices, projections, Minkowski sums).
 - Methods: `.at`, `.rotate` (axes or `by:around:`), `.scale`, `.resize(x:, y:, z:, auto:)`, `.mirror`, `.transform(matrix:)` (3×4 / 4×4 affine matrix, Forma's equivalent of `multmatrix`), `.align(x:, y:, z:, to:, gap:)` & `.above`/`.below`/`.leftOf`/`.rightOf`/`.inFrontOf`/`.behind`, `.color`, `.layer(...)` (built-in `.default`/`.debug`/`.reference`/`.hidden` + reusable `Layer(...)`, Playground Layers panel, CLI `--layer` & `--export-layers`), `.fillet(r:, edges:)`, `.chamfer(size:, edges:)`, `.shell(wall:, open:)`; size, volume, area, bbox.
 - Import: STL, OBJ (+MTL colours), SVG, DXF (ASCII 2D with bulge arcs, `$INSUNITS`, and loop stitching), 3MF (with colours), and OpenSCAD `.scad` → Forma conversion (`forma convert` CLI & website OpenSCAD page).
-- Output & CLI: STL, 3MF with colours, static glTF 2.0 / binary GLB, 2D SVG/DXF/1:1 PDF in mm (CLI and website), 4-view PNG `--preview` / `--preview-size`, `--animate DIR` / `--frames N` PNG frame export, `forma convert`, `--export-layers`, `--watch`, `--list-std`, `--version`, JSON report, watertight check. 100% pure Node.js / TypeScript test suite.
+- Output & CLI: STL, 3MF with colours, static glTF 2.0 / binary GLB, 2D SVG/DXF/1:1 PDF in mm (CLI and website), configurable PNG `--preview` (4-view or `iso`/`front`/`back`/`left`/`right`/`top`/`bottom` presets, custom camera/target/perspective, Z-buffered XY grid with `--preview-grid-step`, RGB `--preview-axes`), `--animate DIR` / `--frames N` PNG frame export, `forma convert`, `forma mcp` (zero-dependency MCP stdio server for AI assistants), `--export-layers`, `--watch`, `--list-std`, `--version`, JSON report, watertight check. 100% pure Node.js / TypeScript test suite.
 - Standard library: 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) available in both CLI and browser Playground, with dedicated documentation and preview pages on the website.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, WebGL section-plane cutaway & click-to-measure ruler with vertex snapping, parameter sliders, opt-in `.animate()` Play/Pause/Scrub timeline, local asset uploads for `Import`/`Surface`/`Font`, build-revision stale-export protection, export, share links),
   docs, libraries (overview + 8 library pages), gallery, tools, AI page, OpenSCAD import page, `llms.txt`. CI: core/golden tests on every push plus Playwright browser smoke tests before Pages deploy.
@@ -20,10 +20,8 @@ Status as of November 2026. Update this file when a feature lands.
 ## Ecosystem
 
 - **VSCode Marketplace / Open VSX publishing**: automate releases for `packages/vscode` so users can install with one click.
-- **Forma MCP server**: expose build, `--check --json`, and 4-view `--preview` PNG rendering as tools so AI assistants can iterate on models visually.
 - **Packages** *(staged)*: Phase 1 — GitHub/URL or npm-backed packages with a lockfile (`import "gears@1.2" as G`); Phase 2 — dedicated registry if adoption warrants it. Today built-in `std/` and local files work.
-- **OpenSCAD converter**: `.scad` → Forma is done (`forma convert`, the website's OpenSCAD page). Next: more of
-  OpenSCAD's library world (BOSL2 needs function literals), imported meshes in zips, Forma → `.scad` export.
+- **OpenSCAD converter**: `.scad` → Forma is done (`forma convert`, the website's OpenSCAD page, including function literals, `chr`/`ord`, native type checks, DXF import, and `$t` animation). Next: `surface()` conversion, imported meshes in zips, BOSL2 dynamic `$`-scoping/attachments, and optional Forma → `.scad` export.
 - **AI ergonomics**: keep `llms.txt` complete and add more annotated examples.
 
 ## Long-term ideas

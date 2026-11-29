@@ -958,6 +958,21 @@ ${shell((() => {
 })())}
   <p>Without command access, paste the code into the <a href="play.html">playground</a>: errors appear
   under the editor with the same wording, ready to copy back to the assistant.</p>
+
+  <h2 id="mcp">4. Or connect the built-in MCP server</h2>
+  <p>Forma ships with a zero-dependency <strong>Model Context Protocol (MCP)</strong> server over stdio (<code>forma mcp</code>).
+  Add it to Claude Desktop, Claude Code, Cursor, VS Code, or Antigravity so the assistant can check models,
+  render PNG previews from any camera preset or custom viewpoint (with optional grid &amp; RGB axes), export STL/3MF/GLB/PDF,
+  convert OpenSCAD, and generate live Playground share links automatically:</p>
+${shell(`{
+  "mcpServers": {
+    "forma": {
+      "command": "npx",
+      "args": ["-y", "formacad", "mcp"]
+    }
+  }
+}`)}
+  <p>Available MCP tools: <code>forma_check</code>, <code>forma_preview</code> (4-view or <code>iso</code>/<code>front</code>/<code>back</code>/<code>left</code>/<code>right</code>/<code>top</code>/<code>bottom</code> presets, custom <code>camera</code>/<code>target</code>/<code>fov</code>, <code>grid</code>/<code>grid_step</code>, <code>axes</code>), <code>forma_export</code>, <code>forma_share_link</code>, <code>forma_convert_scad</code>, and <code>forma_reference</code>.</p>
 </main>
 <script>
 document.getElementById('copy-llms').onclick = async function () {

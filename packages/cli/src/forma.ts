@@ -7,9 +7,10 @@
 
 import {
   build, BuildReport, dxfBytes, FormaError, glbBytes, gltfBytes, Host, LayerMesh, listStdModules,
-  parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, VERSION,
+  parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, Vec3, VERSION,
 } from '../../core/src/index.js';
-import { renderPreviewPng } from './preview.js';
+import { PREVIEW_PRESETS, PreviewOptions, PreviewPreset, renderPreviewPng } from './preview.js';
+import { runMcpServer } from './mcp.js';
 import { convertScad } from '../../core/src/scad/convert.js';
 import type { ScadUnits } from '../../core/src/scad/convert.js';
 import { includeCandidates, libraryOf, looksLikeHtml, scanIncludes } from '../../core/src/scad/sources.js';
@@ -30,11 +31,14 @@ const diskHost: Host = {
 
 const USAGE = `usage: forma [-h] [-v] [-o OUTPUT] [-D DEFINES] [--quality {draft,normal,fine}]
              [--layer NAME] [--export-layers DIR] [--preview PNG] [--preview-size WxH]
+             [--preview-view VIEW] [--preview-camera X,Y,Z] [--preview-grid] [--preview-axes]
              [--animate DIR] [--frames N] [--watch] [--check] [--json] [--list-std] [file]
        forma convert model.scad [-o out.forma] [--units {mm,cm,inch}] [--segments {keep,quality}] [--json]
+       forma mcp [--root DIR]
 
 Forma: build 3D models from Swift-style code.
 'forma convert' turns an OpenSCAD model (and the files it includes or uses) into Forma code.
+'forma mcp' runs the Model Context Protocol (MCP) server over stdio for AI assistants.
 
 positional arguments:
   file                   .forma source file
@@ -48,8 +52,19 @@ options:
                          smoothness of curved shapes (default: normal)
   --layer NAME           export only the named layer (e.g. --layer Lid)
   --export-layers DIR    export every exportable layer into DIR/<name>_<layer>.<ext>
-  --preview PNG          write a 4-view preview PNG (3D, Front, Right, Top)
+  --preview PNG          write a PNG preview (default: 4-view 3D, Front, Right, Top)
   --preview-size WxH     preview image dimensions in pixels (default: 800x600)
+  --preview-view VIEW    preset: 4view, iso, iso_back, front, back, left, right, top, bottom
+  --preview-camera X,Y,Z custom camera position in mm (switches to single-view perspective)
+  --preview-target X,Y,Z custom look-at target in mm (default: model center)
+  --preview-projection P ortho or perspective
+  --preview-fov DEG      vertical FOV in degrees for perspective (default: 40)
+  --preview-zoom N       zoom multiplier (default: 1)
+  --preview-grid         show XY build-plate grid in preview
+  --preview-grid-step MM grid spacing in mm (enables grid)
+  --preview-axes         show RGB X/Y/Z axes at origin in preview
+  --preview-bg HEX       background hex colour like #181b20
+  --preview-no-labels    hide corner view labels in preview
   --animate DIR          render animated params as numbered PNG frames into DIR/frame_000.png...
   --frames N             override frame count for --animate (2..600)
   -w, --watch            rebuild automatically when the source file changes
@@ -99,6 +114,7 @@ interface CliOpts {
   preview: string | null;
   previewW: number;
   previewH: number;
+  previewOpts: PreviewOptions;
   layer: string | null;
   exportLayersDir: string | null;
   animateDir: string | null;
@@ -110,7 +126,7 @@ interface CliOpts {
 }
 
 function runOnce(opts: CliOpts): number {
-  const { file, output, preview, previewW, previewH, layer, exportLayersDir, animateDir, frames, quality, check, json, defines } = opts;
+  const { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines } = opts;
   const report: BuildReport & { file: string; output?: string | null; outputs?: string[]; frames?: string[]; preview?: string | null } = { ok: false, file };
   const abs = toSlash(nodePath.resolve(file));
   const outExt = (output ?? '.stl').toLowerCase();
@@ -176,7 +192,7 @@ function runOnce(opts: CliOpts): number {
             throw new FormaError(ferr ? `frame ${fi}: ${ferr.message}` : `frame ${fi} failed to build`);
           }
           const fp = nodePath.join(animateDir, `frame_${String(fi).padStart(pad, '0')}.png`);
-          fs.writeFileSync(fp, renderPreviewPng(fres.polys, previewW, previewH));
+          fs.writeFileSync(fp, renderPreviewPng(fres.polys, previewW, previewH, previewOpts));
           frameFiles.push(fp);
         }
       }
@@ -190,7 +206,7 @@ function runOnce(opts: CliOpts): number {
       if (preview) {
         previewOut = preview;
         ensureDir(previewOut);
-        fs.writeFileSync(previewOut, renderPreviewPng(polys!, previewW, previewH));
+        fs.writeFileSync(previewOut, renderPreviewPng(polys!, previewW, previewH, previewOpts));
       }
       const ordered: Record<string, unknown> = {
         ok: true, file, output: out, preview: previewOut, size_mm: report.size_mm, bbox_mm: report.bbox_mm,
@@ -345,12 +361,32 @@ function main(argv: string[]): number {
     convertCommand(argv.slice(1)).then((code) => { proc.exitCode = code; });
     return 0;
   }
+  if (argv[0] === 'mcp') {
+    let rootDir: string | null = null;
+    for (let i = 1; i < argv.length; i++) {
+      if (argv[i] === '--root' && i + 1 < argv.length) rootDir = argv[++i];
+      else if (argv[i] === '-h' || argv[i] === '--help') {
+        proc.stdout.write('usage: forma mcp [--root DIR]\n\nRun the Forma MCP server over stdio (JSON-RPC 2.0).\n');
+        return 0;
+      } else fail(`argument ${argv[i]}: unrecognized option for 'forma mcp'`);
+    }
+    runMcpServer(rootDir);
+    return 0;
+  }
   let file: string | null = null, output: string | null = null, preview: string | null = null;
   let layer: string | null = null, exportLayersDir: string | null = null, animateDir: string | null = null, quality = 'normal';
   let frames: number | null = null;
   let previewW = 800, previewH = 600;
+  const previewOpts: PreviewOptions = {};
   let check = false, json = false, watch = false, listStd = false;
   const defines: string[] = [];
+  const parseVec3Arg = (flag: string, raw: string): Vec3 => {
+    const parts = raw.split(',').map((s) => Number(s.trim()));
+    if (parts.length !== 3 || !parts.every((n) => Number.isFinite(n))) {
+      fail(`argument ${flag}: expected X,Y,Z like 100,-120,80`);
+    }
+    return [parts[0], parts[1], parts[2]];
+  };
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -377,6 +413,40 @@ function main(argv: string[]): number {
       previewW = Number(m[1]);
       previewH = Number(m[2]);
     }
+    else if (a === '--preview-view') {
+      const v = value();
+      if (!(PREVIEW_PRESETS as readonly string[]).includes(v)) {
+        fail(`argument --preview-view: invalid choice '${v}' (choose from ${PREVIEW_PRESETS.join(', ')})`);
+      }
+      previewOpts.view = v as PreviewPreset;
+    }
+    else if (a === '--preview-camera') previewOpts.camera = parseVec3Arg(a, value());
+    else if (a === '--preview-target') previewOpts.target = parseVec3Arg(a, value());
+    else if (a === '--preview-projection') {
+      const p = value();
+      if (p !== 'ortho' && p !== 'perspective') fail("argument --preview-projection: expected 'ortho' or 'perspective'");
+      previewOpts.projection = p;
+    }
+    else if (a === '--preview-fov') {
+      const n = Number(value());
+      if (!Number.isFinite(n) || n < 10 || n > 120) fail('argument --preview-fov: expected degrees between 10 and 120');
+      previewOpts.fov = n;
+    }
+    else if (a === '--preview-zoom') {
+      const n = Number(value());
+      if (!Number.isFinite(n) || n <= 0) fail('argument --preview-zoom: expected positive number');
+      previewOpts.zoom = n;
+    }
+    else if (a === '--preview-grid') previewOpts.grid = true;
+    else if (a === '--preview-grid-step') {
+      const n = Number(value());
+      if (!Number.isFinite(n) || n <= 0) fail('argument --preview-grid-step: expected positive mm number');
+      previewOpts.grid = true;
+      previewOpts.gridStep = n;
+    }
+    else if (a === '--preview-axes') previewOpts.axes = true;
+    else if (a === '--preview-bg') previewOpts.background = value();
+    else if (a === '--preview-no-labels') previewOpts.labels = false;
     else if (a === '-w' || a === '--watch') watch = true;
     else if (a === '--check') check = true;
     else if (a === '--json') json = true;
@@ -397,7 +467,7 @@ function main(argv: string[]): number {
     fail(`argument --quality: invalid choice: '${quality}' (choose from 'draft', 'normal', 'fine')`);
   }
 
-  const opts: CliOpts = { file, output, preview, previewW, previewH, layer, exportLayersDir, animateDir, frames, quality, check, json, defines };
+  const opts: CliOpts = { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines };
   const code = runOnce(opts);
   if (watch) {
     const watchDir = nodePath.dirname(nodePath.resolve(file));

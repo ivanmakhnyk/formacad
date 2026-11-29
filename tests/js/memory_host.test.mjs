@@ -1359,5 +1359,56 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
     JSON.stringify(spl2d.report.error ?? spl2d.report));
 }
 
+// ---- Preview camera/presets/grid/axes & MCP stdio server ----
+{
+  const { spawnSync } = await import('node:child_process');
+  const box = build({ host, file: null, source: 'Box(width: 20mm, depth: 15mm, height: 10mm).color(.orange)' });
+  const pngPlain = renderPreviewPng(box.polys, 320, 240, { view: 'iso' });
+  const pngGridAxes = renderPreviewPng(box.polys, 320, 240, { view: 'iso', grid: true, gridStep: 5, axes: true });
+  const pngCam = renderPreviewPng(box.polys, 320, 240, {
+    camera: [60, -70, 50], target: [0, 0, 5], projection: 'perspective', fov: 35, grid: true, axes: true, background: '#181b20',
+  });
+  const isPng = (b) => b.length > 100 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  check('renderPreviewPng supports presets, custom camera, perspective, grid, gridStep, and axes',
+    isPng(pngPlain) && isPng(pngGridAxes) && isPng(pngCam)
+    && pngPlain.length !== pngGridAxes.length);
+
+  const reqs = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } } },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'forma_check', arguments: { source: 'Box(width: 20mm, depth: 10mm, height: 5mm)' } } },
+    { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'forma_preview', arguments: { source: 'Box(size: 15mm).color(.orange)', width: 240, height: 180, view: 'top', grid: true, grid_step: 5, axes: true } } },
+    { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'forma_share_link', arguments: { source: 'Sphere(r: 10mm)' } } },
+    { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'forma_convert_scad', arguments: { source: 'cube([10, 20, 5]);' } } },
+    { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'forma_reference', arguments: { topic: 'mechanics' } } },
+    { jsonrpc: '2.0', id: 8, method: 'resources/list' },
+  ];
+  const proc = spawnSync(process.execPath, ['build/cli/src/forma.js', 'mcp'], {
+    input: reqs.map((x) => JSON.stringify(x)).join('\n') + '\n',
+    encoding: 'utf8',
+    timeout: 15000,
+  });
+  const resps = proc.stdout.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const byId = new Map(resps.map((r) => [r.id, r]));
+  const prevRes = byId.get(4)?.result;
+  const imgBlock = prevRes?.content?.find((c) => c.type === 'image');
+  const imgBytes = imgBlock ? Buffer.from(imgBlock.data, 'base64') : new Uint8Array(0);
+  const checkJson = JSON.parse(byId.get(3)?.result?.content?.[0]?.text ?? '{}');
+  const shareJson = JSON.parse(byId.get(5)?.result?.content?.[0]?.text ?? '{}');
+  const scadJson = JSON.parse(byId.get(6)?.result?.content?.[0]?.text ?? '{}');
+  check('forma mcp serves initialize, tools/list, forma_check, forma_preview (PNG), share_link, convert_scad, reference, and resources',
+    proc.status === 0
+    && byId.get(1)?.result?.serverInfo?.name === 'formacad'
+    && byId.get(2)?.result?.tools?.length === 6
+    && checkJson.ok === true && checkJson.watertight === true && checkJson.size_mm[0] === 20
+    && isPng(imgBytes) && imgBlock?.mimeType === 'image/png'
+    && typeof shareJson.url === 'string' && shareJson.url.includes('play.html#p=')
+    && scadJson.ok === true && scadJson.files['model.forma'].includes('Box(')
+    && byId.get(7)?.result?.content?.[0]?.text?.includes('SpurGear')
+    && byId.get(8)?.result?.resources?.length >= 9,
+    proc.stderr || JSON.stringify(resps.map((r) => ({ id: r.id, err: r.error, isErr: r.result?.isError }))));
+}
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

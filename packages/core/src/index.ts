@@ -25,7 +25,7 @@ export { threeMfBytes } from './threemf.js';
 export { glbBytes, gltfBytes, gltfText } from './gltf.js';
 export { svgText, svgBytes, dxfText, dxfBytes, pdfText, pdfBytes } from './export2d.js';
 export { isManifoldReady } from './manifold.js';
-export { listStdModules } from './std.js';
+export { getStdSource, listStdModules } from './std.js';
 export type { Vec3, QualityName } from './geometry.js';
 export { MemoryHost, normalize, join, dirname, basename, relative, isAbsolute } from './host.js';
 export type { Host } from './host.js';

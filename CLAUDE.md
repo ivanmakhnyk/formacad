@@ -61,7 +61,7 @@ packages/core/src/
   errors.ts difflib.ts   errors with positions and "did you mean" hints
   host.ts                file access abstraction (Node files, or MemoryHost in the browser)
   index.ts               public API: build({host, file, source?, defines?, quality?, layer?}) → {report, polys, layers}
-packages/cli/src/        Node CLI (forma.ts) + 4-view PNG preview renderer (preview.ts)
+packages/cli/src/        Node CLI (forma.ts), configurable PNG preview renderer (preview.ts), and MCP stdio server (mcp.ts)
 packages/web/src/        website: app.ts, openscad.ts, editor.ts (textarea-overlay + highlight.ts),
                          viewer.ts (WebGL + section plane + ruler), worker.ts (engine in a Web Worker),
                          exporters.ts (STL, 3MF, GLB), share.ts (URL hash), markdown.ts (docs pages)
