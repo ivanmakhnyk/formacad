@@ -6,7 +6,7 @@ First-class support for [Forma](https://ivanmakhnyk.github.io/formacad/) (`.form
 - **Live diagnostics** as you type — errors and *"did you mean"* hints underlined inline and in the Problems panel
 - **Autocompletion** for shapes, booleans, `.methods`, and built-in `import "std/*.forma"` standard libraries
 - **Interactive 3D WebGL Preview** side panel (`Forma: Open 3D Preview`) with orbit/pan/zoom, view presets, multi-layer toggles, and live printability stats
-- **One-click export** to **STL**, **3MF (with colours)**, **2D SVG**, and **2D DXF**
+- **One-click export** to **STL**, **3MF (with colours)**, **GLB (glTF 2.0)**, **2D SVG**, **2D DXF**, and **1:1 2D PDF**
 
 ## Developing locally
 

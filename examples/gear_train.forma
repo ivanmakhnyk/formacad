@@ -1,0 +1,47 @@
+// Animated gear train: meshing involute gears in a .shell() tray driven by .animate().
+import "std/mechanics.forma" as mech
+
+param teeth1 = 14 in 10...24, step: 1
+param teeth2 = 22 in 12...32, step: 1
+param mod    = 2mm in 1.5mm...3mm, step: 0.5mm
+param phase  = 0deg in 0deg...360deg.animate(duration: 4, loop: .cycle)
+
+let r1     = mech.pitchRadius(teeth: teeth1, mod: mod)
+let r2     = mech.pitchRadius(teeth: teeth2, mod: mod)
+let center = r1 + r2 + 0.15mm
+let thick  = 6mm
+let wall   = 2.4mm
+
+// Open-top gearbox tray created with .shell(wall:, open: .top)
+let trayW = center + r1 + r2 + 16mm
+let trayD = max(r1, r2) * 2 + 16mm
+let trayX = (r2 - r1) / 2
+let tray = Box(width: trayW, depth: trayD, height: 10mm)
+    .fillet(r: 4mm, edges: .vertical)
+    .shell(wall: wall, open: .top)
+    .at(x: trayX)
+    .color(.gray)
+
+// Two shaft pins standing on the inner floor of the tray
+let pin1 = Cylinder(d: 4.8mm, h: thick + 3mm).at(x: 0mm, z: wall).color(.silver)
+let pin2 = Cylinder(d: 4.8mm, h: thick + 3mm).at(x: center, z: wall).color(.silver)
+
+// Meshing involute gears rotating in opposite directions at the exact tooth ratio
+let meshOffset = 180deg / teeth2
+let gear1 = mech.SpurGear(teeth: teeth1, mod: mod, thickness: thick, bore: 5.2mm)
+    .rotate(z: phase)
+    .at(x: 0mm, z: wall + 0.4mm)
+    .color(.orange)
+
+let gear2 = mech.SpurGear(teeth: teeth2, mod: mod, thickness: thick, bore: 5.2mm)
+    .rotate(z: -phase * (teeth1 / teeth2) + meshOffset)
+    .at(x: center, z: wall + 0.4mm)
+    .color(.blue)
+
+Union {
+    tray
+    pin1
+    pin2
+    gear1
+    gear2
+}

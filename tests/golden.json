@@ -23,6 +23,22 @@
     ],
     "volume_mm3": 28217.2
   },
+  "examples/duct_adapter.forma": {
+    "size_mm": [
+      88,
+      88,
+      72.6
+    ],
+    "volume_mm3": 50268.4
+  },
+  "examples/gear_train.forma": {
+    "size_mm": [
+      100.062,
+      60,
+      11.4
+    ],
+    "volume_mm3": 29642.4
+  },
   "examples/gem_ring.forma": {
     "size_mm": [
       23.2,

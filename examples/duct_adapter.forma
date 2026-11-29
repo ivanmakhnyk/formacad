@@ -1,0 +1,47 @@
+// Fan duct adapter: hollow square-to-round Loft with mounting flange and .above() collar.
+
+param baseSize = 60mm in 40mm...120mm, step: 5mm
+param pipeDia  = 40mm in 25mm...80mm, step: 2mm
+param height   = 55mm in 30mm...100mm, step: 5mm
+param wall     = 2.4mm in 1.6mm...4mm, step: 0.2mm
+
+let innerSquare = baseSize - wall * 2
+let innerPipe   = pipeDia - wall * 2
+let flangeThk   = 4mm
+let collarH     = 14mm
+
+// Square mounting flange with 4 corner bolt holes and central airway cutout
+let holeOff = baseSize / 2 + 5mm
+let flange = Difference {
+    Rect(size: baseSize + 20mm).offset(r: 4mm).extrude(height: flangeThk)
+    Rect(size: innerSquare).offset(r: 2mm).extrude(height: flangeThk + 2mm).at(z: -1mm)
+    for sx in [-1, 1] {
+        for sy in [-1, 1] {
+            Cylinder(d: 4.5mm, h: flangeThk + 2mm).at(x: sx * holeOff, y: sy * holeOff, z: -1mm)
+        }
+    }
+}.color(.gray)
+
+// Hollow square-to-round transition using Loft with matching inner holes
+let transition = Loft(height: height) {
+    Difference {
+        Rect(size: baseSize).offset(r: 3mm)
+        Rect(size: innerSquare).offset(r: 2mm)
+    }
+    Difference {
+        Circle(d: pipeDia)
+        Circle(d: innerPipe)
+    }
+}.above(flange, gap: -0.2mm).color(.white)
+
+// Top cylindrical slip-fit collar
+let collar = Difference {
+    Circle(d: pipeDia)
+    Circle(d: innerPipe)
+}.extrude(height: collarH).above(transition, gap: -0.2mm).color(.orange)
+
+Union {
+    flange
+    transition
+    collar
+}

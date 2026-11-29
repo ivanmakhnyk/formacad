@@ -170,7 +170,7 @@ export function activate(context: vscode.ExtensionContext): void {
     debounceTimer = setTimeout(() => { void rebuild(doc); }, 350);
   }
 
-  async function exportDoc(kind: 'stl' | '3mf' | 'svg' | 'dxf'): Promise<void> {
+  async function exportDoc(kind: 'stl' | '3mf' | 'glb' | 'svg' | 'dxf' | 'pdf'): Promise<void> {
     const doc = vscode.window.activeTextEditor?.document.languageId === 'forma'
       ? vscode.window.activeTextEditor.document
       : lastDoc;
@@ -181,7 +181,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const core = await loadCore(context.extensionPath);
     const quality = vscode.workspace.getConfiguration('forma').get<string>('quality', 'normal');
     const file = doc.isUntitled ? null : toSlash(doc.fileName);
-    const allow2d = kind === 'svg' || kind === 'dxf';
+    const allow2d = kind === 'svg' || kind === 'dxf' || kind === 'pdf';
     const res = core.build({ host: makeHost(doc), file, source: doc.getText(), quality, allow2d });
     if (!res.report.ok || !res.polys) {
       void vscode.window.showErrorMessage(`Forma build failed: ${res.report.error?.message ?? 'unknown error'}`);
@@ -195,8 +195,10 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!uri) return;
     let bytes: Uint8Array;
     if (kind === '3mf') bytes = core.threeMfBytes(res.polys, path.basename(uri.fsPath, '.3mf'));
+    else if (kind === 'glb') bytes = core.glbBytes(res.polys, path.basename(uri.fsPath, '.glb'));
     else if (kind === 'svg') bytes = core.svgBytes(res.polys, Boolean(res.is2d));
     else if (kind === 'dxf') bytes = core.dxfBytes(res.polys, Boolean(res.is2d));
+    else if (kind === 'pdf') bytes = core.pdfBytes(res.polys, Boolean(res.is2d));
     else bytes = core.stlBytes(res.polys);
     fs.writeFileSync(uri.fsPath, bytes);
     void vscode.window.showInformationMessage(`Exported ${path.basename(uri.fsPath)}`);
@@ -214,7 +216,7 @@ export function activate(context: vscode.ExtensionContext): void {
         });
         panel.webview.html = getPreviewHtml();
         panel.webview.onDidReceiveMessage((msg) => {
-          if (msg.type === 'export' && (msg.kind === 'stl' || msg.kind === '3mf')) {
+          if (msg.type === 'export' && ['stl', '3mf', 'glb', 'svg', 'dxf', 'pdf'].includes(msg.kind)) {
             void exportDoc(msg.kind);
           }
         });
@@ -225,8 +227,10 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand('forma.exportStl', () => exportDoc('stl')),
     vscode.commands.registerCommand('forma.export3mf', () => exportDoc('3mf')),
+    vscode.commands.registerCommand('forma.exportGlb', () => exportDoc('glb')),
     vscode.commands.registerCommand('forma.exportSvg', () => exportDoc('svg')),
     vscode.commands.registerCommand('forma.exportDxf', () => exportDoc('dxf')),
+    vscode.commands.registerCommand('forma.exportPdf', () => exportDoc('pdf')),
   );
 
   // Autocompletion

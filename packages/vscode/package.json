@@ -1,7 +1,7 @@
 {
   "name": "forma-vscode",
   "displayName": "Forma CAD",
-  "description": "Syntax highlighting, live errors, autocompletion, 3D WebGL preview, and STL/3MF/SVG/DXF export for Forma (.forma) 3D models.",
+  "description": "Syntax highlighting, live errors, autocompletion, 3D WebGL preview, and STL/3MF/GLB/SVG/DXF/PDF export for Forma (.forma) 3D models.",
   "version": "0.1.0",
   "publisher": "ivanmakhnyk",
   "license": "Apache-2.0",
@@ -51,12 +51,20 @@
         "title": "Forma: Export 3MF (with colours)"
       },
       {
+        "command": "forma.exportGlb",
+        "title": "Forma: Export GLB (glTF 2.0)"
+      },
+      {
         "command": "forma.exportSvg",
         "title": "Forma: Export 2D SVG"
       },
       {
         "command": "forma.exportDxf",
         "title": "Forma: Export 2D DXF"
+      },
+      {
+        "command": "forma.exportPdf",
+        "title": "Forma: Export 2D PDF (1:1 mm)"
       }
     ],
     "menus": {

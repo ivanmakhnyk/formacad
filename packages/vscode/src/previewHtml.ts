@@ -71,6 +71,8 @@ export function getPreviewHtml(): string {
   <span class="spacer"></span>
   <button class="primary" data-exp="stl">Export STL</button>
   <button data-exp="3mf">Export 3MF</button>
+  <button data-exp="glb">Export GLB</button>
+  <button data-exp="pdf">Export PDF</button>
 </div>
 <div id="err" class="err" hidden></div>
 <div class="stage"><canvas id="c"></canvas></div>

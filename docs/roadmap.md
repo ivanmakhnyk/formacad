@@ -15,7 +15,7 @@ Status as of November 2026. Update this file when a feature lands.
 - Standard library: 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) available in both CLI and browser Playground, with dedicated documentation and preview pages on the website.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, WebGL section-plane cutaway & click-to-measure ruler with vertex snapping, parameter sliders, opt-in `.animate()` Play/Pause/Scrub timeline, local asset uploads for `Import`/`Surface`/`Font`, build-revision stale-export protection, export, share links),
   docs, libraries (overview + 8 library pages), gallery, tools, AI page, OpenSCAD import page, `llms.txt`. CI: core/golden tests on every push plus Playwright browser smoke tests before Pages deploy.
-- npm package (`formacad` on npmjs.org, Apache-2.0) and VSCode extension (`packages/vscode`: syntax highlighting, live diagnostics, autocompletion, interactive WebGL 3D preview panel, and STL/3MF/SVG/DXF export).
+- npm package (`formacad` on npmjs.org, Apache-2.0) and VSCode extension (`packages/vscode`: syntax highlighting, live diagnostics, autocompletion, interactive WebGL 3D preview panel, and STL/3MF/GLB/SVG/DXF/PDF export).
 
 ## Ecosystem
 
