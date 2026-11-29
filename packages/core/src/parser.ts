@@ -97,13 +97,23 @@ export class Parser {
         this.next();
         const name = this.expectId(`a name after ${kw}`).val;
         this.expectOp('=', ` after '${kw} ${name}'`);
-        const valExpr = this.expr();
+        let valExpr = this.expr();
+        const stripAnimate = (node: Node): [Node, { pos: Pos; args: [string | null, Node, Pos][]; closure: Node | null } | null] => {
+          if (node[0] === 'call' && node[2][0] === 'member' && node[2][3] === 'animate') {
+            return [node[2][2], { pos: node[2][1], args: node[3], closure: node[4] }];
+          }
+          return [node, null];
+        };
         let constraint: any = null;
         if (kw === 'param' && !this.peek().nl && this.peek().kind === 'kw' && this.peek().val === 'in') {
           this.next();
-          const spec = this.expr();
+          let spec = this.expr();
+          let animateCall: { pos: Pos; args: [string | null, Node, Pos][]; closure: Node | null } | null = null;
+          [spec, animateCall] = stripAnimate(spec);
           if (spec[0] === 'range') {
             if (!spec[4]) throw new FormaError("use inclusive '...' for param ranges (for example 10mm...50mm)", spec[1]);
+            let hiExpr: Node = spec[3];
+            if (!animateCall) [hiExpr, animateCall] = stripAnimate(hiExpr);
             let stepExpr: Node | null = null;
             if (!this.peek().nl && this.isOp(',')) {
               this.next();
@@ -111,10 +121,19 @@ export class Parser {
               if (label.val !== 'step') throw new FormaError(`unknown param option '${label.val}' (expected 'step')`, label.pos);
               this.expectOp(':', " after 'step'");
               stepExpr = this.expr();
+              if (!animateCall) [stepExpr, animateCall] = stripAnimate(stepExpr);
             }
-            constraint = { kind: 'range', min: spec[2], max: spec[3], step: stepExpr };
+            constraint = { kind: 'range', min: spec[2], max: hiExpr, step: stepExpr, animate: animateCall };
           } else {
+            if (animateCall) {
+              throw new FormaError("'.animate()' requires a numeric range like 0deg...360deg, not an options list", animateCall.pos);
+            }
             constraint = { kind: 'options', expr: spec };
+          }
+        } else if (kw === 'param') {
+          const [, badAnim] = stripAnimate(valExpr);
+          if (badAnim) {
+            throw new FormaError("'.animate()' requires a range (for example: param angle = 0deg in 0deg...360deg.animate())", badAnim.pos);
           }
         }
         return [kw, tok.pos, name, valExpr, constraint];

@@ -11,7 +11,7 @@ Read these first:
 ## Rules
 
 1. **TypeScript + Manifold engine.** `packages/core` (TypeScript + `manifold-3d` WASM) is the single engine used by
-   the CLI, the website (Web Worker), and future editor extensions.
+   the CLI, the website (Web Worker), and the VSCode extension (`packages/vscode`).
 2. **Golden & error tests are the contract.** `tests/run_tests.mjs` runs every example and error case against the CLI.
    Add a golden case (`tests/golden.json`, re-record with `--update` only after an intentional change) or an error case
    (`tests/errors/*.forma` with a `// expect: line:col message` comment), plus core API tests in `tests/js/memory_host.test.mjs`.
@@ -39,7 +39,7 @@ node build/cli/src/forma.js examples/snowman.forma --json
 node build/cli/src/forma.js examples/snowman.forma --preview s.png
 ```
 
-CLI options: `-o out.stl|3mf|svg|dxf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--watch`, `--list-std`, `--check`, `--json`, `--version`.
+CLI options: `-o out.stl|3mf|svg|dxf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`.
 
 ## Where things are
 
@@ -66,7 +66,7 @@ packages/web/site/       static files and style.css
 packages/vscode/         VSCode extension: grammar, diagnostics, autocompletion, 3D WebGL preview, export
 scripts/                 build-site.mjs (site, libraries, examples manifest, llms.txt), std-docs.mjs, serve.mjs, render-thumbnails.mjs
 examples/                example models; lib/ = fastener library; assets/ = files to import
-tests/                   run_tests.mjs, golden.json, errors/, js/ (API), web/ (Playwright smoke test, optional)
+tests/                   run_tests.mjs, golden.json, errors/, js/ (API), web/ (Playwright smoke tests, run in CI before Pages deploy)
 ```
 
 ## How 2D works inside

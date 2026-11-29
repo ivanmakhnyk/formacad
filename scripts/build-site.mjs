@@ -223,6 +223,12 @@ page({
       <div id="view-status" class="view-status" data-state="building" aria-live="polite">Building…</div>
     </div>
     <div id="stats" class="stats"></div>
+    <div id="anim-bar" class="anim-bar" hidden>
+      <button id="anim-play" class="btn-sm" type="button" title="Play or pause animation">▶ Play</button>
+      <input id="anim-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation timeline">
+      <span id="anim-readout" class="anim-readout">0%</span>
+      <button id="anim-reset" class="btn-sm" type="button" title="Reset animated parameters to defaults">↺</button>
+    </div>
     <div id="console" class="console" hidden></div>
     <div class="side">
       <details id="layers-panel" open hidden><summary>Layers</summary><div id="layers"></div></details>
@@ -805,7 +811,7 @@ Rules that are easy to get wrong:
 - \`let\` values cannot be reassigned. \`if\` is a statement (not an expression) — use \`cond ? a : b\` for conditional values.
 - \`...\` is an inclusive range (\`1...3\`), NOT a spread operator. Use \`concat(a, b)\` to join lists.
 - Single-expression functions return implicitly; multi-statement functions (e.g. with \`assert\` or \`let\`) need explicit \`return\`.
-- Bounded parameters: \`param wall = 2mm in 1.2mm...6mm, step: 0.2mm\` and dropdowns \`param style = .round in [.round, .square]\`.
+- Bounded parameters: \`param wall = 2mm in 1.2mm...6mm, step: 0.2mm\`, dropdowns \`param style = .round in [.round, .square]\`, and opt-in animation \`param angle = 0deg in 0deg...360deg.animate(duration: 3, loop: .cycle, ease: .linear)\` (Playground Play/Scrub bar and CLI \`--animate DIR --frames N\`).
 - Strings support Swift interpolation \`"M\\(size)"\`, \`+\` concatenation, \`.count\`, indexing \`s[0]\`, and \`.replace(regex: "\\\\d+", with: "#")\`.
 - Deterministic randomness: \`let rng = Random(seed: 42)\` with unit-aware \`rng.next(in: 2mm...10mm)\`, \`rng.int(in: 1...6)\`, \`rng.bool()\`, \`rng.pick([...])\`, \`rng.list(count: 10, in: 2mm...8mm)\`.
 - Custom records: \`struct Spec { w: Length = 10mm; func half() -> Length { w / 2 } }\`, immutable updates via \`s.with(w: 20mm)\`, structural \`==\`.

@@ -3,6 +3,7 @@
 import { CodeEditor } from './editor.js';
 import { LayerMode, Viewer, ViewerLayer, ViewName } from './viewer.js';
 import type { BuildRequest, BuildResponse, LayerTransfer, WorkerResponse } from './protocol.js';
+import type { ParamMeta } from '../../core/src/index.js';
 import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
 import { decodeProject, encodeProject } from './share.js';
 import { escapeHtml } from './highlight.js';
@@ -49,7 +50,13 @@ class Playground {
   private active = 'main.forma';
   private defines: Record<string, string> = {};
   private paramValues: Record<string, string> = {};
+  private paramMeta: Record<string, ParamMeta> = {};
   private paramMetaKey = '';
+  private animPlaying = false;
+  private animProgress = 0;
+  private animLastTs = 0;
+  private animRaf = 0;
+  private animScrubTimer = 0;
   private manifest: Manifest = { examples: [], library: [] };
   private lastMesh: BuildResponse['mesh'] | null = null;
   private lastLayers: LayerTransfer[] = [];
@@ -165,6 +172,8 @@ class Playground {
   }
 
   private setProject(files: Record<string, string | Uint8Array>, main: string): void {
+    this.stopAnimation();
+    this.animProgress = 0;
     this.files = new Map(Object.entries(files));
     if (!this.files.has(main)) this.files.set(main, '');
     this.main = main;
@@ -271,6 +280,7 @@ class Playground {
   // ---- editing --------------------------------------------------------------------------------
 
   private onEdit(v: string): void {
+    this.stopAnimation();
     this.files.set(this.active, v);
     this.revisions.bumpSource();
     this.markStale();
@@ -568,7 +578,7 @@ class Playground {
     });
   }
 
-  private renderParams(params: Record<string, string>, meta: Record<string, { type?: string; min?: string; max?: string; step?: string; options?: string[] }> = {}): void {
+  private renderParams(params: Record<string, string>, meta: Record<string, ParamMeta> = {}): void {
     const names = Object.keys(params);
     const panel = $('#params-panel');
     panel.hidden = !names.length;
@@ -576,7 +586,9 @@ class Playground {
     const metaKey = JSON.stringify(meta);
     const sameSet = names.join('|') === Object.keys(this.paramValues).join('|') && metaKey === this.paramMetaKey && box.childElementCount;
     this.paramValues = { ...params };
+    this.paramMeta = meta;
     this.paramMetaKey = metaKey;
+    this.syncAnimBar();
     if (sameSet) {
       for (const n of names) { // keep the controls (and focus/dragging); refresh labels and unfocused input values
         const out = box.querySelector(`[data-out="${n}"]`);
@@ -599,7 +611,7 @@ class Playground {
       + '<button class="link" id="params-reset">Reset to the values in the code</button>';
   }
 
-  private paramControl(name: string, value: string, meta?: { type?: string; min?: string; max?: string; step?: string; options?: string[] }): string {
+  private paramControl(name: string, value: string, meta?: ParamMeta): string {
     const id = `param-${name}`;
     const isStr = meta?.type === 'string';
     if (meta?.options && meta.options.length) {
@@ -633,6 +645,110 @@ class Playground {
     return `<label class="param" for="${id}"><span>${escapeHtml(name)}</span>`
       + `<input type="range" id="${id}" data-param="${name}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${v}">`
       + `<output data-out="${name}">${escapeHtml(value)}</output></label>`;
+  }
+
+  // ---- animation ---------------------------------------------------------------------------
+
+  private animatedEntries(): [string, ParamMeta][] {
+    return Object.entries(this.paramMeta).filter(([, m]) => Boolean(m.animate && m.min !== undefined && m.max !== undefined));
+  }
+
+  private syncAnimBar(): void {
+    const bar = document.querySelector<HTMLElement>('#anim-bar');
+    if (!bar) return;
+    const hasAnim = this.animatedEntries().length > 0;
+    bar.hidden = !hasAnim;
+    if (!hasAnim && this.animPlaying) this.stopAnimation();
+    const scrub = document.querySelector<HTMLInputElement>('#anim-scrub');
+    const readout = document.querySelector<HTMLElement>('#anim-readout');
+    const playBtn = document.querySelector<HTMLButtonElement>('#anim-play');
+    if (scrub && document.activeElement !== scrub) scrub.value = this.animProgress.toFixed(3);
+    if (readout) readout.textContent = `${Math.round(this.animProgress * 100)}%`;
+    if (playBtn) playBtn.textContent = this.animPlaying ? '⏸ Pause' : '▶ Play';
+  }
+
+  private sampleAnimDefines(u: number): Record<string, string> {
+    const out: Record<string, string> = {};
+    const clamped = Math.max(0, Math.min(1, u));
+    for (const [name, meta] of this.animatedEntries()) {
+      const a = meta.animate!;
+      const loM = /^(-?\d+(?:\.\d+)?)(.*)$/.exec(meta.min!.trim());
+      const hiM = /^(-?\d+(?:\.\d+)?)(.*)$/.exec(meta.max!.trim());
+      if (!loM || !hiM) continue;
+      const shaped = a.loop === 'bounce'
+        ? (clamped <= 0.5 ? clamped * 2 : (1 - clamped) * 2)
+        : clamped;
+      let eased = shaped;
+      if (a.ease === 'in') eased = shaped * shaped;
+      else if (a.ease === 'out') eased = 1 - (1 - shaped) * (1 - shaped);
+      else if (a.ease === 'inOut') eased = shaped < 0.5 ? 2 * shaped * shaped : 1 - 2 * (1 - shaped) * (1 - shaped);
+      const v = parseFloat(loM[1]) + (parseFloat(hiM[1]) - parseFloat(loM[1])) * eased;
+      const rounded = Number(v.toFixed(4));
+      out[name] = `${Object.is(rounded, -0) ? 0 : rounded}${loM[2]}`;
+    }
+    return out;
+  }
+
+  private applyAnimProgress(u: number, immediate = true): void {
+    this.animProgress = Math.max(0, Math.min(1, u));
+    const sampled = this.sampleAnimDefines(this.animProgress);
+    for (const [k, v] of Object.entries(sampled)) this.defines[k] = v;
+    this.revisions.bumpParams();
+    this.syncAnimBar();
+    if (immediate) {
+      this.build();
+    } else {
+      clearTimeout(this.animScrubTimer);
+      this.animScrubTimer = window.setTimeout(() => this.build(), 40);
+    }
+  }
+
+  private toggleAnimation(): void {
+    if (!this.animatedEntries().length) return;
+    if (this.animPlaying) {
+      this.stopAnimation();
+      return;
+    }
+    if (this.animProgress >= 1) this.animProgress = 0;
+    this.animPlaying = true;
+    this.animLastTs = performance.now();
+    this.syncAnimBar();
+    this.animRaf = requestAnimationFrame((ts) => this.animTick(ts));
+  }
+
+  private stopAnimation(): void {
+    this.animPlaying = false;
+    if (this.animRaf) {
+      cancelAnimationFrame(this.animRaf);
+      this.animRaf = 0;
+    }
+    this.syncAnimBar();
+  }
+
+  private animTick(ts: number): void {
+    if (!this.animPlaying) return;
+    const entries = this.animatedEntries();
+    if (!entries.length) { this.stopAnimation(); return; }
+    const dt = Math.min(0.25, Math.max(0, (ts - this.animLastTs) / 1000));
+    this.animLastTs = ts;
+    const duration = Math.max(...entries.map(([, m]) => m.animate!.duration));
+    const allOnce = entries.every(([, m]) => m.animate!.loop === 'once');
+    let next = this.animProgress + (dt / Math.max(0.1, duration));
+    if (allOnce && next >= 1) {
+      this.animProgress = 1;
+      this.stopAnimation();
+      this.applyAnimProgress(1, true);
+      return;
+    }
+    this.animProgress = next % 1;
+    this.syncAnimBar();
+    if (!this.busy) {
+      const sampled = this.sampleAnimDefines(this.animProgress);
+      for (const [k, v] of Object.entries(sampled)) this.defines[k] = v;
+      this.revisions.bumpParams();
+      this.build();
+    }
+    this.animRaf = requestAnimationFrame((t) => this.animTick(t));
   }
 
   // ---- export and sharing ------------------------------------------------------------------
@@ -792,13 +908,37 @@ class Playground {
     });
     $('#params').addEventListener('click', (e) => {
       if ((e.target as HTMLElement).id === 'params-reset') {
+        this.stopAnimation();
+        this.animProgress = 0;
         this.defines = {};
         this.paramValues = {};
         this.revisions.bumpParams();
         this.markStale();
+        this.syncAnimBar();
         this.build();
       }
     });
+    const animPlay = document.querySelector<HTMLButtonElement>('#anim-play');
+    if (animPlay) animPlay.onclick = () => this.toggleAnimation();
+    const animScrub = document.querySelector<HTMLInputElement>('#anim-scrub');
+    if (animScrub) {
+      animScrub.oninput = () => {
+        if (this.animPlaying) this.stopAnimation();
+        this.applyAnimProgress(parseFloat(animScrub.value), false);
+      };
+    }
+    const animReset = document.querySelector<HTMLButtonElement>('#anim-reset');
+    if (animReset) {
+      animReset.onclick = () => {
+        this.stopAnimation();
+        this.animProgress = 0;
+        for (const [name] of this.animatedEntries()) delete this.defines[name];
+        this.revisions.bumpParams();
+        this.markStale();
+        this.syncAnimBar();
+        this.build();
+      };
+    }
     $('#files').addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
       if (t.dataset.remove) {

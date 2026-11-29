@@ -21,7 +21,7 @@ Union {
 
 - **Language:** checked units (`mm`, `deg`, `mm²`), `let`, `param` (with `in min...max, step:` ranges and `in [...]` dropdowns), `func`, `struct` (records with fields, defaults, methods, and `.with()`), `component` with `children`,
   `for`, `if`, `? :`, lists with `.map`/`.filter`/`.join`, Swift-style string interpolation `"\(expr)"` & regex `.replace`, deterministic `Random(seed:)`, `stride`, `assert`, `print`, `import` of local & `std/*.forma` libraries.
-- **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`, `Surface` (PNG lithophanes/heightmaps, `.dat`/`.csv`, and `{ x, y in ... }` math closures); `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`; `.fillet()`, `.chamfer()`, `.resize()`, and `Layer` (`.default`, `.debug`, `.reference`, `.hidden`, custom `Layer(...)`).
+- **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`, `Surface` (PNG lithophanes/heightmaps, `.dat`/`.csv`, and `{ x, y in ... }` math closures); `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`; `.fillet()`, `.chamfer()`, `.resize()`, `.transform(matrix:)`, and `Layer` (`.default`, `.debug`, `.reference`, `.hidden`, custom `Layer(...)`).
 - **2D:** `Circle`, `Rect`, `Polygon`, `Text` + `Font` (bundled multilingual Roboto + custom `.ttf`), `.offset()`, 3D → 2D `.slice()`/`.project()`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`.
 - **Standard libraries:** 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) ready in CLI, VSCode, and Playground.
 - **Import & Export:** import STL, OBJ (+MTL), 3MF, SVG, PNG/DAT heightmaps; export STL, 3MF (with colours), 2D SVG/DXF in mm, 4-view PNG previews, and per-layer batch export (`--export-layers`).
@@ -82,7 +82,7 @@ tests/run_tests.mjs  golden example and error tests
 tests/golden.json    expected sizes and volumes of the examples
 tests/errors/        expected error messages
 tests/js/            core API tests (files in memory, as in a browser)
-tests/web/           browser smoke test of the website (optional, needs Playwright)
+tests/web/           browser smoke tests of the website (Playwright, run in CI before Pages deploy)
 docs/                language reference and images (docs/images/gallery: website thumbnails)
 ```
 

@@ -6,7 +6,7 @@
 
 import {
   build, BuildReport, dxfBytes, FormaError, Host, LayerMesh, listStdModules,
-  parseDefine, Poly, relative, stlBytes, svgBytes, threeMfBytes, VERSION,
+  parseDefine, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, VERSION,
 } from '../../core/src/index.js';
 import { renderPreviewPng } from './preview.js';
 
@@ -26,7 +26,7 @@ const diskHost: Host = {
 
 const USAGE = `usage: forma [-h] [-v] [-o OUTPUT] [-D DEFINES] [--quality {draft,normal,fine}]
              [--layer NAME] [--export-layers DIR] [--preview PNG] [--preview-size WxH]
-             [--watch] [--check] [--json] [--list-std] [file]
+             [--animate DIR] [--frames N] [--watch] [--check] [--json] [--list-std] [file]
 
 Forma: build 3D models from Swift-style code.
 
@@ -44,6 +44,8 @@ options:
   --export-layers DIR    export every exportable layer into DIR/<name>_<layer>.<ext>
   --preview PNG          write a 4-view preview PNG (3D, Front, Right, Top)
   --preview-size WxH     preview image dimensions in pixels (default: 800x600)
+  --animate DIR          render animated params as numbered PNG frames into DIR/frame_000.png...
+  --frames N             override frame count for --animate (2..600)
   -w, --watch            rebuild automatically when the source file changes
   --list-std             list built-in std/*.forma standard libraries and exit
   --check                evaluate only, don't write model files
@@ -85,6 +87,8 @@ interface CliOpts {
   previewH: number;
   layer: string | null;
   exportLayersDir: string | null;
+  animateDir: string | null;
+  frames: number | null;
   quality: string;
   check: boolean;
   json: boolean;
@@ -92,16 +96,16 @@ interface CliOpts {
 }
 
 function runOnce(opts: CliOpts): number {
-  const { file, output, preview, previewW, previewH, layer, exportLayersDir, quality, check, json, defines } = opts;
-  const report: BuildReport & { file: string; output?: string | null; outputs?: string[]; preview?: string | null } = { ok: false, file };
+  const { file, output, preview, previewW, previewH, layer, exportLayersDir, animateDir, frames, quality, check, json, defines } = opts;
+  const report: BuildReport & { file: string; output?: string | null; outputs?: string[]; frames?: string[]; preview?: string | null } = { ok: false, file };
   const abs = toSlash(nodePath.resolve(file));
   const outExt = (output ?? '.stl').toLowerCase();
   const is2dExport = !check && (outExt.endsWith('.svg') || outExt.endsWith('.dxf'));
   let polys: Poly[] | null = null;
   let layerMeshes: LayerMesh[] = [];
   let is2d = false;
+  const defs: Record<string, string> = {};
   try {
-    const defs: Record<string, string> = {};
     for (const d of defines) {
       const [k, v] = parseDefine(d);
       defs[k] = v;
@@ -123,8 +127,9 @@ function runOnce(opts: CliOpts): number {
   if (report.ok) {
     let out: string | null = null;
     const exportedFiles: string[] = [];
+    const frameFiles: string[] = [];
     try {
-      if (!check && !exportLayersDir) {
+      if (!check && !exportLayersDir && (!animateDir || output)) {
         out = output ?? file.replace(/\.[^./\\]*$/, '') + '.stl';
         writeModel(out, polys!, is2d);
       }
@@ -139,6 +144,26 @@ function runOnce(opts: CliOpts): number {
           const p = nodePath.join(exportLayersDir, `${stem}_${safe}${ext}`);
           writeModel(p, lm.polys, is2d);
           exportedFiles.push(p);
+        }
+      }
+      if (!check && animateDir) {
+        const animEntries = Object.entries(report.param_meta ?? {}).filter(([, m]) => m.animate);
+        if (!animEntries.length) {
+          throw new FormaError("no animated params found — add .animate(...) to a ranged param, e.g. param angle = 0deg in 0deg...360deg.animate()");
+        }
+        const frameCount = frames ?? Math.max(...animEntries.map(([, m]) => m.animate!.frames));
+        fs.mkdirSync(animateDir, { recursive: true });
+        const pad = Math.max(3, String(frameCount - 1).length);
+        for (let fi = 0; fi < frameCount; fi++) {
+          const frameDefs = { ...defs, ...sampleAnimatedFrame(report.param_meta, fi, frameCount) };
+          const fres = build({ host: diskHost, file: abs, defines: frameDefs, quality: quality as any, allow2d: false, layer });
+          if (!fres.report.ok || !fres.polys) {
+            const ferr = fres.report.error;
+            throw new FormaError(ferr ? `frame ${fi}: ${ferr.message}` : `frame ${fi} failed to build`);
+          }
+          const fp = nodePath.join(animateDir, `frame_${String(fi).padStart(pad, '0')}.png`);
+          fs.writeFileSync(fp, renderPreviewPng(fres.polys, previewW, previewH));
+          frameFiles.push(fp);
         }
       }
     } catch (e) {
@@ -161,6 +186,7 @@ function runOnce(opts: CliOpts): number {
         log: report.log, seconds: report.seconds,
       };
       if (exportedFiles.length) ordered.outputs = exportedFiles;
+      if (frameFiles.length) ordered.frames = frameFiles;
       if (json) {
         proc.stdout.write(JSON.stringify(ordered, null, 2) + '\n');
         return 0;
@@ -181,6 +207,9 @@ function runOnce(opts: CliOpts): number {
       }
       if (out) proc.stdout.write('  wrote:     ' + out + '\n');
       for (const p of exportedFiles) proc.stdout.write('  wrote:     ' + p + '\n');
+      if (frameFiles.length) {
+        proc.stdout.write(`  frames:    ${frameFiles.length} PNGs in ${animateDir} (${nodePath.basename(frameFiles[0])} … ${nodePath.basename(frameFiles[frameFiles.length - 1])})\n`);
+      }
       if (previewOut) proc.stdout.write('  preview:   ' + previewOut + '\n');
       return 0;
     }
@@ -206,7 +235,8 @@ function runOnce(opts: CliOpts): number {
 
 function main(argv: string[]): number {
   let file: string | null = null, output: string | null = null, preview: string | null = null;
-  let layer: string | null = null, exportLayersDir: string | null = null, quality = 'normal';
+  let layer: string | null = null, exportLayersDir: string | null = null, animateDir: string | null = null, quality = 'normal';
+  let frames: number | null = null;
   let previewW = 800, previewH = 600;
   let check = false, json = false, watch = false, listStd = false;
   const defines: string[] = [];
@@ -223,6 +253,12 @@ function main(argv: string[]): number {
     else if (a === '--quality') quality = value();
     else if (a === '--layer') layer = value();
     else if (a === '--export-layers') exportLayersDir = value();
+    else if (a === '--animate') animateDir = value();
+    else if (a === '--frames') {
+      const n = Number(value());
+      if (!Number.isInteger(n) || n < 2 || n > 600) fail('argument --frames: expected a whole number from 2 to 600');
+      frames = n;
+    }
     else if (a === '--preview') preview = value();
     else if (a === '--preview-size') {
       const m = /^(\d+)x(\d+)$/i.exec(value());
@@ -250,7 +286,7 @@ function main(argv: string[]): number {
     fail(`argument --quality: invalid choice: '${quality}' (choose from 'draft', 'normal', 'fine')`);
   }
 
-  const opts: CliOpts = { file, output, preview, previewW, previewH, layer, exportLayersDir, quality, check, json, defines };
+  const opts: CliOpts = { file, output, preview, previewW, previewH, layer, exportLayersDir, animateDir, frames, quality, check, json, defines };
   const code = runOnce(opts);
   if (watch) {
     const watchDir = nodePath.dirname(nodePath.resolve(file));

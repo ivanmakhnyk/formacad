@@ -7,7 +7,7 @@
 import { FormaError } from './errors.js';
 import { lex } from './lexer.js';
 import { Parser } from './parser.js';
-import { Interp, LogEntry, ParamMeta } from './interp.js';
+import { Interp, LogEntry, ParamMeta, AnimateMeta, AnimateLoop, AnimateEase } from './interp.js';
 import { bboxOf, csgUnion, fixTJunctions, openEdges, Poly, pyRoundTo, QualityName, setQuality, triangleCount, volume } from './geometry.js';
 import { Host, readText } from './host.js';
 import { BUILTIN_LAYERS, LayerValue, show, Value } from './values.js';
@@ -18,7 +18,7 @@ export type { Pos } from './errors.js';
 export { lex, Tok } from './lexer.js';
 export { Parser } from './parser.js';
 export { Interp, COLORS, SHAPE_METHODS } from './interp.js';
-export type { LogEntry, ParamMeta } from './interp.js';
+export type { LogEntry, ParamMeta, AnimateMeta, AnimateLoop, AnimateEase } from './interp.js';
 export { Shape, FontValue, LayerValue, RangeValue, RandomValue, StructType, StructInstance, BUILTIN_LAYERS, Q, show, typename } from './values.js';
 export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
 export { threeMfBytes } from './threemf.js';
@@ -214,4 +214,63 @@ export function build(opts: BuildOptions): BuildResult {
   } finally {
     setQuality('normal');
   }
+}
+
+/** Evaluates normalized animation progress u in [0, 1] with loop shaping and easing. */
+export function evalAnimateProgress(u: number, loop: AnimateLoop, ease: AnimateEase): number {
+  const clamped = Math.max(0, Math.min(1, u));
+  const shaped = loop === 'bounce'
+    ? (clamped <= 0.5 ? clamped * 2 : (1 - clamped) * 2)
+    : clamped;
+  if (ease === 'in') return shaped * shaped;
+  if (ease === 'out') return 1 - (1 - shaped) * (1 - shaped);
+  if (ease === 'inOut') return shaped < 0.5 ? 2 * shaped * shaped : 1 - 2 * (1 - shaped) * (1 - shaped);
+  return shaped;
+}
+
+function parseQtyString(s: string): [number, string] | null {
+  const m = /^(-?\d+(?:\.\d+)?)(.*)$/.exec(s.trim());
+  if (!m) return null;
+  return [parseFloat(m[1]), m[2]];
+}
+
+/** Samples all animated params at normalized timeline progress u in [0, 1] as Forma define strings. */
+export function sampleAnimatedParams(paramMeta: Record<string, ParamMeta> | undefined, u: number): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!paramMeta) return out;
+  for (const [name, meta] of Object.entries(paramMeta)) {
+    if (!meta.animate || meta.min === undefined || meta.max === undefined) continue;
+    const lo = parseQtyString(meta.min);
+    const hi = parseQtyString(meta.max);
+    if (!lo || !hi) continue;
+    const t = evalAnimateProgress(u, meta.animate.loop, meta.animate.ease);
+    const v = lo[0] + (hi[0] - lo[0]) * t;
+    const rounded = Number(v.toFixed(4));
+    out[name] = `${Object.is(rounded, -0) ? 0 : rounded}${lo[1]}`;
+  }
+  return out;
+}
+
+/** Samples all animated params at a discrete frame index in [0, frameCount - 1]. */
+export function sampleAnimatedFrame(
+  paramMeta: Record<string, ParamMeta> | undefined,
+  frameIndex: number,
+  frameCount: number,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!paramMeta || frameCount <= 0) return out;
+  for (const [name, meta] of Object.entries(paramMeta)) {
+    if (!meta.animate || meta.min === undefined || meta.max === undefined) continue;
+    const lo = parseQtyString(meta.min);
+    const hi = parseQtyString(meta.max);
+    if (!lo || !hi) continue;
+    const u = meta.animate.loop === 'once'
+      ? (frameCount > 1 ? frameIndex / (frameCount - 1) : 0)
+      : (frameIndex / frameCount);
+    const t = evalAnimateProgress(u, meta.animate.loop, meta.animate.ease);
+    const v = lo[0] + (hi[0] - lo[0]) * t;
+    const rounded = Number(v.toFixed(4));
+    out[name] = `${Object.is(rounded, -0) ? 0 : rounded}${lo[1]}`;
+  }
+  return out;
 }

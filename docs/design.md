@@ -56,39 +56,38 @@ No `main()`, no boilerplate: a file with `Sphere(r: 10mm)` is already a model. `
 ## Errors
 
 - Always line and column (pointing at the start of the call or label), plain words, and a hint when possible.
-- "Did you mean" suggestions use the same algorithm in both engines (a port of Python's difflib), so the
-  wording is identical everywhere.
+- "Did you mean" suggestions use a TypeScript port of Python's difflib (`packages/core/src/difflib.ts`), so error
+  wording is identical across the CLI, Playground, and VSCode extension.
 - `assert(cond, "message")` lets model authors write their own checks (e.g. "won't fit the printer").
 - `--check` validates that the result is a closed (watertight) mesh before printing.
 
 ## The engine
 
-- **Written from scratch**, no CAD libraries. A mesh kernel like OpenSCAD's, not a B-rep kernel
-  (so no fillets on arbitrary edges or STEP export for now).
-- **CSG with BSP trees** (csg.js approach), n-way union, T-junction repair, quickhull for `Hull`,
-  ear clipping for polygons with holes.
+- **Single TypeScript engine + Manifold WASM.** `packages/core` is the single implementation used by the CLI (Node),
+  the website (Web Worker), and the VSCode extension. (An early Python prototype and pure-JS BSP CSG engine were
+  replaced once Manifold WASM landed.)
+- **Manifold WASM (`manifold-3d`)** powers fast, guaranteed-manifold 3D booleans, hulls, 2D offsets, slices,
+  projections, and Minkowski sums. It is a mesh kernel like OpenSCAD's, not a B-rep kernel — mesh-based `.fillet()`
+  and `.chamfer()` work on 2D shapes and 3D solids with edge selectors, while exact CAD fillets on arbitrary edges
+  and STEP export would require a B-rep kernel.
 - **2D is done with the 3D kernel**: 2D shapes are thin prisms (z 0..1), cutters stretched to z −1..2.
   One kernel, fewer bugs; `.extrude()` and `.revolve()` take the outline back out.
-- **Two implementations.** Python (`python/forma.py`) was written first as a readable reference.
-  TypeScript (`packages/core`) is the main engine because it runs everywhere: CLI (Node), the website
-  (Web Worker), and later a VSCode extension. Shared, language-agnostic tests keep them identical.
-  Speed is a known weak point of BSP CSG on heavy models (see roadmap).
 - **Quality levels** (`draft`, `normal`, `fine`) control segment counts instead of OpenSCAD's `$fn/$fa/$fs`.
 
 ## The website
 
-- Static, hosted on GitHub Pages, **no runtime dependencies**: own code editor (textarea + highlighting overlay),
-  own WebGL viewer, engine in a Web Worker, STL and 3MF writers.
+- Static, hosted on GitHub Pages, **minimal dependencies** (no UI framework): own code editor (textarea + highlighting
+  overlay), own WebGL viewer, the TypeScript + Manifold WASM engine in a Web Worker, and built-in STL/3MF/SVG/DXF exporters.
 - Sharing puts the model in the URL (deflate-compressed in the hash), so no server is needed.
 - `llms.txt` describes the language for AI tools.
-- Published only when all tests pass.
+- Published only when all core, golden, and Playwright browser smoke tests pass.
 
 ## Imports from other tools
 
-STL, OBJ (with MTL colours), SVG (paths, arcs, holes; text must be converted to outlines) and 3MF (with colours)
-can be imported, so Forma can build on models made elsewhere.
+STL, OBJ (with MTL colours), SVG (paths, arcs, holes; text must be converted to outlines), 3MF (with colours), and
+PNG/DAT/CSV heightmaps (via `Surface`) can be imported, so Forma can build on models and assets made elsewhere.
 
 ## Licensing
 
-The code belongs to the author. No open-source license is included on purpose.
+Forma is open-source under the **Apache License 2.0** (`LICENSE`).
 Using a Swift-like syntax does not require any license from Apple — Forma does not use Swift itself.

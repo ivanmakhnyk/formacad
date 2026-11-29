@@ -210,12 +210,23 @@ export interface InterpOptions {
   rawOverrides?: Map<string, string>;
 }
 
+export type AnimateLoop = 'cycle' | 'bounce' | 'once';
+export type AnimateEase = 'linear' | 'in' | 'out' | 'inOut';
+
+export interface AnimateMeta {
+  duration: number;
+  frames: number;
+  loop: AnimateLoop;
+  ease: AnimateEase;
+}
+
 export interface ParamMeta {
   type?: 'string';
   min?: string;
   max?: string;
   step?: string;
   options?: string[];
+  animate?: AnimateMeta;
 }
 
 export class Interp {
@@ -477,7 +488,56 @@ export class Interp {
           if (val.v < lo.v || val.v > hi.v) {
             throw new FormaError(`param '${name}' = ${show(val)} is outside ${show(lo)}...${show(hi)}`, pos);
           }
-          this.paramMeta.set(name, stepStr ? { min: show(lo), max: show(hi), step: stepStr } : { min: show(lo), max: show(hi) });
+          let animateMeta: AnimateMeta | undefined;
+          if (constraint.animate) {
+            const anim = constraint.animate as { pos: Pos; args: [string | null, Node, Pos][]; closure: Node | null };
+            if (anim.closure) throw new FormaError(`param '${name}': .animate() does not take a block`, anim.pos);
+            const allowed = ['duration', 'frames', 'loop', 'ease'];
+            const seen = new Set<string>();
+            let duration = 3;
+            let frames = 24;
+            let loop: AnimateLoop = 'cycle';
+            let ease: AnimateEase = 'linear';
+            for (const [lbl, expr, apos] of anim.args) {
+              if (!lbl) throw new FormaError(`param '${name}': .animate() expects named arguments (duration:, frames:, loop:, ease:)`, apos);
+              if (!allowed.includes(lbl)) {
+                throw new FormaError(`param '${name}': unknown .animate() option '${lbl}'${suggest(lbl, allowed)}`, apos);
+              }
+              if (seen.has(lbl)) throw new FormaError(`param '${name}': duplicate .animate() option '${lbl}'`, apos);
+              seen.add(lbl);
+              const av = this.eval(expr, env);
+              if (lbl === 'duration') {
+                if (!(av instanceof Q) || av.dim !== null || av.v <= 0) {
+                  throw new FormaError(`param '${name}': .animate(duration:) must be a positive number of seconds`, apos);
+                }
+                duration = av.v;
+              } else if (lbl === 'frames') {
+                if (!(av instanceof Q) || av.dim !== null || !Number.isInteger(av.v) || av.v < 2 || av.v > 600) {
+                  throw new FormaError(`param '${name}': .animate(frames:) must be a whole number from 2 to 600`, apos);
+                }
+                frames = av.v;
+              } else if (lbl === 'loop') {
+                const loops: AnimateLoop[] = ['cycle', 'bounce', 'once'];
+                if (!(av instanceof Enum) || !loops.includes(av.name as AnimateLoop)) {
+                  const hint = av instanceof Enum ? suggest(av.name, loops) : '';
+                  throw new FormaError(`param '${name}': .animate(loop:) must be .cycle, .bounce, or .once${hint}`, apos);
+                }
+                loop = av.name as AnimateLoop;
+              } else if (lbl === 'ease') {
+                const eases: AnimateEase[] = ['linear', 'in', 'out', 'inOut'];
+                if (!(av instanceof Enum) || !eases.includes(av.name as AnimateEase)) {
+                  const hint = av instanceof Enum ? suggest(av.name, eases) : '';
+                  throw new FormaError(`param '${name}': .animate(ease:) must be .linear, .in, .out, or .inOut${hint}`, apos);
+                }
+                ease = av.name as AnimateEase;
+              }
+            }
+            animateMeta = { duration, frames, loop, ease };
+          }
+          const meta: ParamMeta = { min: show(lo), max: show(hi) };
+          if (stepStr) meta.step = stepStr;
+          if (animateMeta) meta.animate = animateMeta;
+          this.paramMeta.set(name, meta);
         } else if (constraint.kind === 'options') {
           const opts = this.eval(constraint.expr, env);
           if (!isList(opts) || opts.length === 0) {

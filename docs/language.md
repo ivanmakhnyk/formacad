@@ -15,6 +15,7 @@ forma plate.forma -o plate.svg                         # writes 2D SVG (or .dxf)
 forma case.forma --layer Lid                           # export one named layer
 forma case.forma --export-layers out/ -o .3mf          # export all layers as separate files
 forma model.forma --preview model.png --preview-size 1200x900
+forma gear.forma --animate frames/ --frames 36         # render numbered PNG frames for .animate() params
 forma cup.forma -D height=120mm                        # override a param
 forma model.forma --watch                              # rebuild on file save
 forma model.forma --check --json                       # check only, JSON report
@@ -30,6 +31,7 @@ let wall = 2mm                                           // a value (cannot be c
 param height = 90mm                                      // a parameter; override with -D height=...
 param width  = 60mm in 20mm...150mm, step: 5mm           // optional min...max range & step for sliders
 param style  = .round in [.round, .square, .hex]         // optional list of choices → dropdown
+param angle  = 0deg in 0deg...360deg.animate(duration: 3) // optional .animate(...) for Playground & CLI frames
 
 Sphere(r: 10mm)                // every shape in the file becomes part of the model
 Box(width: 20mm, depth: 10mm, height: 5mm).at(x: 30mm)
@@ -37,6 +39,9 @@ Box(width: 20mm, depth: 10mm, height: 5mm).at(x: 30mm)
 
 - When `in min...max` (with optional `, step: ...`) or `in [...]` is omitted on a `param`, the playground infers slider bounds automatically from the default value.
 - Out-of-range defaults or `-D` overrides (or unit mismatches like `1mm...5deg`) are reported as build errors.
+- Adding `.animate(...)` to a ranged `param` enables animation in the Playground (Play/Pause/Scrub bar) and CLI (`--animate DIR` to export numbered PNG frames). Models without `.animate(...)` stay static with no animation UI.
+  - Options (all optional): `duration:` (seconds, default `3`), `frames:` (frame count, default `24`), `loop:` (`.cycle` | `.bounce` | `.once`, default `.cycle`), `ease:` (`.linear` | `.in` | `.out` | `.inOut`, default `.linear`).
+  - Normal builds (`forma model.forma`) always use the param's default value, so the static printable pose is preserved.
 
 ## Units
 

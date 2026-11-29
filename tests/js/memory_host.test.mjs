@@ -1,6 +1,6 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
-import { build, dxfText, isManifoldReady, MemoryHost, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
+import { build, dxfText, evalAnimateProgress, isManifoldReady, MemoryHost, sampleAnimatedFrame, sampleAnimatedParams, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
 import { renderPreviewPng } from '../../build/cli/src/preview.js';
 import { STD_DOCS } from '../../scripts/std-docs.mjs';
 
@@ -924,6 +924,62 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
     && !proj.report.ok && proj.report.error.message.includes('projective')
     && !unitless.report.ok && unitless.report.error.message.includes('length')
     && !tilt2d.report.ok && tilt2d.report.error.message.includes('2D shape'));
+}
+
+// ---- param .animate(...) ----
+{
+  const animDefault = build({
+    host, file: null,
+    source: `
+      param wall = 2mm in 1mm...5mm
+      param angle = 0deg in 0deg...360deg.animate()
+      param lid = 0deg in 0deg...90deg, step: 5deg.animate(duration: 2, frames: 30, loop: .bounce, ease: .inOut)
+      param shift = 0mm in (0mm...20mm)
+        .animate(duration: 4, loop: .once, ease: .out)
+      Box(size: 10mm).at(x: shift).rotate(z: angle + lid)
+    `,
+  });
+  const pm = animDefault.report.param_meta;
+  check('param .animate() populates param_meta.animate and keeps static default pose',
+    animDefault.report.ok && animDefault.report.watertight
+    && !pm.wall.animate
+    && pm.angle.animate?.duration === 3 && pm.angle.animate?.frames === 24 && pm.angle.animate?.loop === 'cycle' && pm.angle.animate?.ease === 'linear'
+    && pm.lid.step === '5deg' && pm.lid.animate?.duration === 2 && pm.lid.animate?.frames === 30 && pm.lid.animate?.loop === 'bounce' && pm.lid.animate?.ease === 'inOut'
+    && pm.shift.animate?.duration === 4 && pm.shift.animate?.loop === 'once' && pm.shift.animate?.ease === 'out'
+    && Math.abs(animDefault.report.bbox_mm.min[0] - (-5)) < 0.01,
+    JSON.stringify(animDefault.report.error ?? pm));
+
+  // Sampling helpers: cycle, bounce, once, easing
+  check('evalAnimateProgress handles cycle, bounce, and easing curves',
+    Math.abs(evalAnimateProgress(0.5, 'cycle', 'linear') - 0.5) < 1e-6
+    && Math.abs(evalAnimateProgress(0.5, 'bounce', 'linear') - 1) < 1e-6
+    && Math.abs(evalAnimateProgress(1, 'bounce', 'linear') - 0) < 1e-6
+    && Math.abs(evalAnimateProgress(0.5, 'cycle', 'in') - 0.25) < 1e-6
+    && Math.abs(evalAnimateProgress(0.5, 'cycle', 'out') - 0.75) < 1e-6
+    && Math.abs(evalAnimateProgress(0.5, 'cycle', 'inOut') - 0.5) < 1e-6);
+
+  const mid = sampleAnimatedParams(pm, 0.5);
+  check('sampleAnimatedParams interpolates unit-aware values and skips non-animated params',
+    !('wall' in mid) && mid.angle === '180deg' && mid.lid === '90deg' && mid.shift === '15mm',
+    JSON.stringify(mid));
+
+  const lastFrame = sampleAnimatedFrame(pm, 3, 4);
+  check('sampleAnimatedFrame wraps cycle/bounce cleanly and reaches max on once',
+    lastFrame.angle === '270deg' && lastFrame.shift === '20mm',
+    JSON.stringify(lastFrame));
+
+  // Error cases
+  const noRange = build({ host, file: null, source: 'param a = 0deg.animate()\nBox(size: 10mm)' });
+  const onOpts = build({ host, file: null, source: 'param s = .a in [.a, .b].animate()\nBox(size: 10mm)' });
+  const badOpt = build({ host, file: null, source: 'param a = 0deg in 0deg...90deg.animate(duraton: 2)\nBox(size: 10mm)' });
+  const badDur = build({ host, file: null, source: 'param a = 0deg in 0deg...90deg.animate(duration: -1)\nBox(size: 10mm)' });
+  const badLoop = build({ host, file: null, source: 'param a = 0deg in 0deg...90deg.animate(loop: .pingpong)\nBox(size: 10mm)' });
+  check('param .animate() reports clear errors for misuse',
+    !noRange.report.ok && noRange.report.error.message.includes('requires a range')
+    && !onOpts.report.ok && onOpts.report.error.message.includes('options list')
+    && !badOpt.report.ok && badOpt.report.error.message.includes("did you mean 'duration'")
+    && !badDur.report.ok && badDur.report.error.message.includes('positive number')
+    && !badLoop.report.ok && badLoop.report.error.message.includes('.cycle, .bounce, or .once'));
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
