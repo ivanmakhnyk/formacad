@@ -968,9 +968,13 @@ ${shell((() => {
 
   <h2 id="mcp">4. Or connect the built-in MCP server</h2>
   <p>Forma ships with a zero-dependency <strong>Model Context Protocol (MCP)</strong> server over stdio (<code>forma mcp</code>).
-  Add it to Claude Desktop, Claude Code, Cursor, VS Code, or Antigravity so the assistant can check models,
-  render PNG previews from any camera preset or custom viewpoint (with optional grid &amp; RGB axes), export STL/3MF/GLB/PDF,
-  convert OpenSCAD, and generate live Playground share links automatically:</p>
+  Once connected, your assistant can validate models, visually inspect PNG previews from any camera angle (with optional grid &amp; RGB axes),
+  export printable files, convert OpenSCAD, and generate live Playground share links automatically.</p>
+
+  <h3>Quick setup</h3>
+  <p><strong>Claude Code / terminal agents:</strong></p>
+${shell(`claude mcp add forma -- npx -y formacad mcp`)}
+  <p><strong>Claude Desktop, Cursor, Windsurf, Antigravity</strong> (or use <code>"servers"</code> in VS Code's <code>.vscode/mcp.json</code>):</p>
 ${shell(`{
   "mcpServers": {
     "forma": {
@@ -979,7 +983,20 @@ ${shell(`{
     }
   }
 }`)}
-  <p>Available MCP tools: <code>forma_check</code>, <code>forma_preview</code> (4-view or <code>iso</code>/<code>front</code>/<code>back</code>/<code>left</code>/<code>right</code>/<code>top</code>/<code>bottom</code> presets, custom <code>camera</code>/<code>target</code>/<code>fov</code>, <code>grid</code>/<code>grid_step</code>, <code>axes</code>), <code>forma_export</code>, <code>forma_share_link</code>, <code>forma_convert_scad</code>, and <code>forma_reference</code>.</p>
+  <p class="muted">Optional: add <code>"--root", "/path/to/models"</code> to <code>args</code> to restrict disk reads and exports to a single folder.</p>
+
+  <h3>Tools</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>forma_check</code></td><td>Build and validate <code>.forma</code> code or a file; returns exact mm dimensions, bbox, volume, watertightness, params, and line/column errors</td></tr>
+      <tr><td><code>forma_preview</code></td><td>Render a PNG preview (<code>4view</code> or <code>iso</code>/<code>iso_back</code>/<code>front</code>/<code>back</code>/<code>left</code>/<code>right</code>/<code>top</code>/<code>bottom</code>, custom <code>camera</code>/<code>target</code>/<code>fov</code>/<code>zoom</code>, <code>grid</code>/<code>grid_step</code>, <code>axes</code>, <code>background</code>) plus JSON metrics</td></tr>
+      <tr><td><code>forma_export</code></td><td>Write <code>.stl</code>, <code>.3mf</code>, <code>.glb</code>, <code>.gltf</code>, <code>.svg</code>, <code>.dxf</code>, 1:1 <code>.pdf</code>, per-layer files, or animated PNG frames to disk</td></tr>
+      <tr><td><code>forma_share_link</code></td><td>Encode a single- or multi-file project into a live Playground URL with interactive sliders</td></tr>
+      <tr><td><code>forma_convert_scad</code></td><td>Convert OpenSCAD <code>.scad</code> code or a file into editable Forma code</td></tr>
+      <tr><td><code>forma_reference</code></td><td>Fetch the language cheat sheet or any of the 8 built-in <code>std/*.forma</code> standard libraries</td></tr>
+    </tbody>
+  </table></div>
 </main>
 <script>
 document.getElementById('copy-llms').onclick = async function () {
