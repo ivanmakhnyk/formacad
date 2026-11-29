@@ -62,7 +62,9 @@ async function main() {
   check('viewport status becomes stale after edit with Auto off',
     await page.getAttribute('#view-status', 'data-state') === 'stale');
   await page.click('.menu > summary');
-  await page.click('[data-export="stl"]');
+  check('stale STL button is marked aria-disabled',
+    await page.getAttribute('[data-export="stl"]', 'aria-disabled') === 'true');
+  await page.click('[data-export="stl"]', { force: true });
   await page.waitForSelector('#toast:not([hidden])', { timeout: 5_000 });
   check('stale STL export is blocked with toast',
     (await page.innerText('#toast')).toLowerCase().includes('rebuild'));
