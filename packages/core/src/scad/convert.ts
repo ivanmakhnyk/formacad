@@ -61,10 +61,12 @@ const TEXT_SCALE = 1.34;
 const FORMA_KEYWORDS = ['let', 'param', 'component', 'func', 'struct', 'return', 'import', 'export', 'for', 'in',
   'if', 'else', 'true', 'false'];
 const FORMA_BUILTINS = ['Box', 'Circle', 'Cone', 'Cylinder', 'Difference', 'Extrude', 'Font', 'ForEach', 'Hull',
-  'Import', 'Intersection', 'Layer', 'Minkowski', 'Offset', 'Polygon', 'Polyhedron', 'Project', 'Random', 'Rect',
+  'Import', 'Intersection', 'Layer', 'Loft', 'Minkowski', 'Offset', 'Polygon', 'Polyhedron', 'Project', 'Random', 'Rect',
   'Revolve', 'Slice', 'Sphere', 'Surface', 'Text', 'Torus', 'Union', 'Cube', 'Group', 'Square',
-  'abs', 'acos', 'asin', 'assert', 'atan', 'atan2', 'ceil', 'concat', 'cos', 'cross', 'dot', 'exp', 'floor', 'log',
-  'log10', 'max', 'min', 'norm', 'pow', 'print', 'round', 'sign', 'sin', 'sqrt', 'stride', 'tan', 'pi', 'children', 'as'];
+  'abs', 'acos', 'asin', 'assert', 'atan', 'atan2', 'ceil', 'chr', 'concat', 'cos', 'cross', 'dot', 'exp', 'floor',
+  'isAngle', 'isArea', 'isBool', 'isLength', 'isList', 'isNumber', 'isShape', 'isString', 'isVolume',
+  'log', 'log10', 'max', 'min', 'norm', 'ord', 'pow', 'print', 'round', 'sign', 'sin', 'sqrt', 'stride', 'tan',
+  'typeOf', 'pi', 'children', 'as'];
 const FORMA_COLOR_NAMES = new Set(['white', 'black', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink',
   'brown', 'gray', 'grey', 'silver', 'gold']);
 
@@ -310,22 +312,16 @@ const HELPERS: Record<string, string[]> = {
     '    !(x == .undef || x == false || x == 0 || x == "" || x == [])',
     '}',
   ],
-  scadIsList: [
-    '// OpenSCAD is_list(): Forma has no type checks, so look at how the value prints',
-    'func scadIsList(x) {',
-    '    x != .undef && "\\(x)" != x && "\\(x)".startsWith("[")',
-    '}',
-  ],
-  scadIsNum: [
-    '// OpenSCAD is_num(): not undef, a bool, text or a list',
-    'func scadIsNum(x) {',
-    '    !(x == .undef || x == true || x == false || "\\(x)" == x || "\\(x)".startsWith("["))',
+  scadChr: [
+    '// OpenSCAD chr(): accepts a code point or a list of code points',
+    'func scadChr(x) {',
+    '    isList(x) ? x.map { c in chr(c) }.join("") : chr(x)',
     '}',
   ],
   scadRotateAny: [
     '// OpenSCAD rotate(a) where a may be a number (around Z) or a list [x, y, z]',
     'func scadRotateAny(a) {',
-    '    scadIsList(a) ? scadRotate(a.count > 0 ? a[0] : 0, a.count > 1 ? a[1] : 0, a.count > 2 ? a[2] : 0)',
+    '    isList(a) ? scadRotate(a.count > 0 ? a[0] : 0, a.count > 1 ? a[1] : 0, a.count > 2 ? a[2] : 0)',
     '        : scadRotate(0, 0, a)',
     '}',
   ],
@@ -546,6 +542,7 @@ class FileConv {
   private fileOf = new Map<Stmt, string>();
   private libsUsed: { alias: string; lib: LibOut }[] = [];
   private segName: string | null = null;
+  private timeName: string | null = null;
 
   constructor(public c: Converter, private key: string, private isLib: boolean, private outFile: string) {
     this.file = displayName(key);
@@ -1462,14 +1459,14 @@ class FileConv {
         const f = a.get('file');
         if (!f || f.k !== 'str') { this.err('import() needs a file name in quotes', s.pos); return []; }
         const ext = f.v.split('.').pop()!.toLowerCase();
-        if (!['stl', 'obj', '3mf', 'svg'].includes(ext)) {
-          this.err(`import("${f.v}"): Forma can import STL, OBJ, 3MF and SVG files, not .${ext}`, s.pos);
+        if (!['stl', 'obj', '3mf', 'svg', 'dxf'].includes(ext)) {
+          this.err(`import("${f.v}"): Forma can import STL, OBJ, 3MF, SVG and DXF files, not .${ext}`, s.pos);
           return [];
         }
         const name = f.v.replace(/\\/g, '/').split('/').pop()!;
         this.warn(`imports the file "${name}": add it to the Playground (drag it onto the editor) before building`, s.pos);
         const center = this.isTrue(a.get('center')) ? ', center: true' : '';
-        return [this.exprPiece(`Import(${fmtStr(name)}${center})`, false, ext === 'svg')];
+        return [this.exprPiece(`Import(${fmtStr(name)}${center})`, false, ext === 'svg' || ext === 'dxf')];
       }
       case 'surface':
         this.err('surface() is not converted yet; Forma has Surface() with different options', s.pos);
@@ -1775,7 +1772,7 @@ class FileConv {
     }
     if (ty === 'unknown' && ang.k !== 'vec') {
       // a number or a list, only known when the model runs
-      this.helpers.add('scadRotate'); this.helpers.add('scadIsList'); this.helpers.add('scadRotateAny');
+      this.helpers.add('scadRotate'); this.helpers.add('scadRotateAny');
       return { ...p, tail: p.tail + `.transform(matrix: scadRotateAny(${this.ex(ang, scope)[0]}))` };
     }
     let items: string[];
@@ -2068,7 +2065,17 @@ class FileConv {
       case '$fn': return ['0', P.post];
       case '$fa': return ['12', P.post];
       case '$fs': return ['2', P.post];
-      case '$t': this.warnOnce('$t', '$t (animation time) is treated as 0', pos); return ['0', P.post];
+      case '$t':
+        if (this.isLib) {
+          this.warnOnce('$t', '$t (animation time) in a library is treated as 0', pos);
+          return ['0', P.post];
+        }
+        if (this.timeName === null) {
+          this.timeName = this.alloc(this.fileScope, 't');
+          this.paramLines.push(`param ${this.timeName} = 0 in 0...1.animate()`);
+          this.c.params.push(this.timeName);
+        }
+        return [this.timeName, P.post];
       case '$preview': return ['false', P.post];
       case '$children':
         if (scope.inModule()) return ['children.count', P.post];
@@ -2305,24 +2312,36 @@ class FileConv {
         return [`${wrap(A(0), P.range)} == .undef`, P.cmp];
       case 'is_list':
         need(1);
-        this.helpers.add('scadIsList');
-        return [`scadIsList(${A(0)[0]})`, P.post];
+        return [`isList(${A(0)[0]})`, P.post];
       case 'is_num':
         need(1);
-        this.helpers.add('scadIsNum');
-        return [`scadIsNum(${A(0)[0]})`, P.post];
+        return [`isNumber(${A(0)[0]})`, P.post];
       case 'is_string':
         need(1);
-        return [`"\\(${A(0)[0]})" == ${wrap(A(0), P.cmp)}`, P.cmp];
+        return [`isString(${A(0)[0]})`, P.post];
       case 'is_bool':
         need(1);
-        return [`(${A(0)[0]} == true || ${A(0)[0]} == false)`, P.post];
+        return [`isBool(${A(0)[0]})`, P.post];
       case 'is_function':
         need(1);
         return ['false', P.post];
+      case 'chr': {
+        need(1);
+        if (args.length === 1) {
+          const t = this.ty(args[0].e, scope);
+          if (t === 'num') return [`chr(${A(0)[0]})`, P.post];
+          if (t === 'list') return [`${wrap(A(0), P.post)}.map { c in chr(c) }.join("")`, P.post];
+          this.helpers.add('scadChr');
+          return [`scadChr(${A(0)[0]})`, P.post];
+        }
+        return [`[${args.map((_, i) => A(i)[0]).join(', ')}].map { c in chr(c) }.join("")`, P.post];
+      }
+      case 'ord':
+        need(1);
+        return [`ord(${A(0)[0]})`, P.post];
       case 'version': return ['[2021, 1, 0]', P.post];
       case 'version_num': return ['20210100', P.post];
-      case 'chr': case 'ord': case 'search': case 'textmetrics': case 'fontmetrics':
+      case 'search': case 'textmetrics': case 'fontmetrics':
       case 'parent_module': case 'import': case 'object': case 'has_key':
         this.err(`uses ${name}(), which Forma doesn't have yet`, e.pos);
         return ['0', P.post];

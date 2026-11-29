@@ -1268,6 +1268,33 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
       === JSON.stringify(['https://h.com/a/MCAD/gears.scad', 'https://raw.githubusercontent.com/openscad/MCAD/master/gears.scad']));
   check('scanIncludes skips comments', JSON.stringify(scanIncludes('// include <x.scad>\nuse <y.scad>').map((i) => i.path)) === '["y.scad"]');
   check('fetch failure explains CORS', fetchFailureReason('https://a.com/m.scad', null).includes('CORS'));
+
+  // Upgraded converter features: $t -> .animate(), chr/ord, native is_list/is_num/is_string/is_bool, DXF import
+  const upg = convertScad({
+    main: 'upg.scad',
+    files: {
+      'upg.scad': [
+        'assert(is_list([1, 2]) && is_num(5) && is_string("hi") && is_bool(true));',
+        'assert(chr(65) == "A" && chr([72, 105]) == "Hi" && ord("A") == 65);',
+        'rotate([0, 0, 360 * $t]) cube(10);',
+      ].join('\n'),
+    },
+  });
+  const upgBuilt = upg.ok ? build({ host: inProject(upg.files), file: '/project/upg.forma' }) : null;
+  check('convertScad emits native isList/isNumber/isString/isBool, chr/ord, and $t -> .animate()',
+    upg.ok
+    && upg.files['upg.forma'].includes('isList(')
+    && upg.files['upg.forma'].includes('isNumber(')
+    && upg.files['upg.forma'].includes('isString(')
+    && upg.files['upg.forma'].includes('isBool(')
+    && upg.files['upg.forma'].includes('.animate()')
+    && upgBuilt?.report.ok && upgBuilt.report.param_meta?.t?.animate?.loop === 'cycle',
+    JSON.stringify(upg.issues.length ? upg.issues : upgBuilt?.report.error ?? upg.files['upg.forma']));
+
+  const dxfScad = convertScad({ main: 'cut.scad', files: { 'cut.scad': 'linear_extrude(5) import("part.dxf", center = true);' } });
+  check('convertScad supports import("*.dxf") as 2D shape',
+    dxfScad.ok && dxfScad.files['cut.forma'].includes('Import("part.dxf", center: true)'),
+    JSON.stringify(dxfScad.issues));
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

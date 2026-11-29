@@ -51,22 +51,25 @@ packages/core/src/
   std.ts                 built-in std/*.forma loader (packages/core/std/)
   manifold.ts            Manifold WASM geometry backend
   geometry.ts bevel.ts   mesh utilities, T-junction repair, watertight check, fillets/chamfers, STL
+  modeling.ts            high-level 3D ops: .shell(wall:, open:), Loft, and .sweep(path:)
   ttf.ts                 TrueType font parser (bundled Roboto Regular/Bold + custom .ttf)
   surface.ts             PNG/DAT heightmap decoder and watertight Surface mesh builder
-  threemf.ts export2d.ts 3MF (with colours), 2D SVG/DXF exporters
-  importers.ts           STL, OBJ(+MTL), SVG, 3MF readers (xml.ts, inflate.ts for zip)
+  threemf.ts gltf.ts     3MF (with colours) and static glTF 2.0 / binary GLB exporters
+  export2d.ts            2D SVG, DXF (R12), and 1:1 mm PDF exporters
+  importers.ts           STL, OBJ(+MTL), SVG, DXF, 3MF readers (xml.ts, inflate.ts for zip)
+  scad/                  OpenSCAD (.scad) → Forma converter (parser.ts, convert.ts, sources.ts, colors.ts)
   errors.ts difflib.ts   errors with positions and "did you mean" hints
   host.ts                file access abstraction (Node files, or MemoryHost in the browser)
   index.ts               public API: build({host, file, source?, defines?, quality?, layer?}) → {report, polys, layers}
 packages/cli/src/        Node CLI (forma.ts) + 4-view PNG preview renderer (preview.ts)
-packages/web/src/        website: app.ts, editor.ts (own textarea-overlay editor + highlight.ts),
-                         viewer.ts (WebGL), worker.ts (engine in a Web Worker), exporters.ts (STL, 3MF),
-                         share.ts (model compressed into the URL hash), markdown.ts (docs pages)
+packages/web/src/        website: app.ts, openscad.ts, editor.ts (textarea-overlay + highlight.ts),
+                         viewer.ts (WebGL + section plane + ruler), worker.ts (engine in a Web Worker),
+                         exporters.ts (STL, 3MF, GLB), share.ts (URL hash), markdown.ts (docs pages)
 packages/web/site/       static files and style.css
 packages/vscode/         VSCode extension: grammar, diagnostics, autocompletion, 3D WebGL preview, export
 scripts/                 build-site.mjs (site, libraries, examples manifest, llms.txt), std-docs.mjs, serve.mjs, render-thumbnails.mjs
 examples/                example models; lib/ = fastener library; assets/ = files to import
-tests/                   run_tests.mjs, golden.json, errors/, js/ (API), web/ (Playwright smoke tests, run in CI before Pages deploy)
+tests/                   run_tests.mjs, golden.json, errors/, scad/ (OpenSCAD converter), js/ (API), web/ (Playwright smoke tests, run in CI before Pages deploy)
 ```
 
 ## How 2D works inside

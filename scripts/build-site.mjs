@@ -365,9 +365,9 @@ page({
     <div class="card"><span class="icon">📏</span><h3>Real units</h3><p><code>25mm</code>, <code>45deg</code>, <code>mm²</code>. Adding a length to an angle is an error, not a silent bug.</p></div>
     <div class="card"><span class="icon">🧩</span><h3>Readable by design</h3><p>Named arguments, components and familiar Swift-like syntax. <code>.at()</code> and <code>.rotate()</code> work in any order.</p></div>
     <div class="card"><span class="icon">🤖</span><h3>Made for AI too</h3><p>Errors with line, column and a fix hint, a JSON report and a compact reference that fits in a prompt.</p></div>
-    <div class="card"><span class="icon">🎛️</span><h3>Parameters → sliders</h3><p>Every <code>param</code> becomes a slider or dropdown (with optional <code>in min...max, step:</code> or <code>in [...]</code>).</p></div>
-    <div class="card"><span class="icon">📦</span><h3>Import anything</h3><p>STL, OBJ, 3MF from your slicer, SVG outlines, and PNG heightmaps (<code>Surface</code>) — ready for booleans.</p></div>
-    <div class="card"><span class="icon">🖨️</span><h3>Watertight meshes</h3><p>Manifold-guaranteed closed meshes. Export STL, 3MF with colours, or 2D SVG/DXF — in browser, CLI, or VSCode.</p></div>
+    <div class="card"><span class="icon">🎛️</span><h3>Parameters → sliders</h3><p>Every <code>param</code> becomes a slider or dropdown (with optional <code>in min...max, step:</code>, <code>in [...]</code>, and <code>.animate()</code>).</p></div>
+    <div class="card"><span class="icon">📦</span><h3>Import anything</h3><p>STL, OBJ, 3MF from your slicer, SVG &amp; DXF outlines, PNG heightmaps (<code>Surface</code>), and OpenSCAD <code>.scad</code> files.</p></div>
+    <div class="card"><span class="icon">🖨️</span><h3>Watertight meshes</h3><p>Manifold-guaranteed closed meshes. Export STL, 3MF with colours, GLB/glTF, or 2D SVG/DXF/1:1 PDF — in browser, CLI, or VSCode.</p></div>
   </div>
 </section>
 
