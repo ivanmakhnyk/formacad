@@ -2,7 +2,7 @@
   "name": "forma-vscode",
   "displayName": "Forma CAD",
   "description": "Syntax highlighting, live errors, autocompletion, 3D WebGL preview, and STL/3MF/GLB/SVG/DXF/PDF export for Forma (.forma) 3D models.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "ivanmakhnyk",
   "license": "Apache-2.0",
   "repository": {
