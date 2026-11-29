@@ -5,6 +5,10 @@ import { FormaError, Pos } from './errors.js';
 import { makePoly, Poly, Vec3 } from './geometry.js';
 import { inflateRaw } from './inflate.js';
 
+export const MAX_SURFACE_PNG_DIM = 4096;
+export const MAX_SURFACE_PNG_PIXELS = 4096 * 4096;
+export const MAX_SURFACE_GRID_CELLS = 1_000_000;
+
 export interface HeightGrid {
   width: number;  // columns (X)
   height: number; // rows (Y)
@@ -50,7 +54,14 @@ export function decodePngGray(bytes: Uint8Array, pos: Pos | null = null): Height
     }
     p = bodyEnd + 4; // skip CRC
   }
-  if (!width || !height || !idats.length) throw new FormaError('Surface: PNG is missing image data', pos);
+  if (!width || !height) throw new FormaError('Surface: PNG is missing image header', pos);
+  if (width < 2 || height < 2) {
+    throw new FormaError(`Surface: PNG must be at least 2x2 pixels (got ${width}x${height})`, pos);
+  }
+  if (width > MAX_SURFACE_PNG_DIM || height > MAX_SURFACE_PNG_DIM || width * height > MAX_SURFACE_PNG_PIXELS) {
+    throw new FormaError(`Surface: PNG resolution ${width}x${height} exceeds the ${MAX_SURFACE_PNG_DIM}px limit — resize the image first`, pos);
+  }
+  if (!idats.length) throw new FormaError('Surface: PNG is missing image data', pos);
   if (interlace !== 0) throw new FormaError('Surface: interlaced PNGs are not supported — re-save as non-interlaced PNG', pos);
   if (bitDepth !== 8 && bitDepth !== 16) throw new FormaError(`Surface: unsupported PNG bit depth ${bitDepth} (use 8-bit or 16-bit PNG)`, pos);
 
@@ -135,6 +146,9 @@ export function parseHeightText(text: string, pos: Pos | null = null): HeightGri
   }
   const width = rows[0].length;
   const height = rows.length;
+  if (width * height > MAX_SURFACE_GRID_CELLS) {
+    throw new FormaError(`Surface: height grid ${width}x${height} exceeds the ${MAX_SURFACE_GRID_CELLS.toLocaleString('en')} cell limit`, pos);
+  }
   const data = new Float32Array(width * height);
   for (let r = 0; r < height; r++) {
     if (rows[r].length !== width) {

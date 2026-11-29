@@ -735,5 +735,62 @@ const { BuildRevisionTracker } = await import('../../build/web/src/revision.js')
   check('revision tracker allows export after quality rebuild', rev.isCurrent());
 }
 
+// Playground asset validation for PNG, DAT, CSV (Surface) & resolution limits
+const { validateDroppedAsset, snippetForAsset } = await import('../../build/web/src/assets.js');
+{
+  // Helper to build minimal PNG header bytes (signature + IHDR)
+  const makePngHeader = (w, h, bitDepth = 8, colorType = 0, interlace = 0) => {
+    const buf = new Uint8Array(33);
+    buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(8, 13, false);
+    buf.set([0x49, 0x48, 0x44, 0x52], 12); // IHDR
+    dv.setUint32(16, w, false);
+    dv.setUint32(20, h, false);
+    buf[24] = bitDepth;
+    buf[25] = colorType;
+    buf[28] = interlace;
+    return buf;
+  };
+  const enc = new TextEncoder();
+
+  const okPng = validateDroppedAsset('photo.png', makePngHeader(128, 64));
+  check('asset validator accepts valid PNG with dimensions', okPng.ok && okPng.kind === 'surface' && okPng.info === '128×64 px', JSON.stringify(okPng));
+
+  const bigPng = validateDroppedAsset('huge.png', makePngHeader(5000, 5000));
+  check('asset validator rejects oversized PNG (>4096px)', !bigPng.ok && bigPng.error.includes('4096'), JSON.stringify(bigPng));
+
+  const interlacedPng = validateDroppedAsset('adam7.png', makePngHeader(64, 64, 8, 2, 1));
+  check('asset validator rejects interlaced PNG', !interlacedPng.ok && interlacedPng.error.includes('interlaced'), JSON.stringify(interlacedPng));
+
+  const badPng = validateDroppedAsset('fake.png', enc.encode('not a png at all'));
+  check('asset validator rejects corrupt PNG', !badPng.ok && badPng.error.includes('not a valid PNG'), JSON.stringify(badPng));
+
+  const okCsv = validateDroppedAsset('terrain.csv', enc.encode('# comment\n0, 1, 2\n1, 3, 2\n0, 1, 0\n'));
+  check('asset validator accepts valid CSV height grid', okCsv.ok && okCsv.kind === 'surface' && okCsv.info === '3×3 grid', JSON.stringify(okCsv));
+
+  const okDat = validateDroppedAsset('hill.dat', enc.encode('0 1\n2 3\n'));
+  check('asset validator accepts valid DAT height grid', okDat.ok && okDat.kind === 'surface' && okDat.info === '2×2 grid', JSON.stringify(okDat));
+
+  const badCsv = validateDroppedAsset('bad.csv', enc.encode('1, 2, 3\n4, nope, 6\n'));
+  check('asset validator rejects non-numeric CSV', !badCsv.ok && badCsv.error.includes('non-numeric'), JSON.stringify(badCsv));
+
+  const raggedDat = validateDroppedAsset('ragged.dat', enc.encode('1 2 3\n4 5\n'));
+  check('asset validator rejects ragged DAT grid', !raggedDat.ok && raggedDat.error.includes('columns'), JSON.stringify(raggedDat));
+
+  const pngSnip = snippetForAsset('photo.png');
+  const csvSnip = snippetForAsset('terrain.csv');
+  check('snippetForAsset generates Surface snippets for PNG/CSV',
+    pngSnip?.label === 'insert Surface' && pngSnip.code.startsWith('Surface("photo.png"')
+    && csvSnip?.label === 'insert Surface' && csvSnip.code.includes('depth:'));
+
+  // Core Surface PNG resolution limit check
+  const hugeHost = new MemoryHost({ '/project/huge.png': makePngHeader(5000, 5000) }, '/project/');
+  const hugeSurf = build({ host: hugeHost, file: null, source: 'Surface("huge.png", width: 50mm, height: 3mm, base: 1mm)' });
+  check('core Surface rejects oversized PNG (>4096px)',
+    !hugeSurf.report.ok && hugeSurf.report.error.message.includes('4096'),
+    JSON.stringify(hugeSurf.report.error));
+}
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

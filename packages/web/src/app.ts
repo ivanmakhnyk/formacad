@@ -7,6 +7,7 @@ import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
 import { decodeProject, encodeProject } from './share.js';
 import { escapeHtml } from './highlight.js';
 import { BuildRevisionTracker } from './revision.js';
+import { snippetForAsset, validateDroppedAsset } from './assets.js';
 
 interface ExampleInfo { id: string; title: string; description: string; main: string; image?: string }
 interface Manifest { examples: ExampleInfo[]; library: string[] }
@@ -239,11 +240,19 @@ class Playground {
 
   private renderFiles(): void {
     const own = [...this.files.keys()].filter((p) => !TEXT_EXT.test(p));
-    const rows = own.map((p) => `<li><code>${escapeHtml(p)}</code> <button class="link" data-insert="${escapeHtml(p)}">insert Import</button>`
-      + ` <button class="link danger" data-remove="${escapeHtml(p)}">remove</button></li>`);
-    const lib = this.manifest.library.map((p) => `<li class="builtin"><code>${escapeHtml(p)}</code>`
-      + (p.endsWith('.forma') ? ` <button class="link" data-insert-lib="${escapeHtml(p)}">insert import</button>` : ` <button class="link" data-insert="${escapeHtml(p)}">insert Import</button>`) + '</li>');
-    $('#files').innerHTML = `<ul class="file-list">${rows.join('') || '<li class="muted">No files yet. Drop STL, OBJ, 3MF or SVG files anywhere on the page.</li>'}</ul>`
+    const rows = own.map((p) => {
+      const snip = snippetForAsset(p);
+      return `<li><code>${escapeHtml(p)}</code>`
+        + (snip ? ` <button class="link" data-insert="${escapeHtml(p)}">${escapeHtml(snip.label)}</button>` : '')
+        + ` <button class="link danger" data-remove="${escapeHtml(p)}">remove</button></li>`;
+    });
+    const lib = this.manifest.library.map((p) => {
+      const snip = p.endsWith('.forma') ? null : snippetForAsset(p);
+      return `<li class="builtin"><code>${escapeHtml(p)}</code>`
+        + (p.endsWith('.forma') ? ` <button class="link" data-insert-lib="${escapeHtml(p)}">insert import</button>`
+          : snip ? ` <button class="link" data-insert="${escapeHtml(p)}">${escapeHtml(snip.label)}</button>` : '') + '</li>';
+    });
+    $('#files').innerHTML = `<ul class="file-list">${rows.join('') || '<li class="muted">No files yet. Drop .forma, STL, OBJ, 3MF, SVG, TTF, PNG, DAT or CSV files anywhere on the page.</li>'}</ul>`
       + `<div class="muted small">Built-in files, available to every project:</div><ul class="file-list">${lib.join('')}</ul>`;
   }
 
@@ -697,7 +706,8 @@ class Playground {
         this.renderFiles();
         this.build();
       } else if (t.dataset.insert) {
-        this.editor.insertAtCursor(`Import("${t.dataset.insert}")`);
+        const snip = snippetForAsset(t.dataset.insert);
+        if (snip) this.editor.insertAtCursor(snip.code);
       } else if (t.dataset.insertLib) {
         const lib = t.dataset.insertLib;
         const alias = lib.replace(/\.forma$/, '').split('/').pop()!.replace(/\W/g, '_');
@@ -716,16 +726,29 @@ class Playground {
       depth = 0;
       document.body.classList.remove('dropping');
       const list = Array.from(e.dataTransfer?.files ?? []);
+      let addedAsset = false;
       for (const f of list) {
-        const ext = f.name.toLowerCase().split('.').pop();
-        if (ext === 'forma') this.addFile(f.name, await f.text());
-        else if (['stl', 'obj', 'mtl', '3mf', 'svg', 'ttf'].includes(ext ?? '')) {
-          this.addFile(f.name, new Uint8Array(await f.arrayBuffer()));
-          if (ext === 'ttf') this.toast(`Added ${f.name}. Use it with Font("${f.name}") — see the Files panel.`);
-          else if (ext !== 'mtl') this.toast(`Added ${f.name}. Use it with Import("${f.name}") — see the Files panel.`);
-        } else this.toast(`${f.name}: only .forma, .stl, .obj, .mtl, .3mf, .svg and .ttf files can be added`);
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const res = validateDroppedAsset(f.name, bytes);
+        if (!res.ok) {
+          this.toast(res.error);
+          continue;
+        }
+        if (res.kind === 'forma') {
+          this.addFile(f.name, new TextDecoder().decode(bytes));
+        } else {
+          this.addFile(f.name, bytes);
+          addedAsset = true;
+          if (res.kind === 'surface') {
+            this.toast(`Added ${f.name} (${res.info}). Use it with Surface("${f.name}", ...) — see the Files panel.`);
+          } else if (res.kind === 'font') {
+            this.toast(`Added ${f.name}. Use it with Font("${f.name}") — see the Files panel.`);
+          } else if (res.kind === 'import') {
+            this.toast(`Added ${f.name}. Use it with Import("${f.name}") — see the Files panel.`);
+          }
+        }
       }
-      if (list.length) $<HTMLDetailsElement>('#files-panel').open = true;
+      if (addedAsset) $<HTMLDetailsElement>('#files-panel').open = true;
     });
     window.addEventListener('hashchange', async () => {
       if (location.hash.startsWith('#p=')) {
