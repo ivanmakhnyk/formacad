@@ -8,6 +8,8 @@ import { inflateRaw } from './inflate.js';
 export const MAX_SURFACE_PNG_DIM = 4096;
 export const MAX_SURFACE_PNG_PIXELS = 4096 * 4096;
 export const MAX_SURFACE_GRID_CELLS = 1_000_000;
+export const MAX_SURFACE_MESH_RES = 400;
+export const MAX_SURFACE_MESH_CELLS = 160_000;
 
 export interface HeightGrid {
   width: number;  // columns (X)

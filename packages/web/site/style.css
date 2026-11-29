@@ -408,6 +408,11 @@ body.dropping::after {
   font-size: 20px; font-weight: 600; color: var(--accent); pointer-events: none;
 }
 
+.dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 20px 22px; max-width: 420px; box-shadow: var(--shadow); }
+.dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.dialog p { margin: 0 0 16px; font-size: 14.5px; line-height: 1.5; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
 /* embedded playground (home page demo) */
 body.embed .site-header, body.embed .hide-embed { display: none !important; }
 body.embed .open-full { display: inline-flex !important; }

@@ -170,6 +170,7 @@ page({
   <section class="pane view-pane">
     <div class="pane-bar">
       <button class="btn primary" id="run" title="Build the model (Ctrl+Enter)">▶ Run</button>
+      <button class="btn" id="cancel-build" hidden title="Cancel the running build">✕ Cancel</button>
       <label class="auto-label" title="Rebuild while you type"><input type="checkbox" id="auto" checked> Auto</label>
       <select id="quality" aria-label="Quality" class="hide-embed" title="Smoothness of round shapes">
         <option value="draft">Draft</option><option value="normal" selected>Normal</option><option value="fine">Fine</option>
@@ -183,7 +184,7 @@ page({
           <button data-export="3mf">3MF<small>Keeps colours, for multi-colour printing</small></button>
           <button data-export="svg">SVG<small>2D outline in mm, for laser cutters</small></button>
           <button data-export="dxf">DXF<small>2D CAD outline in mm (AutoCAD R12)</small></button>
-          <button data-export="png">PNG<small>Picture of the current view</small></button>
+          <button data-export="png">PNG<small>Screenshot of current viewport</small></button>
           <button data-export="forma">.forma<small>The code of the open file</small></button>
         </div>
       </details>
@@ -207,7 +208,17 @@ page({
     </div>
   </section>
 </main>
-<div id="toast" class="toast" hidden></div>`,
+<div id="toast" class="toast" hidden></div>
+<dialog id="conflict-dialog" class="dialog">
+  <form method="dialog">
+    <p id="conflict-message"></p>
+    <div class="dialog-actions">
+      <button class="btn primary" value="replace">Replace</button>
+      <button class="btn" value="keep">Keep both</button>
+      <button class="btn" value="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>`,
   scripts: `<script>
   (function () {
     var q = location.search.replace(/[?&]embed=1/, '').replace(/^&/, '?');

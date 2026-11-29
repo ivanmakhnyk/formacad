@@ -56,9 +56,12 @@ async function main() {
 
   await page.goto(BASE + 'play.html?example=pencil_cup');
   await page.waitForFunction(READY, undefined, { timeout: 60_000 });
-  // Disable Auto, edit source, verify stale state blocks STL export until Run
+  // Disable Auto, edit source, verify stale state blocks STL export until Run,
+  // URL ?example= is cleared so refresh preserves autosave, and slider syncs with edited default
   await page.uncheck('#auto');
   await edit('param height = 90mm', 'param height = 100mm');
+  check('editing an example clears ?example= from URL for autosave',
+    !new URL(page.url()).searchParams.has('example'));
   check('viewport status becomes stale after edit with Auto off',
     await page.getAttribute('#view-status', 'data-state') === 'stale');
   await page.click('.menu > summary');
@@ -72,6 +75,8 @@ async function main() {
   await page.waitForFunction(READY, undefined, { timeout: 60_000 });
   check('viewport status returns to ready after Run',
     await page.getAttribute('#view-status', 'data-state') === 'ready');
+  check('parameter slider thumb syncs with edited default in code',
+    await page.evaluate(() => document.querySelector('input[data-param="height"]')?.value) === '100');
   await page.check('#auto');
 
   await page.evaluate(() => {

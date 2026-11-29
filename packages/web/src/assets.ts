@@ -1,7 +1,8 @@
 // Playground asset validation (file size, PNG header/resolution limits, DAT/CSV grid validation)
 // and editor snippet generation for dropped project files.
 
-export const MAX_ASSET_BYTES = 16 * 1024 * 1024; // 16 MB
+export const MAX_ASSET_BYTES = 16 * 1024 * 1024; // 16 MB per file
+export const MAX_PROJECT_ASSET_BYTES = 32 * 1024 * 1024; // 32 MB total project budget
 export const MAX_PNG_DIM = 4096;
 export const MAX_PNG_PIXELS = 4096 * 4096;
 export const MAX_GRID_CELLS = 250_000;
@@ -90,7 +91,11 @@ function validateHeightGrid(name: string, bytes: Uint8Array): AssetValidationRes
   return { ok: true, kind: 'surface', info: `${cols}×${rows} grid` };
 }
 
-export function validateDroppedAsset(name: string, bytes: Uint8Array): AssetValidationResult {
+export function validateDroppedFileMeta(
+  name: string,
+  size: number,
+  currentProjectBytes = 0,
+): { ok: true } | { ok: false; error: string } {
   const ext = name.toLowerCase().split('.').pop() ?? '';
   if (!(ALLOWED_DROP_EXTS as readonly string[]).includes(ext)) {
     return {
@@ -98,12 +103,36 @@ export function validateDroppedAsset(name: string, bytes: Uint8Array): AssetVali
       error: `${name}: only .forma, .stl, .obj, .mtl, .3mf, .svg, .ttf, .png, .dat and .csv files can be added`,
     };
   }
-  if (bytes.byteLength === 0) {
+  if (size <= 0) {
     return { ok: false, error: `${name}: file is empty` };
   }
-  if (bytes.byteLength > MAX_ASSET_BYTES) {
+  if (size > MAX_ASSET_BYTES) {
     return { ok: false, error: `${name}: file exceeds the ${MAX_ASSET_BYTES / (1024 * 1024)} MB limit` };
   }
+  if (currentProjectBytes + size > MAX_PROJECT_ASSET_BYTES) {
+    return {
+      ok: false,
+      error: `${name}: adding this file exceeds the ${MAX_PROJECT_ASSET_BYTES / (1024 * 1024)} MB total project asset limit`,
+    };
+  }
+  return { ok: true };
+}
+
+export function uniqueFilename(name: string, existing: Iterable<string>): string {
+  const set = existing instanceof Set ? existing : new Set(existing);
+  if (!set.has(name)) return name;
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : '';
+  let n = 2;
+  while (set.has(`${stem}_${n}${ext}`)) n++;
+  return `${stem}_${n}${ext}`;
+}
+
+export function validateDroppedAsset(name: string, bytes: Uint8Array, currentProjectBytes = 0): AssetValidationResult {
+  const meta = validateDroppedFileMeta(name, bytes.byteLength, currentProjectBytes);
+  if (!meta.ok) return meta;
+  const ext = name.toLowerCase().split('.').pop() ?? '';
   if (ext === 'forma') return { ok: true, kind: 'forma' };
   if (ext === 'png') return validatePng(name, bytes);
   if (ext === 'dat' || ext === 'csv') return validateHeightGrid(name, bytes);

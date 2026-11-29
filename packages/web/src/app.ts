@@ -7,7 +7,7 @@ import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
 import { decodeProject, encodeProject } from './share.js';
 import { escapeHtml } from './highlight.js';
 import { BuildRevisionTracker, deriveViewportState } from './revision.js';
-import { snippetForAsset, validateDroppedAsset } from './assets.js';
+import { snippetForAsset, uniqueFilename, validateDroppedAsset, validateDroppedFileMeta } from './assets.js';
 
 interface ExampleInfo { id: string; title: string; description: string; main: string; image?: string }
 interface Manifest { examples: ExampleInfo[]; library: string[] }
@@ -15,6 +15,7 @@ interface Manifest { examples: ExampleInfo[]; library: string[] }
 const DEFAULT_COLOR = '#b8c4d6';
 const STORAGE_KEY = 'forma.playground.v1';
 const TEXT_EXT = /\.(forma)$/i;
+const BUILD_TIMEOUT_MS = 30_000;
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -37,6 +38,7 @@ class Playground {
   private busy = false;
   private requestId = 0;
   private buildTimer = 0;
+  private buildTimeoutTimer = 0;
   private saveTimer = 0;
 
   /** The user's files (editable .forma files and dropped assets), by relative path. */
@@ -212,6 +214,8 @@ class Playground {
         badge.title = 'Source changed — press Run to rebuild; geometry export disabled';
       }
     }
+    const cancelBtn = $('#cancel-build');
+    if (cancelBtn) cancelBtn.hidden = !this.busy;
     const hint = ready ? '' : this.busy
       ? 'Wait for the current build to finish'
       : this.lastFailed
@@ -224,19 +228,59 @@ class Playground {
     });
   }
 
+  private clearNavParams(): void {
+    if (this.embed) return;
+    const params = new URLSearchParams(location.search);
+    const hadNav = params.has('example') || params.has('std') || Boolean(location.hash);
+    if (!hadNav) return;
+    params.delete('example');
+    params.delete('std');
+    const q = params.toString();
+    history.replaceState(null, '', location.pathname + (q ? '?' + q : ''));
+  }
+
+  private projectAssetBytes(excludeName?: string): number {
+    let total = 0;
+    for (const [k, v] of this.files) {
+      if (k === excludeName) continue;
+      total += typeof v === 'string' ? new TextEncoder().encode(v).byteLength : v.byteLength;
+    }
+    return total;
+  }
+
+  private resolveFileConflict(name: string): Promise<string | null> {
+    if (!this.files.has(name)) return Promise.resolve(name);
+    const dlg = $<HTMLDialogElement>('#conflict-dialog');
+    if (!dlg || typeof dlg.showModal !== 'function') {
+      return Promise.resolve(confirm(`"${name}" already exists. Replace it?`) ? name : null);
+    }
+    const alt = uniqueFilename(name, this.files.keys());
+    $('#conflict-message').textContent = `"${name}" already exists in this project. Replace it, or keep both as "${alt}"?`;
+    return new Promise((resolve) => {
+      const onClose = () => {
+        dlg.removeEventListener('close', onClose);
+        if (dlg.returnValue === 'replace') resolve(name);
+        else if (dlg.returnValue === 'keep') resolve(alt);
+        else resolve(null);
+      };
+      dlg.addEventListener('close', onClose);
+      dlg.showModal();
+    });
+  }
+
   // ---- editing --------------------------------------------------------------------------------
 
   private onEdit(v: string): void {
     this.files.set(this.active, v);
     this.revisions.bumpSource();
     this.markStale();
+    this.clearNavParams();
     if ($<HTMLInputElement>('#auto').checked) {
       clearTimeout(this.buildTimer);
       this.buildTimer = window.setTimeout(() => this.build(), 450);
     }
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => this.autosave(), 800);
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]example=[^&]*/, ''));
   }
 
   private autosave(): void {
@@ -284,6 +328,7 @@ class Playground {
     this.files.set(name, data);
     this.revisions.bumpSource();
     this.markStale();
+    this.clearNavParams();
     if (typeof data === 'string') {
       this.renderTabs();
       this.switchTab(name);
@@ -318,6 +363,7 @@ class Playground {
         this.onResult(e.data);
       };
       this.worker.onerror = (e) => {
+        clearTimeout(this.buildTimeoutTimer);
         this.busy = false;
         this.lastOk = false;
         this.lastMesh = null;
@@ -345,11 +391,35 @@ class Playground {
     };
     this.busy = true;
     this.markStale(false);
+    clearTimeout(this.buildTimeoutTimer);
+    this.buildTimeoutTimer = window.setTimeout(() => this.cancelBuild('timeout'), BUILD_TIMEOUT_MS);
     this.worker.postMessage(req);
+  }
+
+  private cancelBuild(reason: 'user' | 'timeout' = 'user'): void {
+    if (!this.busy) return;
+    clearTimeout(this.buildTimeoutTimer);
+    this.requestId++;
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null; // recreated cleanly on next build()
+    }
+    this.busy = false;
+    this.lastOk = false;
+    this.lastMesh = null;
+    this.revisions.invalidateCompiled();
+    if (reason === 'timeout') {
+      this.markStale(true);
+      this.toast(`Build timed out after ${BUILD_TIMEOUT_MS / 1000}s — simplify the model or switch to Draft quality`);
+    } else {
+      this.markStale(false);
+      this.toast('Build cancelled');
+    }
   }
 
   private onResult(res: BuildResponse): void {
     if (res.id !== this.requestId) return;
+    clearTimeout(this.buildTimeoutTimer);
     this.busy = false;
     const r = res.report;
     if (res.crash) {
@@ -508,9 +578,20 @@ class Playground {
     this.paramValues = { ...params };
     this.paramMetaKey = metaKey;
     if (sameSet) {
-      for (const n of names) { // keep the controls (and the focus); only refresh the shown values
+      for (const n of names) { // keep the controls (and focus/dragging); refresh labels and unfocused input values
         const out = box.querySelector(`[data-out="${n}"]`);
         if (out) out.textContent = params[n];
+        const ctrl = box.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-param="${n}"]`);
+        if (ctrl && document.activeElement !== ctrl) {
+          if (ctrl instanceof HTMLInputElement && ctrl.dataset.kind === 'bool') {
+            ctrl.checked = params[n] === 'true';
+          } else if (ctrl instanceof HTMLInputElement && ctrl.type === 'range') {
+            const m = /^(-?\d+(?:\.\d+)?)/.exec(params[n]);
+            if (m) ctrl.value = m[1];
+          } else {
+            ctrl.value = params[n];
+          }
+        }
       }
       return;
     }
@@ -572,6 +653,9 @@ class Playground {
       a.href = url;
       a.download = this.baseName() + '.png';
       a.click();
+      if (!this.isExportReady()) {
+        this.toast('Saved viewport screenshot (note: model is not up to date)');
+      }
       return;
     }
     if (!this.isExportReady()) {
@@ -620,6 +704,7 @@ class Playground {
     this.revisions.setQuality($<HTMLSelectElement>('#quality').value);
     this.updateExportState();
     $('#run').onclick = () => this.build(false);
+    $('#cancel-build').onclick = () => this.cancelBuild('user');
     $('#auto').onchange = () => { if ($<HTMLInputElement>('#auto').checked) this.build(); };
     $('#quality').onchange = () => {
       this.revisions.setQuality($<HTMLSelectElement>('#quality').value);
@@ -745,23 +830,36 @@ class Playground {
       const list = Array.from(e.dataTransfer?.files ?? []);
       let addedAsset = false;
       for (const f of list) {
+        const quickMeta = validateDroppedFileMeta(f.name, f.size, 0);
+        if (!quickMeta.ok) {
+          this.toast(quickMeta.error);
+          continue;
+        }
+        const targetName = await this.resolveFileConflict(f.name);
+        if (!targetName) continue;
+        const currentBytes = this.projectAssetBytes(targetName === f.name ? targetName : undefined);
+        const budgetMeta = validateDroppedFileMeta(targetName, f.size, currentBytes);
+        if (!budgetMeta.ok) {
+          this.toast(budgetMeta.error);
+          continue;
+        }
         const bytes = new Uint8Array(await f.arrayBuffer());
-        const res = validateDroppedAsset(f.name, bytes);
+        const res = validateDroppedAsset(targetName, bytes, currentBytes);
         if (!res.ok) {
           this.toast(res.error);
           continue;
         }
         if (res.kind === 'forma') {
-          this.addFile(f.name, new TextDecoder().decode(bytes));
+          this.addFile(targetName, new TextDecoder().decode(bytes));
         } else {
-          this.addFile(f.name, bytes);
+          this.addFile(targetName, bytes);
           addedAsset = true;
           if (res.kind === 'surface') {
-            this.toast(`Added ${f.name} (${res.info}). Use it with Surface("${f.name}", ...) — see the Files panel.`);
+            this.toast(`Added ${targetName} (${res.info}). Use it with Surface("${targetName}", ...) — see the Files panel.`);
           } else if (res.kind === 'font') {
-            this.toast(`Added ${f.name}. Use it with Font("${f.name}") — see the Files panel.`);
+            this.toast(`Added ${targetName}. Use it with Font("${targetName}") — see the Files panel.`);
           } else if (res.kind === 'import') {
-            this.toast(`Added ${f.name}. Use it with Import("${f.name}") — see the Files panel.`);
+            this.toast(`Added ${targetName}. Use it with Import("${targetName}") — see the Files panel.`);
           }
         }
       }

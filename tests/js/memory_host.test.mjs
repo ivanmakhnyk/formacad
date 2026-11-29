@@ -744,7 +744,10 @@ const { BuildRevisionTracker, deriveViewportState } = await import('../../build/
 }
 
 // Playground asset validation for PNG, DAT, CSV (Surface) & resolution limits
-const { validateDroppedAsset, snippetForAsset } = await import('../../build/web/src/assets.js');
+const {
+  MAX_ASSET_BYTES, MAX_PROJECT_ASSET_BYTES,
+  validateDroppedAsset, validateDroppedFileMeta, uniqueFilename, snippetForAsset,
+} = await import('../../build/web/src/assets.js');
 {
   // Helper to build minimal PNG header bytes (signature + IHDR)
   const makePngHeader = (w, h, bitDepth = 8, colorType = 0, interlace = 0) => {
@@ -798,6 +801,61 @@ const { validateDroppedAsset, snippetForAsset } = await import('../../build/web/
   check('core Surface rejects oversized PNG (>4096px)',
     !hugeSurf.report.ok && hugeSurf.report.error.message.includes('4096'),
     JSON.stringify(hugeSurf.report.error));
+
+  // Core Surface mesh complexity cap (maxRes & cols*rows)
+  const hiResSurf = build({ host, file: null, source: 'Surface(width: 50mm, cols: 500, rows: 500) { x, y in 2mm }' });
+  check('core Surface rejects excessive closure mesh grid (500x500)',
+    !hiResSurf.report.ok && hiResSurf.report.error.message.includes('sample limit'),
+    JSON.stringify(hiResSurf.report.error));
+
+  const hiMaxResHost = new MemoryHost({ '/project/tiny.dat': enc.encode('0 1\n1 2\n') }, '/project/');
+  const hiMaxRes = build({ host: hiMaxResHost, file: null, source: 'Surface("tiny.dat", width: 20mm, depth: 20mm, maxRes: 800)' });
+  check('core Surface rejects excessive maxRes (>400)',
+    !hiMaxRes.report.ok && hiMaxRes.report.error.message.includes('400'),
+    JSON.stringify(hiMaxRes.report.error));
+
+  // Pre-read file size & total project asset budget checks
+  const tooBigMeta = validateDroppedFileMeta('huge.stl', MAX_ASSET_BYTES + 1, 0);
+  check('pre-read meta rejects file > 16 MB before reading', !tooBigMeta.ok && tooBigMeta.error.includes('16 MB'), JSON.stringify(tooBigMeta));
+  const overBudgetMeta = validateDroppedFileMeta('part.stl', 10 * 1024 * 1024, MAX_PROJECT_ASSET_BYTES - 5 * 1024 * 1024);
+  check('pre-read meta rejects exceeding 32 MB total project budget', !overBudgetMeta.ok && overBudgetMeta.error.includes('32 MB'), JSON.stringify(overBudgetMeta));
+
+  // Duplicate filename resolution
+  check('uniqueFilename generates non-colliding _2 / _3 names',
+    uniqueFilename('photo.png', ['photo.png']) === 'photo_2.png'
+    && uniqueFilename('photo.png', ['photo.png', 'photo_2.png']) === 'photo_3.png'
+    && uniqueFilename('new.png', ['photo.png']) === 'new.png');
+}
+
+// Shared project payload schema & decompression limit validation
+const { encodeProject, decodeProject, validateSharedProject } = await import('../../build/web/src/share.js');
+{
+  const encoded = await encodeProject({ main: 'main.forma', files: { 'main.forma': 'Box(size: 10mm)' } });
+  const decoded = await decodeProject(encoded);
+  check('share encode/decode round-trip preserves v1 schema',
+    decoded.v === 1 && decoded.main === 'main.forma' && decoded.files['main.forma'] === 'Box(size: 10mm)');
+
+  const v0 = validateSharedProject({ main: 'a.forma', files: { 'a.forma': 'Sphere(r: 5mm)' } });
+  check('share validator accepts backward-compatible v0 payload', v0.v === 1 && v0.main === 'a.forma');
+
+  const expectThrows = (fn) => { try { fn(); return false; } catch { return true; } };
+  check('share validator rejects invalid version, path traversal, non-string file, missing main, null files',
+    expectThrows(() => validateSharedProject({ v: 99, main: 'a.forma', files: { 'a.forma': '' } }))
+    && expectThrows(() => validateSharedProject({ main: '../evil.forma', files: { '../evil.forma': '' } }))
+    && expectThrows(() => validateSharedProject({ main: 'a.forma', files: { 'a.forma': 123 } }))
+    && expectThrows(() => validateSharedProject({ main: 'missing.forma', files: { 'a.forma': '' } }))
+    && expectThrows(() => validateSharedProject({ main: 'a.forma', files: null })));
+
+  // Decompression bomb check (highly compressible 1.5 MB payload compresses to ~2 KB)
+  const bigStr = 'A'.repeat(1_500_000);
+  const rawJson = new TextEncoder().encode(JSON.stringify({ v: 1, main: 'a.forma', files: { 'a.forma': bigStr } }));
+  const compressed = new Uint8Array(await new Response(new Blob([rawJson]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+  let b64 = '';
+  for (let i = 0; i < compressed.length; i += 0x8000) b64 += String.fromCharCode(...compressed.subarray(i, i + 0x8000));
+  const bombToken = btoa(b64).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let bombRejected = false;
+  try { await decodeProject(bombToken); } catch (e) { bombRejected = String(e.message).includes('maximum allowed size'); }
+  check('share decodeProject aborts oversized decompressed payload', bombRejected);
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

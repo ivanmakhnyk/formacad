@@ -16,7 +16,10 @@ import { getBundledFont, layoutText, parseTtfBytes, TtfFont } from './ttf.js';
 import { getStdSource, listStdModules } from './std.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
 import { read3mf, readObj, readStl, readSvg } from './importers.js';
-import { buildSurfaceMesh, decodePngGray, downsampleGrid, parseHeightText } from './surface.js';
+import {
+  buildSurfaceMesh, decodePngGray, downsampleGrid,
+  MAX_SURFACE_MESH_CELLS, MAX_SURFACE_MESH_RES, parseHeightText,
+} from './surface.js';
 import {
   Arg, BBox, BUILTIN_LAYERS, Builtin, Closure, Component, dimExp, Enum, Env, EXP_DIM, flattenShapes, FontValue,
   RandomValue, RangeValue, StructInstance, StructType,
@@ -1025,6 +1028,9 @@ export class Interp {
       const cols = Math.trunc(a.number('cols', 32));
       const rows = Math.trunc(a.number('rows', cols));
       if (cols < 2 || rows < 2) throw new FormaError('Surface: cols: and rows: must be at least 2', pos);
+      if (cols > MAX_SURFACE_MESH_RES || rows > MAX_SURFACE_MESH_RES || cols * rows > MAX_SURFACE_MESH_CELLS) {
+        throw new FormaError(`Surface: mesh grid ${cols}x${rows} exceeds the ${MAX_SURFACE_MESH_CELLS.toLocaleString('en')} sample limit (max ${MAX_SURFACE_MESH_RES} per side)`, pos);
+      }
       const x0 = center ? -width / 2 : 0;
       const y0 = center ? -depth / 2 : 0;
       const vals = new Float64Array(cols * rows);
@@ -1084,7 +1090,11 @@ export class Interp {
     const dir = (this.callEnv && this.callEnv.vars.has(' dir') ? this.callEnv.vars.get(' dir') : this.globals.vars.get(' dir')) as string;
     const full = join(dir, rel);
     if (!this.host.isFile(full)) throw new FormaError(`Surface: can't find '${rel}' (looked for ${full})`, a.at('file'));
-    const maxRes = Math.max(8, Math.trunc(a.number('maxRes', 160)));
+    const rawMaxRes = Math.trunc(a.number('maxRes', 160));
+    if (rawMaxRes > MAX_SURFACE_MESH_RES) {
+      throw new FormaError(`Surface: maxRes: ${rawMaxRes} exceeds the ${MAX_SURFACE_MESH_RES} limit`, a.at('maxRes'));
+    }
+    const maxRes = Math.max(8, rawMaxRes);
     const ext = extname(full).toLowerCase();
 
     if (ext === '.png') {
