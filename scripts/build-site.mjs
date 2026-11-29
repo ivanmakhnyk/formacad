@@ -903,7 +903,8 @@ Rules that are easy to get wrong:
 - 2D shapes (\`Circle\`, \`Rect\`, \`Polygon\`, \`Text\`) must become 3D with \`.extrude(height:)\`, \`.revolve()\`, \`.sweep(path:)\`, or \`Loft { ... }\` before printing (or export directly to \`.svg\`, \`.dxf\`, or 1:1 \`.pdf\`).
 - Alignment helpers: \`.above(base, gap: 1mm)\`, \`.below()\`, \`.leftOf()\`, \`.rightOf()\`, \`.inFrontOf()\`, \`.behind()\`, and \`.align(x: .center, y: .front, z: .top, to: base)\` avoid manual \`.bbox\` math.
 - Hollowing 3D solids: \`.shell(wall: 2mm, open: .top)\` (supports \`.top\`, \`.bottom\`, \`.front\`, \`.back\`, \`.left\`, \`.right\`, or a list).
-- Organic transitions & tubes: \`Loft(height: 60mm, smooth: true) { Circle(d: 40mm); Rect(size: 20mm); Circle(d: 15mm) }\` and \`Circle(d: 8mm).sweep(path: [[0mm, 0mm, 0mm], [0mm, 0mm, 25mm], [25mm, 0mm, 40mm]], smooth: true)\`.
+- Organic transitions & tubes: \`Loft(height: 60mm, smooth: true) { Circle(d: 40mm); Rect(size: 20mm); Circle(d: 15mm) }\`, \`Circle(d: 8mm).sweep(path: ..., smooth: true)\`, and curve builders \`Helix(r:, pitch:, turns:)\`, \`Bezier(points:)\`, \`Spline(points:, closed:)\`.
+- First-class closures: \`let ease = { t in t * t * (3 - 2 * t) }\` — callable as \`ease(0.5)\`, passable to functions and \`.map()\`/\`.filter()\`, checked with \`isFunction()\`.
 - Affine matrices: \`.transform(matrix:)\` takes a 3×4 or 4×4 matrix (with \`Length\` in column 4) for shear, skew, or reflection.
 - List & string helpers: \`.map\`, \`.filter\`, \`.contains\`, \`.firstIndex(of:)\` / \`.firstIndex { ... }\`, \`.find(default:) { ... }\`, \`.reverse()\`, \`.sort()\` / \`.sort { a, b in ... }\`, \`.reduce(init) { acc, x in ... }\`, \`.join()\`, \`chr(65)\`, \`ord("A")\`.
 - Type checks: \`typeOf(x)\` and predicates \`isNumber\`, \`isLength\`, \`isAngle\`, \`isArea\`, \`isVolume\`, \`isString\`, \`isBool\`, \`isList\`, \`isShape\`.

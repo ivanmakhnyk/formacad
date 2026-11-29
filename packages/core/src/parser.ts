@@ -411,15 +411,19 @@ export class Parser {
   closure(): Node {
     const start = this.expectOp('{');
     let params: string[] = [];
-    let k = 0;
-    while (this.peek(k).kind === 'id' && (this.isOp(',', k + 1) || this.isKw('in', k + 1))) {
-      if (this.isKw('in', k + 1)) {
-        params = [];
-        for (let j = 0; j <= k; j += 2) params.push(this.peek(j).val);
-        this.i += k + 2;
-        break;
+    if (this.isKw('in', 0)) {
+      this.i += 1;
+    } else {
+      let k = 0;
+      while (this.peek(k).kind === 'id' && (this.isOp(',', k + 1) || this.isKw('in', k + 1))) {
+        if (this.isKw('in', k + 1)) {
+          params = [];
+          for (let j = 0; j <= k; j += 2) params.push(this.peek(j).val);
+          this.i += k + 2;
+          break;
+        }
+        k += 2;
       }
-      k += 2;
     }
     const body = this.stmtList(false, start.pos);
     this.expectOp('}', ' to close the block');
@@ -447,6 +451,10 @@ export class Parser {
     if (k === 'kw' && (tok.val === 'true' || tok.val === 'false')) return ['bool', tok.pos, tok.val === 'true'];
     if (k === 'id') return ['name', tok.pos, tok.val];
     if (k === 'op') {
+      if (tok.val === '{') {
+        this.i--;
+        return this.closure();
+      }
       if (tok.val === '(') {
         const e = this.expr();
         this.expectOp(')');

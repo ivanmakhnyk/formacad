@@ -105,6 +105,9 @@ part.project().extrude(height: 2mm)                           // 3D → 2D silho
 Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // block forms: Extrude, Revolve, Offset, Slice, Project
 Loft(height: 60mm, smooth: true) { Circle(d: 40mm); Rect(size: 20mm); Circle(d: 15mm) }
 Circle(d: 8mm).sweep(path: [[0mm, 0mm, 0mm], [0mm, 0mm, 25mm], [25mm, 0mm, 40mm]], smooth: true)
+Circle(d: 2mm).sweep(path: Helix(r: 10mm, pitch: 5mm, turns: 4))
+Circle(d: 6mm).sweep(path: Bezier(points: [[0mm, 0mm, 0mm], [25mm, 0mm, 10mm], [25mm, 0mm, 30mm], [0mm, 0mm, 40mm]]))
+Polygon(points: Spline(points: [[20mm, 0mm], [0mm, 15mm], [-20mm, 0mm], [0mm, -15mm]], closed: true)).extrude(height: 5mm)
 ```
 
 ## Shape methods
@@ -223,8 +226,8 @@ To join lists, use `concat`.
 
 ### Type checks
 ```swift
-typeOf(10mm)      // "Length" (also "Number", "Angle", "Area", "Volume", "String", "Bool", "List", "Shape", "Enum", struct name)
-isLength(10mm)    // true (also isNumber, isAngle, isArea, isVolume, isString, isBool, isList, isShape)
+typeOf(10mm)      // "Length" (also "Number", "Angle", "Area", "Volume", "String", "Bool", "List", "Shape", "Enum", "Function", struct name)
+isLength(10mm)    // true (also isNumber, isAngle, isArea, isVolume, isString, isBool, isList, isShape, isFunction)
 ```
 
 ### Text & strings
@@ -249,6 +252,8 @@ ord("A")                                         // 65  (first Unicode code poin
 func hyp(a: Length, b: Length) -> Length {   // a function returns a value
     sqrt(a * a + b * b)                      // a single expression needs no return
 }
+
+let ease = { t in t * t * (3 - 2 * t) }      // first-class closure value (callable as ease(0.5) or passed to .map/.filter)
 
 component Plate(thickness: Length = 2mm) {    // a component creates shapes
     Difference {

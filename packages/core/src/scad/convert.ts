@@ -60,11 +60,11 @@ const TEXT_SCALE = 1.34;
 
 const FORMA_KEYWORDS = ['let', 'param', 'component', 'func', 'struct', 'return', 'import', 'export', 'for', 'in',
   'if', 'else', 'true', 'false'];
-const FORMA_BUILTINS = ['Box', 'Circle', 'Cone', 'Cylinder', 'Difference', 'Extrude', 'Font', 'ForEach', 'Hull',
+const FORMA_BUILTINS = ['Bezier', 'Box', 'Circle', 'Cone', 'Cylinder', 'Difference', 'Extrude', 'Font', 'ForEach', 'Helix', 'Hull',
   'Import', 'Intersection', 'Layer', 'Loft', 'Minkowski', 'Offset', 'Polygon', 'Polyhedron', 'Project', 'Random', 'Rect',
-  'Revolve', 'Slice', 'Sphere', 'Surface', 'Text', 'Torus', 'Union', 'Cube', 'Group', 'Square',
+  'Revolve', 'Slice', 'Sphere', 'Spline', 'Surface', 'Text', 'Torus', 'Union', 'Cube', 'Group', 'Square',
   'abs', 'acos', 'asin', 'assert', 'atan', 'atan2', 'ceil', 'chr', 'concat', 'cos', 'cross', 'dot', 'exp', 'floor',
-  'isAngle', 'isArea', 'isBool', 'isLength', 'isList', 'isNumber', 'isShape', 'isString', 'isVolume',
+  'isAngle', 'isArea', 'isBool', 'isFunction', 'isLength', 'isList', 'isNumber', 'isShape', 'isString', 'isVolume',
   'log', 'log10', 'max', 'min', 'norm', 'ord', 'pow', 'print', 'round', 'sign', 'sin', 'sqrt', 'stride', 'tan',
   'typeOf', 'pi', 'children', 'as'];
 const FORMA_COLOR_NAMES = new Set(['white', 'black', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink',
@@ -2045,10 +2045,17 @@ class FileConv {
         if (!e.body) return ['0', P.post];
         if (e.k === 'assert') this.warnOnce('assert-expr', 'assert() inside an expression is left out', e.pos);
         return this.ex(e.body, scope);
-      case 'lambda':
-        this.err('uses a function literal (function(x) ...), which Forma doesn\'t have', e.pos);
-        this.c.funcLiteralSeen = true;
-        return ['0', P.post];
+      case 'lambda': {
+        const sub = new Scope(scope, 'block');
+        const pNames: string[] = [];
+        for (const p of e.params) {
+          const fn = this.alloc(sub, ident(p.name));
+          sub.vars.set(p.name, { forma: fn, ty: 'unknown', param: true });
+          pNames.push(fn);
+        }
+        const body = this.ex(e.body, sub)[0];
+        return [`{ ${pNames.length ? pNames.join(', ') + ' ' : ''}in ${body} }`, P.post];
+      }
     }
   }
 
@@ -2235,19 +2242,27 @@ class FileConv {
   }
 
   private call(e: Expr & { k: 'call' }, scope: Scope): Code {
+    const args = e.args.filter((a) => !a.name || !a.name.startsWith('$'));
+    const formatDynamicArgs = () => args.map((a) => {
+      const val = this.ex(a.e, scope)[0];
+      return a.name ? `${ident(a.name)}: ${val}` : val;
+    }).join(', ');
     if (e.fn.k !== 'id') {
-      this.err("calls a function stored in a value, which Forma doesn't have", e.pos);
-      return ['0', P.post];
+      const fnCode = this.ex(e.fn, scope);
+      return [`${wrap(fnCode, P.post)}(${formatDynamicArgs()})`, P.post];
     }
     const name = e.fn.name;
     const user = this.lookupFunc(name, scope);
     if (user) {
       this.c.uses(user);
-      const args = this.callArgs(name, user, e.args, scope, e.pos, false);
-      if (args === null) return ['0', P.post];
-      return [`${user.prefix}${user.forma}(${args})`, P.post];
+      const cargs = this.callArgs(name, user, e.args, scope, e.pos, false);
+      if (cargs === null) return ['0', P.post];
+      return [`${user.prefix}${user.forma}(${cargs})`, P.post];
     }
-    const args = e.args.filter((a) => !a.name || !a.name.startsWith('$'));
+    const fnVar = scope.findVar(name);
+    if (fnVar) {
+      return [`${fnVar.forma}(${formatDynamicArgs()})`, P.post];
+    }
     const A = (i: number) => (args[i] ? this.ex(args[i].e, scope) : (['0', P.post] as Code));
     const all = () => args.map((a) => this.ex(a.e, scope)[0]).join(', ');
     const need = (n: number) => {
@@ -2324,7 +2339,7 @@ class FileConv {
         return [`isBool(${A(0)[0]})`, P.post];
       case 'is_function':
         need(1);
-        return ['false', P.post];
+        return [`isFunction(${A(0)[0]})`, P.post];
       case 'chr': {
         need(1);
         if (args.length === 1) {

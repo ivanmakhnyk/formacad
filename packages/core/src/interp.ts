@@ -257,16 +257,17 @@ export class Interp {
     this.overrides = opts.overrides ?? new Map();
     this.rawOverrides = opts.rawOverrides ?? new Map();
     const table: Record<string, (argv: Arg[], clo: Closure | null, pos: Pos) => Value> = {
-      Box: this.bBox, Circle: this.bCircle, Cone: this.bCone, Cylinder: this.bCylinder, Difference: this.bDifference,
-      Extrude: this.bExtrude, Font: this.bFont, ForEach: this.bForEach, Hull: this.bHull, Import: this.bImport,
+      Bezier: this.bBezier, Box: this.bBox, Circle: this.bCircle, Cone: this.bCone, Cylinder: this.bCylinder, Difference: this.bDifference,
+      Extrude: this.bExtrude, Font: this.bFont, ForEach: this.bForEach, Helix: this.bHelix, Hull: this.bHull, Import: this.bImport,
       Intersection: this.bIntersection, Layer: this.bLayer, Loft: this.bLoft, Minkowski: this.bMinkowski, Offset: this.bOffset,
       Polygon: this.bPolygon, Polyhedron: this.bPolyhedron, Project: this.bProject,
       Random: this.bRandom, Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
-      Sphere: this.bSphere, Surface: this.bSurface, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
+      Sphere: this.bSphere, Spline: this.bSpline, Surface: this.bSurface, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
       abs: this.bAbs, acos: this.bAcos, asin: this.bAsin, assert: this.bAssert, atan: this.bAtan, atan2: this.bAtan2,
       ceil: this.bCeil, chr: this.bChr, concat: this.bConcat, cos: this.bCos, cross: this.bCross, dot: this.bDot, exp: this.bExp,
-      floor: this.bFloor, isAngle: this.bIsAngle, isArea: this.bIsArea, isBool: this.bIsBool, isLength: this.bIsLength,
-      isList: this.bIsList, isNumber: this.bIsNumber, isShape: this.bIsShape, isString: this.bIsString, isVolume: this.bIsVolume,
+      floor: this.bFloor, isAngle: this.bIsAngle, isArea: this.bIsArea, isBool: this.bIsBool, isFunction: this.bIsFunction,
+      isLength: this.bIsLength, isList: this.bIsList, isNumber: this.bIsNumber, isShape: this.bIsShape, isString: this.bIsString,
+      isVolume: this.bIsVolume,
       log: this.bLog, log10: this.bLog10, max: this.bMax, min: this.bMin, norm: this.bNorm, ord: this.bOrd,
       pow: this.bPow, print: this.bPrint, round: this.bRound, sign: this.bSign, sin: this.bSin, sqrt: this.bSqrt,
       stride: this.bStride, tan: this.bTan, typeOf: this.bTypeOf,
@@ -697,6 +698,7 @@ export class Interp {
         return this.arith(op, a, b, pos);
       }
       case 'member': return this.getMember(this.eval(e[2], env), e[3], pos);
+      case 'closure': return new Closure(e[2], e[3], env, pos);
       case 'call': {
         const callee: Node = e[2], args: [string | null, Node, Pos][] = e[3], closure: Node | null = e[4];
         const argv: Arg[] = args.map(([lbl, x, p]) => [lbl, this.eval(x, env), p]);
@@ -822,6 +824,12 @@ export class Interp {
   call(fn: Value, argv: Arg[], clo: Closure | null, pos: Pos): Value {
     if (fn instanceof Builtin) return fn.fn(argv, clo, pos);
     if (fn instanceof FunctionValue) return this.callFunction(fn, argv, clo, pos);
+    if (fn instanceof Closure) {
+      if (clo !== null) throw new FormaError("a closure doesn't take a { } block", pos);
+      const a = new Args('closure', argv, pos, fn.params, fn.params);
+      const vals = fn.params.map((pname) => a.raw(pname));
+      return this.closureValue(fn, vals);
+    }
     if (fn instanceof Component) return this.callComponent(fn, argv, clo, pos);
     if (fn instanceof StructType) return this.constructStruct(fn, argv, clo, pos);
     throw new FormaError(`${typename(fn)} can't be called like a function`, pos);
@@ -1255,6 +1263,125 @@ export class Interp {
       return shapes.map((s) => this.applyLayerToShape(s, layer));
     }
     return layer;
+  }
+
+  private bHelix(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    if (clo !== null) throw new FormaError("Helix doesn't take a { } block", pos);
+    const a = new Args('Helix', argv, pos, ['r', 'd', 'pitch', 'turns', 'height', 'segments', 'leftHand']);
+    const r = a.radius();
+    if (r <= 0) throw new FormaError('Helix: radius must be greater than 0', pos);
+    let pitch = a.has('pitch') ? a.length('pitch') : null;
+    let turns = a.has('turns') ? a.number('turns') : null;
+    const height = a.has('height') ? a.length('height') : null;
+    if (pitch !== null && pitch <= 0) throw new FormaError('Helix: pitch: must be greater than 0', a.at('pitch'));
+    if (turns !== null && turns <= 0) throw new FormaError('Helix: turns: must be greater than 0', a.at('turns'));
+    if (height !== null && height <= 0) throw new FormaError('Helix: height: must be greater than 0', a.at('height'));
+    if (pitch !== null && turns !== null) {
+      // use both
+    } else if (height !== null && turns !== null) {
+      pitch = height / turns;
+    } else if (height !== null && pitch !== null) {
+      turns = height / pitch;
+    } else if (pitch !== null) {
+      turns = 1;
+    } else if (height !== null) {
+      turns = 1;
+      pitch = height;
+    } else {
+      throw new FormaError('Helix needs pitch: and/or height: (for example Helix(r: 12mm, pitch: 5mm, turns: 4))', pos);
+    }
+    const segPerTurn = a.has('segments') ? Math.max(6, Math.round(a.number('segments'))) : segmentsFor(r);
+    const totalSteps = Math.max(4, Math.round(segPerTurn * turns!));
+    const dir = a.flag('leftHand', false) ? -1 : 1;
+    const totalH = pitch! * turns!;
+    const pts: Value[] = [];
+    for (let i = 0; i <= totalSteps; i++) {
+      const frac = i / totalSteps;
+      const ang = dir * 2 * Math.PI * turns! * frac;
+      pts.push([new Q(r * Math.cos(ang), 'len'), new Q(r * Math.sin(ang), 'len'), new Q(totalH * frac, 'len')]);
+    }
+    return pts;
+  }
+
+  private parseCurvePoints(raw: Value, name: string, pos: Pos): { pts: number[][]; dims: 2 | 3 } {
+    if (!isList(raw) || raw.length < 2) {
+      throw new FormaError(`${name}: points: needs a list of at least 2 points`, pos);
+    }
+    const first = raw[0];
+    if (!isList(first) || (first.length !== 2 && first.length !== 3)) {
+      throw new FormaError(`${name}: points must be [x, y] or [x, y, z]`, pos);
+    }
+    const dims = first.length as 2 | 3;
+    const pts: number[][] = [];
+    for (let i = 0; i < raw.length; i++) {
+      const p = raw[i];
+      if (!isList(p) || p.length !== dims) {
+        throw new FormaError(`${name}: point ${i} must have ${dims} coordinates`, pos);
+      }
+      const coords: number[] = [];
+      for (let c = 0; c < dims; c++) {
+        const v = p[c];
+        if (!isQ(v) || (v.dim !== 'len' && v.dim !== null)) {
+          throw new FormaError(`${name}: point ${i} coordinate must be a length, got ${typename(v)}`, pos);
+        }
+        coords.push(v.v);
+      }
+      pts.push(coords);
+    }
+    return { pts, dims };
+  }
+
+  private bBezier(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    if (clo !== null) throw new FormaError("Bezier doesn't take a { } block", pos);
+    const a = new Args('Bezier', argv, pos, ['points', 'segments'], ['points', 'segments']);
+    const { pts, dims } = this.parseCurvePoints(a.raw('points'), 'Bezier', a.at('points'));
+    const segs = a.has('segments') ? Math.max(2, Math.round(a.number('segments'))) : 24;
+    const out: Value[] = [];
+    for (let k = 0; k <= segs; k++) {
+      const t = k / segs;
+      let cur = pts;
+      while (cur.length > 1) {
+        const next: number[][] = [];
+        for (let i = 0; i < cur.length - 1; i++) {
+          const p: number[] = [];
+          for (let c = 0; c < dims; c++) p.push(cur[i][c] * (1 - t) + cur[i + 1][c] * t);
+          next.push(p);
+        }
+        cur = next;
+      }
+      out.push(cur[0].map((v) => new Q(v, 'len')));
+    }
+    return out;
+  }
+
+  private bSpline(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    if (clo !== null) throw new FormaError("Spline doesn't take a { } block", pos);
+    const a = new Args('Spline', argv, pos, ['points', 'segments', 'closed'], ['points', 'segments']);
+    const { pts, dims } = this.parseCurvePoints(a.raw('points'), 'Spline', a.at('points'));
+    const closed = a.flag('closed', false);
+    const sub = a.has('segments') ? Math.max(2, Math.round(a.number('segments'))) : 8;
+    const m = pts.length;
+    if (closed && m < 3) throw new FormaError('Spline(closed: true) needs at least 3 points', pos);
+    const cr = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+      const t2 = t * t, t3 = t2 * t;
+      return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    };
+    const out: Value[] = [];
+    const spans = closed ? m : m - 1;
+    for (let s = 0; s < spans; s++) {
+      const p0 = closed ? pts[(s - 1 + m) % m] : pts[Math.max(0, s - 1)];
+      const p1 = pts[s];
+      const p2 = pts[(s + 1) % m];
+      const p3 = closed ? pts[(s + 2) % m] : pts[Math.min(m - 1, s + 2)];
+      const steps = !closed && s === spans - 1 ? sub + 1 : sub;
+      for (let k = 0; k < steps; k++) {
+        const t = k / sub;
+        const coord: Value[] = [];
+        for (let c = 0; c < dims; c++) coord.push(new Q(cr(p0[c], p1[c], p2[c], p3[c], t), 'len'));
+        out.push(coord);
+      }
+    }
+    return out;
   }
 
   private bLoft(argv: Arg[], clo: Closure | null, pos: Pos): Value {
@@ -1990,7 +2117,7 @@ export class Interp {
     if (v instanceof RangeValue) return 'Range';
     if (v instanceof RandomValue) return 'Random';
     if (v instanceof StructInstance) return v.type.name;
-    if (v instanceof FunctionValue || v instanceof Builtin) return 'Function';
+    if (v instanceof FunctionValue || v instanceof Builtin || v instanceof Closure) return 'Function';
     if (v instanceof Component) return 'Component';
     return typename(v);
   }
@@ -2028,6 +2155,11 @@ export class Interp {
     return typeof this.singleValueArg('isBool', argv, c, pos) === 'boolean';
   }
 
+  private bIsFunction(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    const v = this.singleValueArg('isFunction', argv, c, pos);
+    return v instanceof Closure || v instanceof FunctionValue || v instanceof Builtin;
+  }
+
   private bIsList(argv: Arg[], c: Closure | null, pos: Pos): Value {
     return isList(this.singleValueArg('isList', argv, c, pos));
   }
@@ -2060,15 +2192,33 @@ export class Interp {
     if (isList(obj) && (name === 'map' || name === 'filter' || name === 'contains' || name === 'firstIndex'
       || name === 'find' || name === 'reverse' || name === 'sort' || name === 'reduce' || name === 'join')) {
       if (name === 'map') {
-        if (clo === null || argv.length) throw new FormaError('.map needs a block: list.map { item in ... }', pos);
-        return obj.map((x) => this.closureValue(clo, [x]));
+        if (clo !== null && !argv.length) return obj.map((x) => this.closureValue(clo, [x]));
+        if (clo === null && argv.length === 1 && !argv[0][0]) {
+          const fn = argv[0][1];
+          if (fn instanceof Closure || fn instanceof FunctionValue || fn instanceof Builtin) {
+            return obj.map((x) => this.call(fn, [[null, x, pos]], null, pos));
+          }
+        }
+        throw new FormaError('.map needs a block or function: list.map { item in ... }', pos);
       }
       if (name === 'filter') {
-        if (clo === null || argv.length) throw new FormaError('.filter needs a block: list.filter { item in ... }', pos);
+        const pred = (x: Value): Value => {
+          if (clo !== null && !argv.length) return this.closureValue(clo, [x]);
+          if (clo === null && argv.length === 1 && !argv[0][0]) {
+            const fn = argv[0][1];
+            if (fn instanceof Closure || fn instanceof FunctionValue || fn instanceof Builtin) {
+              return this.call(fn, [[null, x, pos]], null, pos);
+            }
+          }
+          throw new FormaError('.filter needs a block or function: list.filter { item in ... }', pos);
+        };
+        if (clo === null && !(argv.length === 1 && !argv[0][0])) {
+          throw new FormaError('.filter needs a block or function: list.filter { item in ... }', pos);
+        }
         const out: Value[] = [];
         for (const x of obj) {
-          const keepIt = this.closureValue(clo, [x]);
-          if (typeof keepIt !== 'boolean') throw new FormaError(`.filter block must give true/false, got ${typename(keepIt)}`, clo.pos);
+          const keepIt = pred(x);
+          if (typeof keepIt !== 'boolean') throw new FormaError(`.filter block must give true/false, got ${typename(keepIt)}`, clo ? clo.pos : pos);
           if (keepIt) out.push(x);
         }
         return out;

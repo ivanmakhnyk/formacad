@@ -1295,6 +1295,68 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
   check('convertScad supports import("*.dxf") as 2D shape',
     dxfScad.ok && dxfScad.files['cut.forma'].includes('Import("part.dxf", center: true)'),
     JSON.stringify(dxfScad.issues));
+
+  const lamScad = convertScad({
+    main: 'lam.scad',
+    files: {
+      'lam.scad': [
+        'fns = [function(x) x * 2, function(a, b) a + b];',
+        'assert(is_function(fns[0]));',
+        'cube([fns[0](5), fns[1](3, 4), 2]);',
+      ].join('\n'),
+    },
+  });
+  const lamBuilt = lamScad.ok ? build({ host: inProject(lamScad.files), file: '/project/lam.forma' }) : null;
+  check('convertScad converts function literals, list-stored calls, and is_function()',
+    lamScad.ok && lamBuilt?.report.ok
+    && JSON.stringify(lamBuilt.report.size_mm) === JSON.stringify([10, 7, 2]),
+    JSON.stringify(lamScad.issues.length ? lamScad.issues : lamBuilt?.report.error ?? lamScad.files['lam.forma']));
+}
+
+// ---- First-class closures & Helix / Bezier / Spline curve builders ----
+{
+  const closures = build({
+    host, file: null,
+    source: `
+      let double = { x in x * 2 }
+      let add    = { a, b in a + b }
+      let forty2 = { in 42 }
+      func applyTwice(f, x) { f(f(x)) }
+      assert(double(5mm) == 10mm && add(3mm, 4mm) == 7mm && forty2() == 42, "closure calls")
+      assert(applyTwice(f: double, x: 3mm) == 12mm, "higher-order closure")
+      assert([1mm, 2mm, 3mm].map(double).reduce(0mm) { a, b in a + b } == 12mm, "map with closure value")
+      assert([1, 2, 3, 4].filter({ n in n > 2 }).count == 2, "filter with closure value")
+      assert(isFunction(double) && typeOf(double) == "Function" && !isFunction(5), "isFunction")
+      Box(size: applyTwice(f: double, x: 3mm))
+    `,
+  });
+  check('first-class closures, higher-order calls, .map(fn)/.filter(fn), and isFunction() work',
+    closures.report.ok && closures.report.watertight && Math.abs(closures.report.size_mm[0] - 12) < 0.01,
+    JSON.stringify(closures.report.error ?? closures.report));
+
+  const spring = build({
+    host, file: null,
+    source: 'Circle(d: 2mm).sweep(path: Helix(r: 10mm, pitch: 5mm, turns: 3, segments: 24))',
+  });
+  check('Helix() + .sweep() builds watertight coil spring',
+    spring.report.ok && spring.report.watertight && spring.report.size_mm[2] > 15 && spring.report.size_mm[0] > 20,
+    JSON.stringify(spring.report.error ?? spring.report));
+
+  const bez3d = build({
+    host, file: null,
+    source: 'Circle(d: 5mm).sweep(path: Bezier(points: [[0mm, 0mm, 0mm], [25mm, 0mm, 10mm], [25mm, 0mm, 30mm], [0mm, 0mm, 40mm]], segments: 20))',
+  });
+  check('Bezier() 3D curve + .sweep() builds watertight handle',
+    bez3d.report.ok && bez3d.report.watertight && bez3d.report.size_mm[2] > 40 && bez3d.report.size_mm[2] < 46,
+    JSON.stringify(bez3d.report.error ?? bez3d.report));
+
+  const spl2d = build({
+    host, file: null,
+    source: 'Polygon(points: Spline(points: [[20mm, 0mm], [0mm, 15mm], [-20mm, 0mm], [0mm, -15mm]], closed: true)).extrude(height: 5mm)',
+  });
+  check('Spline(closed: true) 2D curve + Polygon + extrude builds watertight organic solid',
+    spl2d.report.ok && spl2d.report.watertight && Math.abs(spl2d.report.size_mm[2] - 5) < 0.01,
+    JSON.stringify(spl2d.report.error ?? spl2d.report));
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
