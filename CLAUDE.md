@@ -39,7 +39,7 @@ node build/cli/src/forma.js examples/snowman.forma --json
 node build/cli/src/forma.js examples/snowman.forma --preview s.png
 ```
 
-CLI options: `-o out.stl|3mf|glb|gltf|svg|dxf|pdf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`.
+CLI options: `-o out.stl|3mf|glb|gltf|svg|dxf|pdf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--preview-view VIEW`, `--preview-camera X,Y,Z`, `--preview-target X,Y,Z`, `--preview-grid`, `--preview-grid-step MM`, `--preview-axes`, `--preview-bg HEX`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`, plus subcommands `forma convert model.scad` and `forma mcp [--root DIR]`.
 
 ## Where things are
 

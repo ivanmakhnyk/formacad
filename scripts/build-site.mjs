@@ -301,8 +301,8 @@ page({
 
   <h2>What works</h2>
   <ul>
-    <li>Plain OpenSCAD: shapes, transforms, booleans, extrusions, modules, functions, loops and list comprehensions.</li>
-    <li>Customizer parameters become sliders and menus in the playground.</li>
+    <li>Plain OpenSCAD: shapes, transforms (including <code>multmatrix</code>), booleans, extrusions, modules, functions, function literals, <code>chr</code>/<code>ord</code>, <code>is_*</code> type checks, loops, and list comprehensions.</li>
+    <li>Customizer parameters become sliders and menus in the playground, and <code>$t</code> becomes an animated <code>.animate()</code> parameter.</li>
     <li><code>include</code> and <code>use</code> of files next to the model, and the MCAD library.</li>
     <li>Links to GitHub, GitHub Gist, GitLab and any site that allows downloads from other websites.</li>
   </ul>
@@ -736,10 +736,12 @@ forma model.forma -o out/model.3mf                   # → 3MF with colours (or 
 forma plate.forma -o out/plate.svg                   # → 2D SVG (or .dxf / 1:1 .pdf) in mm
 forma case.forma --export-layers out/ -o .3mf        # → one file per layer
 forma model.forma --preview out.png --preview-size 1200x900
+forma model.forma --preview top.png --preview-view top --preview-grid --preview-axes
 forma gear.forma --animate frames/ --frames 36       # → numbered PNG frames for .animate() params
 forma cup.forma -D height=120mm --watch              # rebuild on file save
 forma --list-std                                     # list built-in std/*.forma libraries
-forma convert box.scad --units mm                    # OpenSCAD → box.forma`)}
+forma convert box.scad --units mm                    # OpenSCAD → box.forma
+forma mcp                                            # run MCP server over stdio for AI assistants`)}
 
   <h2 id="convert">Converting OpenSCAD models</h2>
   <p><code>forma convert model.scad</code> writes <code>model.forma</code> next to the file (or <code>-o out.forma</code>).
@@ -757,10 +759,14 @@ forma convert box.scad --units mm                    # OpenSCAD → box.forma`)}
       <tr><td><code>--quality draft|normal|fine</code></td><td>Smoothness of curved shapes (default: <code>normal</code>)</td></tr>
       <tr><td><code>--layer NAME</code></td><td>Export only the named layer (e.g. <code>--layer Lid</code>)</td></tr>
       <tr><td><code>--export-layers DIR</code></td><td>Export every exportable layer to <code>DIR/&lt;stem&gt;_&lt;layer&gt;.&lt;ext&gt;</code> (combine with <code>-o .3mf</code> for 3MF)</td></tr>
-      <tr><td><code>--preview PNG</code></td><td>Write a 4-view preview image (3D, Front, Right, Top)</td></tr>
+      <tr><td><code>--preview PNG</code></td><td>Write a PNG preview (default: 4-view 3D, Front, Right, Top)</td></tr>
       <tr><td><code>--preview-size WxH</code></td><td>Preview PNG size in pixels (default: <code>800x600</code>)</td></tr>
+      <tr><td><code>--preview-view VIEW</code></td><td>View preset: <code>4view</code>, <code>iso</code>, <code>iso_back</code>, <code>front</code>, <code>back</code>, <code>left</code>, <code>right</code>, <code>top</code>, <code>bottom</code></td></tr>
+      <tr><td><code>--preview-camera X,Y,Z</code></td><td>Custom camera eye position in mm (also <code>--preview-target</code>, <code>--preview-projection</code>, <code>--preview-fov</code>, <code>--preview-zoom</code>)</td></tr>
+      <tr><td><code>--preview-grid</code> / <code>--preview-axes</code></td><td>Draw Z-buffered XY build-plate grid (optional <code>--preview-grid-step MM</code>), RGB axes, custom <code>--preview-bg #hex</code>, or <code>--preview-no-labels</code></td></tr>
       <tr><td><code>--animate DIR</code></td><td>Render animated <code>.animate()</code> params as numbered PNG frames (<code>DIR/frame_000.png</code>…)</td></tr>
       <tr><td><code>--frames N</code></td><td>Override frame count for <code>--animate</code> (2..600)</td></tr>
+      <tr><td><code>forma mcp [--root DIR]</code></td><td>Start the built-in Model Context Protocol (MCP) stdio server for AI assistants (<a href="ai.html#mcp">setup →</a>)</td></tr>
       <tr><td><code>-w, --watch</code></td><td>Rebuild automatically whenever a <code>.forma</code> file in the folder changes</td></tr>
       <tr><td><code>--list-std</code></td><td>List all 8 built-in <code>std/*.forma</code> standard libraries (supports <code>--json</code>)</td></tr>
       <tr><td><code>--check</code></td><td>Validate the model without writing output files</td></tr>
@@ -809,7 +815,7 @@ page({
   <div class="features">
     <div class="card"><span class="icon">🎨</span><h3>Syntax highlighting</h3><p>Dedicated TextMate grammar for <code>.forma</code>: units (<code>10mm</code>, <code>45deg</code>), shapes, methods, named labels, and <code>\\(...)</code> interpolation.</p></div>
     <div class="card"><span class="icon">⚡</span><h3>Live diagnostics</h3><p>Errors and <em>"did you mean"</em> hints appear inline and in the Problems panel as you type — powered directly by <code>packages/core</code>.</p></div>
-    <div class="card"><span class="icon">🧊</span><h3>3D WebGL preview</h3><p>Run <strong>Forma: Open 3D Preview</strong> to orbit, zoom, toggle layers, inspect dimensions, and export STL or 3MF without leaving VSCode.</p></div>
+    <div class="card"><span class="icon">🧊</span><h3>3D WebGL preview</h3><p>Run <strong>Forma: Open 3D Preview</strong> to orbit, zoom, toggle layers, inspect dimensions, and export STL, 3MF, GLB, or 1:1 PDF without leaving VSCode.</p></div>
   </div>
 
   <h2 id="install">Build &amp; install</h2>
@@ -826,7 +832,8 @@ cd packages/vscode && npx @vscode/vsce package   # creates forma-vscode-${pkg.ve
       <tr><td><code>Forma: Open 3D Preview</code></td><td>Open the interactive WebGL 3D preview side panel (also available via the editor title-bar icon)</td></tr>
       <tr><td><code>Forma: Export STL</code></td><td>Export the active <code>.forma</code> model to binary STL</td></tr>
       <tr><td><code>Forma: Export 3MF (with colours)</code></td><td>Export multi-colour 3MF for PrusaSlicer / Bambu Studio</td></tr>
-      <tr><td><code>Forma: Export 2D SVG</code> / <code>DXF</code></td><td>Export 2D outlines or projected silhouettes in mm</td></tr>
+      <tr><td><code>Forma: Export GLB (glTF 2.0)</code></td><td>Export binary glTF 2.0 mesh with colours for Blender &amp; web</td></tr>
+      <tr><td><code>Forma: Export 2D SVG</code> / <code>DXF</code> / <code>PDF</code></td><td>Export 2D outlines or projected silhouettes in mm (1:1 scale)</td></tr>
     </tbody>
   </table></div>
   <p>Settings: <code>forma.quality</code> (<code>draft</code> | <code>normal</code> | <code>fine</code>) and <code>forma.autoRebuild</code> (<code>true</code> by default).</p>

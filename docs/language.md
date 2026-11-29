@@ -15,12 +15,15 @@ forma plate.forma -o plate.svg                         # writes 2D SVG (or .dxf 
 forma case.forma --layer Lid                           # export one named layer
 forma case.forma --export-layers out/ -o .3mf          # export all layers as separate files
 forma model.forma --preview model.png --preview-size 1200x900
+forma model.forma --preview top.png --preview-view top --preview-grid --preview-axes
 forma gear.forma --animate frames/ --frames 36         # render numbered PNG frames for .animate() params
 forma cup.forma -D height=120mm                        # override a param
 forma model.forma --watch                              # rebuild on file save
 forma model.forma --check --json                       # check only, JSON report
 forma model.forma --quality fine                       # draft | normal | fine
 forma --list-std                                       # list built-in std/*.forma libraries
+forma convert model.scad --units mm                    # convert OpenSCAD → Forma
+forma mcp                                              # run built-in MCP stdio server for AI assistants
 ```
 
 ## The language in 2 minutes
