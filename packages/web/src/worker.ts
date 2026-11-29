@@ -44,12 +44,16 @@ function packPolys(polys: Poly[]): { positions: Float32Array; normals: Float32Ar
 }
 
 async function handleMessage(msg: WorkerRequest): Promise<void> {
-  const { build, dxfBytes, MemoryHost, svgBytes } = await corePromise;
+  const { build, dxfBytes, MemoryHost, pdfBytes, svgBytes } = await corePromise;
   if ('export2d' in msg) {
     let res: Export2dResponse;
     try {
       if (!lastPolys || lastRevision !== msg.revision) throw new Error('model is outdated — rebuild before exporting');
-      const bytes = msg.export2d === 'svg' ? svgBytes(lastPolys, lastIs2d) : dxfBytes(lastPolys, lastIs2d);
+      const bytes = msg.export2d === 'svg'
+        ? svgBytes(lastPolys, lastIs2d)
+        : msg.export2d === 'pdf'
+          ? pdfBytes(lastPolys, lastIs2d)
+          : dxfBytes(lastPolys, lastIs2d);
       res = { export2d: msg.export2d, revision: msg.revision, bytes };
       ctx.postMessage(res, [bytes.buffer]);
     } catch (e: any) {

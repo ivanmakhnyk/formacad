@@ -1,6 +1,6 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
-import { build, dxfText, evalAnimateProgress, isManifoldReady, MemoryHost, sampleAnimatedFrame, sampleAnimatedParams, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
+import { build, dxfText, evalAnimateProgress, isManifoldReady, MemoryHost, pdfText, sampleAnimatedFrame, sampleAnimatedParams, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
 import { renderPreviewPng } from '../../build/cli/src/preview.js';
 import { STD_DOCS } from '../../scripts/std-docs.mjs';
 
@@ -980,6 +980,131 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
     && !badOpt.report.ok && badOpt.report.error.message.includes("did you mean 'duration'")
     && !badDur.report.ok && badDur.report.error.message.includes('positive number')
     && !badLoop.report.ok && badLoop.report.error.message.includes('.cycle, .bounce, or .once'));
+}
+
+// ---- List helpers, chr/ord, and type checks ----
+{
+  const listAndTypes = build({
+    host, file: null,
+    source: `
+      let nums = [30mm, 10mm, 20mm, 10mm]
+      assert(nums.contains(20mm), "contains true")
+      assert(!nums.contains(99mm), "contains false")
+      assert(nums.firstIndex(of: 10mm) == 1, "firstIndex of")
+      assert(nums.firstIndex(of: 99mm) == -1, "firstIndex missing")
+      assert(nums.firstIndex { x in x > 15mm } == 0, "firstIndex block")
+      assert(nums.find { x in x == 20mm } == 20mm, "find match")
+      assert(nums.find(default: 5mm) { x in x > 100mm } == 5mm, "find default")
+      assert(nums.reverse()[0] == 10mm && nums.reverse()[3] == 30mm, "reverse")
+      assert(nums.sort()[0] == 10mm && nums.sort()[3] == 30mm, "sort asc")
+      assert(nums.sort { a, b in a > b }[0] == 30mm, "sort desc")
+      assert(["c", "a", "b"].sort().join(",") == "a,b,c", "sort strings")
+      assert(nums.reduce(0mm) { acc, x in acc + x } == 70mm, "reduce sum")
+
+      assert(chr(65) == "A" && chr(937) == "Ω", "chr")
+      assert(ord("A") == 65 && ord("Ω") == 937, "ord")
+
+      struct Tag { name: String = "M3" }
+      let t = Tag()
+      let b = Box(size: 10mm)
+      assert(typeOf(5) == "Number" && isNumber(5) && !isLength(5), "Number")
+      assert(typeOf(5mm) == "Length" && isLength(5mm) && !isNumber(5mm), "Length")
+      assert(typeOf(45deg) == "Angle" && isAngle(45deg), "Angle")
+      assert(typeOf(2mm * 3mm) == "Area" && isArea(2mm * 3mm), "Area")
+      assert(typeOf(2mm * 3mm * 4mm) == "Volume" && isVolume(2mm * 3mm * 4mm), "Volume")
+      assert(typeOf("hi") == "String" && isString("hi"), "String")
+      assert(typeOf(true) == "Bool" && isBool(true), "Bool")
+      assert(typeOf([1, 2]) == "List" && isList([1, 2]), "List")
+      assert(typeOf(b) == "Shape" && isShape(b), "Shape")
+      assert(typeOf(.red) == "Enum", "Enum")
+      assert(typeOf(t) == "Tag", "Struct typeOf")
+      b
+    `,
+  });
+  check('list helpers (.contains/.firstIndex/.find/.reverse/.sort/.reduce), chr/ord, and type checks work',
+    listAndTypes.report.ok && listAndTypes.report.watertight,
+    JSON.stringify(listAndTypes.report.error));
+
+  const findMiss = build({ host, file: null, source: 'let x = [1, 2].find { v in v > 9 }\nBox(size: 10mm)' });
+  const mixedSort = build({ host, file: null, source: 'let x = [1mm, 2deg].sort()\nBox(size: 10mm)' });
+  const emptyOrd = build({ host, file: null, source: 'let x = ord("")\nBox(size: 10mm)' });
+  check('list helpers and ord() report clear errors on misuse',
+    !findMiss.report.ok && findMiss.report.error.message.includes('no matching item')
+    && !mixedSort.report.ok && mixedSort.report.error.message.includes('mix different units')
+    && !emptyOrd.report.ok && emptyOrd.report.error.message.includes('non-empty'));
+}
+
+// ---- DXF import & 2D PDF export ----
+{
+  // Round-trip Forma DXF export (plate with circular hole) -> Import("plate.dxf") -> extrude
+  const plate2d = build({
+    host, file: null, allow2d: true,
+    source: 'Difference { Rect(width: 40mm, height: 20mm); Circle(d: 10mm) }',
+  });
+  const dxf = dxfText(plate2d.polys, true);
+  const dxfHost = new MemoryHost({
+    '/plate.dxf': dxf,
+    '/main.forma': 'Import("plate.dxf").extrude(height: 5mm)',
+    // Inch-unit DXF with connected LINE loop (2 in x 1 in = 50.8mm x 25.4mm) + LWPOLYLINE circle-ish hole
+    '/inch_lines.dxf': [
+      '0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '1', '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'LINE', '10', '0', '20', '0', '11', '2', '21', '0',
+      '0', 'LINE', '10', '2', '20', '0', '11', '2', '21', '1',
+      '0', 'LINE', '10', '2', '20', '1', '11', '0', '21', '1',
+      '0', 'LINE', '10', '0', '20', '1', '11', '0', '21', '0',
+      '0', 'CIRCLE', '10', '1', '20', '0.5', '40', '0.25',
+      '0', 'ENDSEC', '0', 'EOF', '',
+    ].join('\n'),
+    '/inch.forma': 'Import("inch_lines.dxf", center: true).extrude(height: 4mm)',
+    // LWPOLYLINE with bulge (semicircle ends = stadium/pill)
+    '/pill.dxf': [
+      '0', 'SECTION', '2', 'ENTITIES',
+      '0', 'LWPOLYLINE', '70', '1',
+      '10', '0', '20', '0', '42', '0',
+      '10', '20', '20', '0', '42', '1',
+      '10', '20', '20', '10', '42', '0',
+      '10', '0', '20', '10', '42', '1',
+      '0', 'ENDSEC', '0', 'EOF', '',
+    ].join('\n'),
+    '/pill.forma': 'Import("pill.dxf").extrude(height: 3mm)',
+  });
+
+  const rt = build({ host: dxfHost, file: '/main.forma' });
+  const expectedVol = (40 * 20 - Math.PI * 25) * 5;
+  check('DXF export -> Import("plate.dxf") round-trip preserves size and hole',
+    rt.report.ok && rt.report.watertight
+    && Math.abs(rt.report.size_mm[0] - 40) < 0.05
+    && Math.abs(rt.report.size_mm[1] - 20) < 0.05
+    && Math.abs(rt.report.volume_mm3 - expectedVol) < 15,
+    JSON.stringify(rt.report.error ?? rt.report));
+
+  const inch = build({ host: dxfHost, file: '/inch.forma' });
+  check('DXF import respects $INSUNITS inches, stitches LINE loops, and cuts CIRCLE hole',
+    inch.report.ok && inch.report.watertight
+    && Math.abs(inch.report.size_mm[0] - 50.8) < 0.05
+    && Math.abs(inch.report.size_mm[1] - 25.4) < 0.05
+    && inch.report.volume_mm3 < 50.8 * 25.4 * 4 - 200,
+    JSON.stringify(inch.report.error ?? inch.report));
+
+  const pill = build({ host: dxfHost, file: '/pill.forma' });
+  check('DXF import expands LWPOLYLINE bulge arcs accurately',
+    pill.report.ok && pill.report.watertight
+    && Math.abs(pill.report.size_mm[0] - 30) < 0.1
+    && Math.abs(pill.report.size_mm[1] - 10) < 0.1,
+    JSON.stringify(pill.report.error ?? pill.report));
+
+  // 2D PDF export (1:1 mm scale)
+  const pdf = pdfText(plate2d.polys, true);
+  const expectedWPt = ((40 + 20) * 72 / 25.4).toFixed(2);
+  check('PDF 2D export produces valid 1:1 mm PDF 1.4 with even-odd holes and xref',
+    pdf.startsWith('%PDF-1.4\n')
+    && pdf.includes('/MediaBox [0 0 ')
+    && pdf.includes(expectedWPt.slice(0, 5))
+    && pdf.includes('\nB*\n')
+    && pdf.includes('\nxref\n')
+    && pdf.endsWith('%%EOF\n'),
+    pdf.slice(0, 300));
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

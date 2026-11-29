@@ -78,3 +78,57 @@ export function dxfText(polys: Poly[], is2d = false): string {
 export function dxfBytes(polys: Poly[], is2d = false): Uint8Array {
   return new TextEncoder().encode(dxfText(polys, is2d));
 }
+
+const MM_TO_PT = 72 / 25.4;
+
+/** Export 2D contours as a 1:1 millimetre-scale PDF 1.4 vector template (10mm margin, even-odd fill + hairline stroke). */
+export function pdfText(polys: Poly[], is2d = false): string {
+  const { contours, minX, minY, maxX, maxY } = getContours(polys, is2d);
+  const marginMm = 10;
+  const pageW = Math.max(maxX - minX, 1e-4) + marginMm * 2;
+  const pageH = Math.max(maxY - minY, 1e-4) + marginMm * 2;
+  const wPt = fmt(pageW * MM_TO_PT);
+  const hPt = fmt(pageH * MM_TO_PT);
+
+  const ops: string[] = [
+    '0.567 w',
+    '0 0 0 RG',
+    '0.94 0.95 0.96 rg',
+  ];
+  for (const ring of contours) {
+    ring.forEach(([x, y], i) => {
+      const px = fmt((x - minX + marginMm) * MM_TO_PT);
+      const py = fmt((y - minY + marginMm) * MM_TO_PT);
+      ops.push(`${px} ${py} ${i === 0 ? 'm' : 'l'}`);
+    });
+    ops.push('h');
+  }
+  ops.push('B*');
+  const stream = ops.join('\n') + '\n';
+
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wPt} ${hPt}] /Contents 4 0 R /Resources << >> >>\nendobj\n`,
+    `4 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}endstream\nendobj\n`,
+  ];
+
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(out.length);
+    out += obj;
+  }
+  const xrefPos = out.length;
+  out += `xref\n0 ${objects.length + 1}\n`;
+  out += '0000000000 65535 f \n';
+  for (let i = 1; i < offsets.length; i++) {
+    out += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return out;
+}
+
+export function pdfBytes(polys: Poly[], is2d = false): Uint8Array {
+  return new TextEncoder().encode(pdfText(polys, is2d));
+}

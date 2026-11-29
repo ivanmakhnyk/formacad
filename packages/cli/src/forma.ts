@@ -6,7 +6,7 @@
 
 import {
   build, BuildReport, dxfBytes, FormaError, Host, LayerMesh, listStdModules,
-  parseDefine, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, VERSION,
+  parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, VERSION,
 } from '../../core/src/index.js';
 import { renderPreviewPng } from './preview.js';
 
@@ -36,7 +36,7 @@ positional arguments:
 options:
   -h, --help             show this help message and exit
   -v, --version          print Forma version and exit
-  -o, --output OUTPUT    STL, 3MF, SVG or DXF output path (default: .stl next to source)
+  -o, --output OUTPUT    STL, 3MF, SVG, DXF or PDF output path (default: .stl next to source)
   -D DEFINES             override a param: -D size=40mm (repeatable)
   --quality {draft,normal,fine}
                          smoothness of curved shapes (default: normal)
@@ -72,10 +72,12 @@ function writeModel(outPath: string, polys: Poly[], is2d: boolean): void {
     fs.writeFileSync(outPath, svgBytes(polys, is2d));
   } else if (lower.endsWith('.dxf')) {
     fs.writeFileSync(outPath, dxfBytes(polys, is2d));
+  } else if (lower.endsWith('.pdf')) {
+    fs.writeFileSync(outPath, pdfBytes(polys, is2d));
   } else if (lower.endsWith('.stl')) {
     fs.writeFileSync(outPath, stlBytes(polys));
   } else {
-    throw new FormaError(`unsupported output format '${nodePath.extname(outPath) || outPath}' (expected .stl, .3mf, .svg, or .dxf)`);
+    throw new FormaError(`unsupported output format '${nodePath.extname(outPath) || outPath}' (expected .stl, .3mf, .svg, .dxf, or .pdf)`);
   }
 }
 
@@ -100,7 +102,7 @@ function runOnce(opts: CliOpts): number {
   const report: BuildReport & { file: string; output?: string | null; outputs?: string[]; frames?: string[]; preview?: string | null } = { ok: false, file };
   const abs = toSlash(nodePath.resolve(file));
   const outExt = (output ?? '.stl').toLowerCase();
-  const is2dExport = !check && (outExt.endsWith('.svg') || outExt.endsWith('.dxf'));
+  const is2dExport = !check && (outExt.endsWith('.svg') || outExt.endsWith('.dxf') || outExt.endsWith('.pdf'));
   let polys: Poly[] | null = null;
   let layerMeshes: LayerMesh[] = [];
   let is2d = false;
@@ -135,7 +137,7 @@ function runOnce(opts: CliOpts): number {
       }
       if (!check && exportLayersDir) {
         fs.mkdirSync(exportLayersDir, { recursive: true });
-        const extMatch = /\.(stl|3mf|svg|dxf)$/i.exec(output ?? '');
+        const extMatch = /\.(stl|3mf|svg|dxf|pdf)$/i.exec(output ?? '');
         const ext = extMatch ? extMatch[0].toLowerCase() : '.stl';
         const stem = nodePath.basename(file).replace(/\.[^./\\]*$/, '');
         const exportables = layerMeshes.filter((l) => l.export && l.polys.length > 0);

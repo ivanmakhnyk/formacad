@@ -367,7 +367,11 @@ class Playground {
           if (error || !bytes) this.toast('2D export failed: ' + (error || 'unknown error'));
           else if (!this.isExportReady() || revision !== this.revisions.current()) {
             this.toast('Model changed during export — press Run to rebuild before exporting');
-          } else download(this.baseName() + '.' + export2d, bytes, export2d === 'svg' ? 'image/svg+xml' : 'application/dxf');
+          } else download(
+            this.baseName() + '.' + export2d,
+            bytes,
+            export2d === 'svg' ? 'image/svg+xml' : export2d === 'pdf' ? 'application/pdf' : 'application/dxf',
+          );
           return;
         }
         this.onResult(e.data);
@@ -787,7 +791,7 @@ class Playground {
     const m = this.lastMesh!;
     if (kind === 'stl') download(this.baseName() + '.stl', stlFromMesh(m.positions, m.normals), 'model/stl');
     if (kind === '3mf') download(this.baseName() + '.3mf', threeMfFromMesh(m.positions, m.triangleColors, this.baseName(), DEFAULT_COLOR), 'model/3mf');
-    if (kind === 'svg' || kind === 'dxf') this.worker?.postMessage({ export2d: kind, revision: this.revisions.compiled()! });
+    if (kind === 'svg' || kind === 'dxf' || kind === 'pdf') this.worker?.postMessage({ export2d: kind, revision: this.revisions.compiled()! });
   }
 
   private async share(): Promise<void> {

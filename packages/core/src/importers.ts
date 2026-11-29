@@ -626,3 +626,285 @@ export function read3mf(host: Host, path: string, pos: Pos, only: string | null 
   if (!sets.some((s) => s.length)) throw new FormaError(`'${name}' has no triangles`, pos);
   return [sets, available];
 }
+
+// ---- DXF (ASCII 2D CAD) ------------------------------------------------------------------------
+
+const DXF_UNITS_MM: Record<number, number> = {
+  1: 25.4,   // inches
+  2: 304.8,  // feet
+  4: 1,      // millimetres
+  5: 10,     // centimetres
+  6: 1000,   // metres
+  14: 100,   // decimetres
+};
+
+function expandBulge(p1: Vec2, p2: Vec2, bulge: number): Vec2[] {
+  if (Math.abs(bulge) < 1e-6) return [];
+  const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+  const d = Math.hypot(dx, dy);
+  if (d < 1e-9) return [];
+  const theta = 4 * Math.atan(bulge);
+  const r = d / (2 * Math.abs(Math.sin(theta / 2)));
+  const h = (d / 2) * (1 - bulge * bulge) / (2 * bulge);
+  const cx = (p1[0] + p2[0]) / 2 + (-dy / d) * h;
+  const cy = (p1[1] + p2[1]) / 2 + (dx / d) * h;
+  const a1 = Math.atan2(p1[1] - cy, p1[0] - cx);
+  const steps = Math.max(4, Math.ceil(Math.abs(theta) / (Math.PI / 18)));
+  const pts: Vec2[] = [];
+  for (let k = 1; k < steps; k++) {
+    const a = a1 + theta * (k / steps);
+    pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+  }
+  return pts;
+}
+
+function expandBulgePolyline(verts: { x: number; y: number; bulge: number }[], closed: boolean): Vec2[] {
+  const out: Vec2[] = [];
+  const n = verts.length;
+  for (let i = 0; i < n; i++) {
+    const cur = verts[i];
+    out.push([cur.x, cur.y]);
+    if (i + 1 < n || closed) {
+      const next = verts[(i + 1) % n];
+      if (Math.abs(cur.bulge) >= 1e-6) {
+        out.push(...expandBulge([cur.x, cur.y], [next.x, next.y], cur.bulge));
+      }
+    }
+  }
+  return out;
+}
+
+function stitchOpenChains(chains: Vec2[][], tol = 1e-3): Vec2[][] {
+  const closed: Vec2[][] = [];
+  const pool = chains.filter((c) => c.length >= 2).map((c) => [...c]);
+  const close2 = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
+  while (pool.length) {
+    const cur = pool.pop()!;
+    let grew = true;
+    while (grew) {
+      grew = false;
+      if (cur.length >= 3 && close2(cur[0], cur[cur.length - 1])) break;
+      const head = cur[0];
+      const tail = cur[cur.length - 1];
+      for (let i = 0; i < pool.length; i++) {
+        const cand = pool[i];
+        const ch = cand[0], ct = cand[cand.length - 1];
+        if (close2(tail, ch)) {
+          cur.push(...cand.slice(1));
+          pool.splice(i, 1);
+          grew = true;
+          break;
+        } else if (close2(tail, ct)) {
+          cur.push(...cand.slice(0, -1).reverse());
+          pool.splice(i, 1);
+          grew = true;
+          break;
+        } else if (close2(head, ct)) {
+          cur.unshift(...cand.slice(0, -1));
+          pool.splice(i, 1);
+          grew = true;
+          break;
+        } else if (close2(head, ch)) {
+          cur.unshift(...cand.slice(1).reverse());
+          pool.splice(i, 1);
+          grew = true;
+          break;
+        }
+      }
+    }
+    if (cur.length >= 3 && close2(cur[0], cur[cur.length - 1])) {
+      cur.pop();
+      if (cur.length >= 3) closed.push(cur);
+    }
+  }
+  return closed;
+}
+
+export function readDxf(host: Host, path: string, pos: Pos): [string, Vec2[][]][] {
+  const name = basename(path);
+  const raw = host.readBytes(path);
+  if (raw.length >= 22 && new TextDecoder().decode(raw.subarray(0, 18)) === 'AutoCAD Binary DXF') {
+    throw new FormaError(`'${name}': binary DXF is not supported — re-save as ASCII DXF`, pos);
+  }
+  const text = new TextDecoder().decode(raw);
+  const rawLines = text.split(/\r?\n/);
+  const pairs: [number, string][] = [];
+  for (let i = 0; i + 1 < rawLines.length; i += 2) {
+    const code = parseInt(rawLines[i].trim(), 10);
+    if (!Number.isFinite(code)) continue;
+    pairs.push([code, rawLines[i + 1].trim()]);
+  }
+
+  let unitScale = 1;
+  let section = '';
+  let inHeaderVar = '';
+  const closedRings: Vec2[][] = [];
+  const openChains: Vec2[][] = [];
+
+  let i = 0;
+  while (i < pairs.length) {
+    const [code, val] = pairs[i];
+    if (code === 0 && val === 'SECTION') {
+      i++;
+      if (i < pairs.length && pairs[i][0] === 2) {
+        section = pairs[i][1].toUpperCase();
+        i++;
+      }
+      continue;
+    }
+    if (code === 0 && val === 'ENDSEC') {
+      section = '';
+      inHeaderVar = '';
+      i++;
+      continue;
+    }
+    if (section === 'HEADER') {
+      if (code === 9) inHeaderVar = val.toUpperCase();
+      else if (inHeaderVar === '$INSUNITS' && code === 70) {
+        const u = parseInt(val, 10);
+        if (u in DXF_UNITS_MM) unitScale = DXF_UNITS_MM[u];
+      }
+      i++;
+      continue;
+    }
+    if (section === 'ENTITIES' && code === 0) {
+      const etype = val.toUpperCase();
+      i++;
+      const fields: [number, string][] = [];
+      while (i < pairs.length && pairs[i][0] !== 0) {
+        fields.push(pairs[i]);
+        i++;
+      }
+      const num = (c: number, def = 0): number => {
+        const f = fields.find(([fc]) => fc === c);
+        if (!f) return def;
+        const n = parseFloat(f[1]);
+        return Number.isFinite(n) ? n : def;
+      };
+
+      if (etype === 'CIRCLE') {
+        const cx = num(10), cy = num(20), r = num(40);
+        if (r > 1e-6) {
+          const segs = Math.max(24, Math.min(128, Math.ceil(r * unitScale * 2)));
+          const ring: Vec2[] = [];
+          for (let k = 0; k < segs; k++) {
+            const a = (2 * Math.PI * k) / segs;
+            ring.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+          }
+          closedRings.push(ring);
+        }
+      } else if (etype === 'ELLIPSE') {
+        const cx = num(10), cy = num(20);
+        const mx = num(11), my = num(21);
+        const ratio = num(40, 1);
+        const startP = num(41, 0);
+        let endP = num(42, Math.PI * 2);
+        if (endP <= startP) endP += Math.PI * 2;
+        const aLen = Math.hypot(mx, my);
+        if (aLen > 1e-6 && ratio > 1e-6) {
+          const minorX = -my * ratio, minorY = mx * ratio;
+          const sweep = endP - startP;
+          const full = Math.abs(sweep - Math.PI * 2) < 1e-3;
+          const segs = Math.max(16, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
+          const pts: Vec2[] = [];
+          const count = full ? segs : segs + 1;
+          for (let k = 0; k < count; k++) {
+            const t = startP + (sweep * k) / segs;
+            pts.push([cx + mx * Math.cos(t) + minorX * Math.sin(t), cy + my * Math.cos(t) + minorY * Math.sin(t)]);
+          }
+          if (full) closedRings.push(pts);
+          else openChains.push(pts);
+        }
+      } else if (etype === 'LINE') {
+        const p1: Vec2 = [num(10), num(20)];
+        const p2: Vec2 = [num(11), num(21)];
+        if (Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) > 1e-6) openChains.push([p1, p2]);
+      } else if (etype === 'ARC') {
+        const cx = num(10), cy = num(20), r = num(40);
+        const a0 = num(50);
+        let a1 = num(51);
+        if (a1 <= a0) a1 += 360;
+        if (r > 1e-6) {
+          const sweep = ((a1 - a0) * Math.PI) / 180;
+          const steps = Math.max(6, Math.ceil(sweep / (Math.PI / 24)));
+          const pts: Vec2[] = [];
+          for (let k = 0; k <= steps; k++) {
+            const rad = (a0 * Math.PI) / 180 + (sweep * k) / steps;
+            pts.push([cx + r * Math.cos(rad), cy + r * Math.sin(rad)]);
+          }
+          openChains.push(pts);
+        }
+      } else if (etype === 'LWPOLYLINE') {
+        const flags = Math.round(num(70, 0));
+        const isClosed = (flags & 1) !== 0;
+        const verts: { x: number; y: number; bulge: number }[] = [];
+        for (const [fc, fv] of fields) {
+          if (fc === 10) verts.push({ x: parseFloat(fv) || 0, y: 0, bulge: 0 });
+          else if (fc === 20 && verts.length) verts[verts.length - 1].y = parseFloat(fv) || 0;
+          else if (fc === 42 && verts.length) verts[verts.length - 1].bulge = parseFloat(fv) || 0;
+        }
+        if (verts.length >= 2) {
+          const pts = expandBulgePolyline(verts, isClosed);
+          if (isClosed && pts.length >= 3) closedRings.push(pts);
+          else openChains.push(pts);
+        }
+      } else if (etype === 'POLYLINE') {
+        const flags = Math.round(num(70, 0));
+        const isClosed = (flags & 1) !== 0;
+        const verts: { x: number; y: number; bulge: number }[] = [];
+        while (i < pairs.length) {
+          if (pairs[i][0] === 0 && pairs[i][1].toUpperCase() === 'VERTEX') {
+            i++;
+            let vx = 0, vy = 0, vb = 0;
+            while (i < pairs.length && pairs[i][0] !== 0) {
+              const [vc, vv] = pairs[i];
+              if (vc === 10) vx = parseFloat(vv) || 0;
+              else if (vc === 20) vy = parseFloat(vv) || 0;
+              else if (vc === 42) vb = parseFloat(vv) || 0;
+              i++;
+            }
+            verts.push({ x: vx, y: vy, bulge: vb });
+          } else if (pairs[i][0] === 0 && pairs[i][1].toUpperCase() === 'SEQEND') {
+            i++;
+            while (i < pairs.length && pairs[i][0] !== 0) i++;
+            break;
+          } else {
+            break;
+          }
+        }
+        if (verts.length >= 2) {
+          const pts = expandBulgePolyline(verts, isClosed);
+          if (isClosed && pts.length >= 3) closedRings.push(pts);
+          else openChains.push(pts);
+        }
+      } else if (etype === 'SPLINE') {
+        const flags = Math.round(num(70, 0));
+        const isClosed = (flags & 1) !== 0;
+        const fitPts: Vec2[] = [];
+        const ctrlPts: Vec2[] = [];
+        for (const [fc, fv] of fields) {
+          if (fc === 11) fitPts.push([parseFloat(fv) || 0, 0]);
+          else if (fc === 21 && fitPts.length) fitPts[fitPts.length - 1][1] = parseFloat(fv) || 0;
+          else if (fc === 10) ctrlPts.push([parseFloat(fv) || 0, 0]);
+          else if (fc === 20 && ctrlPts.length) ctrlPts[ctrlPts.length - 1][1] = parseFloat(fv) || 0;
+        }
+        const pts = fitPts.length >= 2 ? fitPts : ctrlPts;
+        if (pts.length >= 2) {
+          if (isClosed && pts.length >= 3) closedRings.push(pts);
+          else openChains.push(pts);
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+
+  for (const stitched of stitchOpenChains(openChains)) closedRings.push(stitched);
+  if (!closedRings.length) {
+    throw new FormaError(`'${name}': no closed 2D outlines found (expected CIRCLE, closed POLYLINE/LWPOLYLINE, or connected LINE/ARC loops)`, pos);
+  }
+  const scaled = unitScale === 1
+    ? closedRings
+    : closedRings.map((ring) => ring.map(([x, y]) => [x * unitScale, y * unitScale] as Vec2));
+  return [['dxf', scaled]];
+}

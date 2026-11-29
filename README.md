@@ -24,7 +24,7 @@ Union {
 - **3D:** `Sphere`, `Box`, `Cylinder`, `Cone`, `Torus`, `Polyhedron`, `Surface` (PNG lithophanes/heightmaps, `.dat`/`.csv`, and `{ x, y in ... }` math closures); `Union`, `Difference`, `Intersection`, `Hull`, `Minkowski`; `.fillet()`, `.chamfer()`, `.resize()`, `.transform(matrix:)`, and `Layer` (`.default`, `.debug`, `.reference`, `.hidden`, custom `Layer(...)`).
 - **2D:** `Circle`, `Rect`, `Polygon`, `Text` + `Font` (bundled multilingual Roboto + custom `.ttf`), `.offset()`, 3D → 2D `.slice()`/`.project()`, `.extrude(height:, twist:, scale:)`, `.revolve(angle:)`.
 - **Standard libraries:** 8 built-in `std/*.forma` modules (`fasteners`, `joints`, `enclosures`, `electronics`, `mechanics`, `threads`, `gridfinity`, `patterns`) ready in CLI, VSCode, and Playground.
-- **Import & Export:** import STL, OBJ (+MTL), 3MF, SVG, PNG/DAT heightmaps; export STL, 3MF (with colours), 2D SVG/DXF in mm, 4-view PNG previews, and per-layer batch export (`--export-layers`).
+- **Import & Export:** import STL, OBJ (+MTL), 3MF, SVG, DXF, PNG/DAT heightmaps; export STL, 3MF (with colours), 2D SVG/DXF/1:1 PDF in mm, 4-view PNG previews, `--animate` PNG frames, and per-layer batch export (`--export-layers`).
 - **Editor & AI:** VSCode extension (`packages/vscode`: highlighting, live diagnostics, autocompletion, 3D WebGL preview, export), errors with line/column/hint, JSON report, and `llms.txt`.
 
 ## Quick start

@@ -45,13 +45,13 @@ export interface BuildResponse {
 }
 
 export interface Export2dRequest {
-  export2d: 'svg' | 'dxf';
+  export2d: 'svg' | 'dxf' | 'pdf';
   /** Expected compiled revision; the worker refuses to export if its cached model does not match. */
   revision: string;
 }
 
 export interface Export2dResponse {
-  export2d: 'svg' | 'dxf';
+  export2d: 'svg' | 'dxf' | 'pdf';
   revision: string;
   bytes?: Uint8Array;
   error?: string;

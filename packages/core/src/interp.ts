@@ -15,7 +15,7 @@ import { applyBevel2d, applyBevel3d, BevelKind, EDGE_SELECTORS, EdgeSelector } f
 import { getBundledFont, layoutText, parseTtfBytes, TtfFont } from './ttf.js';
 import { getStdSource, listStdModules } from './std.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
-import { read3mf, readObj, readStl, readSvg } from './importers.js';
+import { read3mf, readDxf, readObj, readStl, readSvg } from './importers.js';
 import {
   buildSurfaceMesh, decodePngGray, downsampleGrid,
   MAX_SURFACE_MESH_CELLS, MAX_SURFACE_MESH_RES, parseHeightText,
@@ -263,10 +263,12 @@ export class Interp {
       Random: this.bRandom, Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
       Sphere: this.bSphere, Surface: this.bSurface, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
       abs: this.bAbs, acos: this.bAcos, asin: this.bAsin, assert: this.bAssert, atan: this.bAtan, atan2: this.bAtan2,
-      ceil: this.bCeil, concat: this.bConcat, cos: this.bCos, cross: this.bCross, dot: this.bDot, exp: this.bExp,
-      floor: this.bFloor, log: this.bLog, log10: this.bLog10, max: this.bMax, min: this.bMin, norm: this.bNorm,
+      ceil: this.bCeil, chr: this.bChr, concat: this.bConcat, cos: this.bCos, cross: this.bCross, dot: this.bDot, exp: this.bExp,
+      floor: this.bFloor, isAngle: this.bIsAngle, isArea: this.bIsArea, isBool: this.bIsBool, isLength: this.bIsLength,
+      isList: this.bIsList, isNumber: this.bIsNumber, isShape: this.bIsShape, isString: this.bIsString, isVolume: this.bIsVolume,
+      log: this.bLog, log10: this.bLog10, max: this.bMax, min: this.bMin, norm: this.bNorm, ord: this.bOrd,
       pow: this.bPow, print: this.bPrint, round: this.bRound, sign: this.bSign, sin: this.bSin, sqrt: this.bSqrt,
-      stride: this.bStride, tan: this.bTan,
+      stride: this.bStride, tan: this.bTan, typeOf: this.bTypeOf,
     };
     for (const [name, fn] of Object.entries(table)) this.builtins.vars.set(name, new Builtin(name, fn.bind(this)));
     this.builtins.vars.set('Cube', this.builtins.vars.get('Box')!);
@@ -1692,8 +1694,8 @@ export class Interp {
     if (typeof rel !== 'string') throw new FormaError('Import needs a file name in quotes, like Import("part.stl")', pos);
     if (rel.endsWith('.forma')) throw new FormaError(`to use code from another file, write at the top: import "${rel}"`, pos);
     const ext = extname(rel).toLowerCase();
-    if (!['.stl', '.obj', '.svg', '.3mf'].includes(ext)) {
-      throw new FormaError(`Import reads .stl, .obj, .3mf and .svg; '${basename(rel)}' is not supported yet`, pos);
+    if (!['.stl', '.obj', '.svg', '.dxf', '.3mf'].includes(ext)) {
+      throw new FormaError(`Import reads .stl, .obj, .3mf, .svg and .dxf; '${basename(rel)}' is not supported yet`, pos);
     }
     if (a.has('object') && ext !== '.3mf') throw new FormaError('Import: object: is only for .3mf files', a.at('object'));
     const env = this.callEnv;
@@ -1701,11 +1703,16 @@ export class Interp {
     const full = join(base, rel);
     if (!this.host.isFile(full)) throw new FormaError(`can't find '${rel}' (looked for ${full})`, pos);
     let shape: Shape;
-    if (ext === '.svg') {
-      if (a.has('up')) throw new FormaError('Import: up: is for 3D files; an SVG is flat', a.at('up'));
-      const dpi = a.number('dpi', 96);
-      if (dpi <= 0) throw new FormaError('Import: dpi: must be greater than 0', a.at('dpi'));
-      shape = this.svgToShape(full, pos, dpi);
+    if (ext === '.svg' || ext === '.dxf') {
+      if (a.has('up')) throw new FormaError(`Import: up: is for 3D files; a ${ext.slice(1).toUpperCase()} is flat`, a.at('up'));
+      if (ext === '.svg') {
+        const dpi = a.number('dpi', 96);
+        if (dpi <= 0) throw new FormaError('Import: dpi: must be greater than 0', a.at('dpi'));
+        shape = this.outlinesToShape(readSvg(this.host, full, pos, dpi), basename(full), pos);
+      } else {
+        if (a.has('dpi')) throw new FormaError('Import: dpi: is only for SVG files', a.at('dpi'));
+        shape = this.outlinesToShape(readDxf(this.host, full, pos), basename(full), pos);
+      }
     } else {
       if (a.has('dpi')) throw new FormaError('Import: dpi: is only for SVG files', a.at('dpi'));
       let polys: Poly[];
@@ -1738,9 +1745,7 @@ export class Interp {
     return shape;
   }
 
-  private svgToShape(full: string, pos: Pos, dpi: number): Shape {
-    const elements = readSvg(this.host, full, pos, dpi);
-    const name = basename(full);
+  private outlinesToShape(elements: [string, Vec2[][]][], name: string, pos: Pos): Shape {
     const parts: Poly[][] = [];
     for (const [label, outlines] of elements) {
       const rings: [number, Vec2[]][] = [];
@@ -1917,6 +1922,97 @@ export class Interp {
     return out;
   }
 
+  private bChr(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    if (c !== null) throw new FormaError("chr doesn't take a { } block", pos);
+    const a = new Args('chr', argv, pos, ['code'], ['code']);
+    const n = a.number('code');
+    if (!isWhole(n) || n < 0 || n > 0x10ffff) {
+      throw new FormaError('chr: code must be a whole Unicode code point (0 to 1114111)', a.at('code'));
+    }
+    return String.fromCodePoint(n);
+  }
+
+  private bOrd(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    if (c !== null) throw new FormaError("ord doesn't take a { } block", pos);
+    const a = new Args('ord', argv, pos, ['text'], ['text']);
+    const s = a.raw('text');
+    if (typeof s !== 'string' || s.length === 0) {
+      throw new FormaError('ord needs a non-empty text string, like ord("A")', a.at('text'));
+    }
+    return new Q(s.codePointAt(0)!);
+  }
+
+  private singleValueArg(name: string, argv: Arg[], c: Closure | null, pos: Pos): Value {
+    if (c !== null) throw new FormaError(`${name} doesn't take a { } block`, pos);
+    const a = new Args(name, argv, pos, ['value'], ['value']);
+    return a.raw('value');
+  }
+
+  private bTypeOf(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    const v = this.singleValueArg('typeOf', argv, c, pos);
+    if (v instanceof Q) {
+      if (v.dim === null) return 'Number';
+      if (v.dim === 'len') return 'Length';
+      if (v.dim === 'area') return 'Area';
+      if (v.dim === 'vol') return 'Volume';
+      return 'Angle';
+    }
+    if (typeof v === 'string') return 'String';
+    if (typeof v === 'boolean') return 'Bool';
+    if (isList(v)) return 'List';
+    if (v instanceof Shape) return 'Shape';
+    if (v instanceof Enum) return 'Enum';
+    if (v instanceof FontValue) return 'Font';
+    if (v instanceof LayerValue) return 'Layer';
+    if (v instanceof RangeValue) return 'Range';
+    if (v instanceof RandomValue) return 'Random';
+    if (v instanceof StructInstance) return v.type.name;
+    if (v instanceof FunctionValue || v instanceof Builtin) return 'Function';
+    if (v instanceof Component) return 'Component';
+    return typename(v);
+  }
+
+  private bIsNumber(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    const v = this.singleValueArg('isNumber', argv, c, pos);
+    return v instanceof Q && v.dim === null;
+  }
+
+  private bIsLength(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    const v = this.singleValueArg('isLength', argv, c, pos);
+    return v instanceof Q && v.dim === 'len';
+  }
+
+  private bIsAngle(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    const v = this.singleValueArg('isAngle', argv, c, pos);
+    return v instanceof Q && v.dim === 'angle';
+  }
+
+  private bIsArea(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    const v = this.singleValueArg('isArea', argv, c, pos);
+    return v instanceof Q && v.dim === 'area';
+  }
+
+  private bIsVolume(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    const v = this.singleValueArg('isVolume', argv, c, pos);
+    return v instanceof Q && v.dim === 'vol';
+  }
+
+  private bIsString(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    return typeof this.singleValueArg('isString', argv, c, pos) === 'string';
+  }
+
+  private bIsBool(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    return typeof this.singleValueArg('isBool', argv, c, pos) === 'boolean';
+  }
+
+  private bIsList(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    return isList(this.singleValueArg('isList', argv, c, pos));
+  }
+
+  private bIsShape(argv: Arg[], c: Closure | null, pos: Pos): Value {
+    return this.singleValueArg('isShape', argv, c, pos) instanceof Shape;
+  }
+
   // ---- methods ---------------------------------------------------------------------------------
 
   callMethod(obj: Value, name: string, argv: Arg[], clo: Closure | null, pos: Pos): Value {
@@ -1938,16 +2034,98 @@ export class Interp {
       }
       throw new FormaError(`a font has no method '${name}'${suggest(name, ['text'])}`, pos);
     }
-    if (isList(obj) && (name === 'map' || name === 'filter')) {
-      if (clo === null || argv.length) throw new FormaError(`.${name} needs a block: list.${name} { item in ... }`, pos);
-      if (name === 'map') return obj.map((x) => this.closureValue(clo, [x]));
-      const out: Value[] = [];
-      for (const x of obj) {
-        const keepIt = this.closureValue(clo, [x]);
-        if (typeof keepIt !== 'boolean') throw new FormaError(`.filter block must give true/false, got ${typename(keepIt)}`, clo.pos);
-        if (keepIt) out.push(x);
+    if (isList(obj) && (name === 'map' || name === 'filter' || name === 'contains' || name === 'firstIndex'
+      || name === 'find' || name === 'reverse' || name === 'sort' || name === 'reduce' || name === 'join')) {
+      if (name === 'map') {
+        if (clo === null || argv.length) throw new FormaError('.map needs a block: list.map { item in ... }', pos);
+        return obj.map((x) => this.closureValue(clo, [x]));
       }
-      return out;
+      if (name === 'filter') {
+        if (clo === null || argv.length) throw new FormaError('.filter needs a block: list.filter { item in ... }', pos);
+        const out: Value[] = [];
+        for (const x of obj) {
+          const keepIt = this.closureValue(clo, [x]);
+          if (typeof keepIt !== 'boolean') throw new FormaError(`.filter block must give true/false, got ${typename(keepIt)}`, clo.pos);
+          if (keepIt) out.push(x);
+        }
+        return out;
+      }
+      if (name === 'contains') {
+        if (clo !== null) throw new FormaError(".contains doesn't take a { } block", pos);
+        const a = new Args('.contains', argv, pos, ['of', 'value'], ['of']);
+        const target = a.has('of') ? a.raw('of') : a.raw('value');
+        return obj.some((x) => pyEquals(x, target));
+      }
+      if (name === 'firstIndex') {
+        if (clo !== null) {
+          if (argv.length) throw new FormaError('.firstIndex with a block takes no arguments: list.firstIndex { x in ... }', pos);
+          for (let i = 0; i < obj.length; i++) {
+            const ok = this.closureValue(clo, [obj[i]]);
+            if (typeof ok !== 'boolean') throw new FormaError(`.firstIndex block must give true/false, got ${typename(ok)}`, clo.pos);
+            if (ok) return new Q(i);
+          }
+          return new Q(-1);
+        }
+        const a = new Args('.firstIndex', argv, pos, ['of', 'value'], ['of']);
+        const target = a.has('of') ? a.raw('of') : a.raw('value');
+        const idx = obj.findIndex((x) => pyEquals(x, target));
+        return new Q(idx);
+      }
+      if (name === 'find') {
+        if (clo === null) throw new FormaError('.find needs a block: list.find { item in ... }', pos);
+        const a = new Args('.find', argv, pos, ['default'], ['default']);
+        for (const x of obj) {
+          const ok = this.closureValue(clo, [x]);
+          if (typeof ok !== 'boolean') throw new FormaError(`.find block must give true/false, got ${typename(ok)}`, clo.pos);
+          if (ok) return x;
+        }
+        if (a.has('default')) return a.raw('default');
+        throw new FormaError('.find: no matching item found (pass default: ... or check with .contains / .firstIndex)', pos);
+      }
+      if (name === 'reverse') {
+        if (clo !== null || argv.length) throw new FormaError('.reverse() takes no arguments', pos);
+        return [...obj].reverse();
+      }
+      if (name === 'sort') {
+        if (argv.length) throw new FormaError('.sort takes no arguments (use .sort() or .sort { a, b in a < b })', pos);
+        const copy = [...obj];
+        if (clo !== null) {
+          copy.sort((x, y) => {
+            const before = this.closureValue(clo, [x, y]);
+            if (typeof before !== 'boolean') throw new FormaError(`.sort block must give true/false, got ${typename(before)}`, clo.pos);
+            if (before) return -1;
+            const after = this.closureValue(clo, [y, x]);
+            if (typeof after !== 'boolean') throw new FormaError(`.sort block must give true/false, got ${typename(after)}`, clo.pos);
+            return after ? 1 : 0;
+          });
+          return copy;
+        }
+        if (copy.length <= 1) return copy;
+        if (copy.every((x) => typeof x === 'string')) {
+          return (copy as string[]).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+        }
+        if (copy.every((x) => isQ(x))) {
+          const dim = (copy[0] as Q).dim;
+          if (!(copy as Q[]).every((x) => x.dim === dim)) {
+            throw new FormaError('.sort() cannot mix different units in one list', pos);
+          }
+          return (copy as Q[]).sort((a, b) => a.v - b.v);
+        }
+        throw new FormaError('.sort() without a block works on numbers, quantities of the same unit, or text (pass { a, b in ... } for custom sorting)', pos);
+      }
+      if (name === 'reduce') {
+        if (clo === null) throw new FormaError('.reduce needs a block: list.reduce(0) { acc, item in acc + item }', pos);
+        const a = new Args('.reduce', argv, pos, ['initial'], ['initial']);
+        let acc = a.raw('initial');
+        for (const x of obj) acc = this.closureValue(clo, [acc, x]);
+        return acc;
+      }
+      // join
+      if (clo !== null) throw new FormaError(".join doesn't take a { } block", pos);
+      const a = new Args('.join', argv, pos, ['by', 'sep'], ['by']);
+      const sep = a.has('by') ? a.raw('by') : a.has('sep') ? a.raw('sep') : '';
+      if (typeof sep !== 'string') throw new FormaError('.join separator must be text, like .join(", ")', pos);
+      return obj.map(show).join(sep);
     }
     if (obj instanceof StructInstance) {
       if (clo !== null) throw new FormaError(`.${name} on ${obj.type.name} doesn't take a { } block`, pos);
@@ -2056,16 +2234,13 @@ export class Interp {
       const sm = ['upper', 'lower', 'trim', 'split', 'replace', 'chars', 'contains', 'startsWith', 'endsWith'];
       throw new FormaError(`text has no method '${name}'${suggest(name, sm)}. Available: ${sm.join(', ')}`, pos);
     }
-    if (isList(obj) && name === 'join') {
-      if (clo !== null) throw new FormaError(".join doesn't take a { } block", pos);
-      const a = new Args('.join', argv, pos, ['by', 'sep'], ['by']);
-      const sep = a.has('by') ? a.raw('by') : a.has('sep') ? a.raw('sep') : '';
-      if (typeof sep !== 'string') throw new FormaError('.join separator must be text, like .join(", ")', pos);
-      return obj.map(show).join(sep);
-    }
     if (!(obj instanceof Shape)) {
-      if (isList(obj) && obj.length && obj.every((x) => x instanceof Shape) && SHAPE_METHODS.includes(name)) {
-        return obj.map((x) => this.callMethod(x, name, argv, clo, pos));
+      if (isList(obj)) {
+        if (obj.length && obj.every((x) => x instanceof Shape) && SHAPE_METHODS.includes(name)) {
+          return obj.map((x) => this.callMethod(x, name, argv, clo, pos));
+        }
+        const lm = ['map', 'filter', 'contains', 'firstIndex', 'find', 'reverse', 'sort', 'reduce', 'join'];
+        throw new FormaError(`a list has no method '${name}'${suggest(name, lm)}. Available: ${lm.join(', ')}`, pos);
       }
       throw new FormaError(`${typename(obj)} has no method '${name}'`, pos);
     }

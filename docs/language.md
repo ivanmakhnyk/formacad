@@ -11,7 +11,7 @@ npm install -g formacad                                # installs the 'forma' CL
 
 forma model.forma                                      # writes model.stl
 forma model.forma -o model.3mf                         # writes 3MF with colours
-forma plate.forma -o plate.svg                         # writes 2D SVG (or .dxf) in mm
+forma plate.forma -o plate.svg                         # writes 2D SVG (or .dxf / 1:1 .pdf) in mm
 forma case.forma --layer Lid                           # export one named layer
 forma case.forma --export-layers out/ -o .3mf          # export all layers as separate files
 forma model.forma --preview model.png --preview-size 1200x900
@@ -170,6 +170,7 @@ let part = Import("goblet.stl")              // a ready-made model as a shape
 let gem  = Import("gem.obj", up: .y)         // OBJ from Blender: Y-up → Z-up
 let lid  = Import("project.3mf", object: "Lid")  // one part of a slicer project
 let logo = Import("logo.svg", center: true)  // an SVG becomes a 2D shape
+let cut  = Import("part.dxf", center: true)  // an ASCII DXF becomes a 2D shape
 logo.extrude(height: 3mm)
 ```
 
@@ -187,6 +188,7 @@ logo.extrude(height: 3mm)
     `polygon`, `polyline`, group transforms. Holes in outlines (as in the letters "O" and "A") are respected.
     The size comes from `width`/`height` in mm and `viewBox`; without units 96 dpi is assumed, change it with `dpi: 72`.
     Convert text in an SVG to outlines first (in Inkscape: Path → Object to Path).
+  - `.dxf` — ASCII DXF 2D outlines: `LWPOLYLINE` / `POLYLINE` (including bulge arcs), `CIRCLE`, `ELLIPSE`, `SPLINE`, and connected `LINE`/`ARC` loops. Respects `$INSUNITS` (inches, mm, cm, m) and nested holes.
 - `center: true` centres the imported model in X/Y.
 - If an imported mesh is not closed, the engine warns that booleans with it may give wrong results.
 
@@ -208,10 +210,19 @@ let wall = thin ? 1.2mm : 2mm                  // ternary operator
 let sizes = [10mm, 20mm, 30mm]
 sizes[0]  sizes.count  sizes.first  sizes.last  point.x  point.y  point.z
 sizes.map { s in s * 2 }    sizes.filter { s in s > 15mm }    concat(a, b)
+sizes.contains(20mm)        sizes.firstIndex(of: 20mm)        sizes.firstIndex { s in s > 15mm }
+sizes.find(default: 0mm) { s in s > 15mm }                    sizes.reverse()
+sizes.sort()                sizes.sort { a, b in a > b }      sizes.reduce(0mm) { acc, s in acc + s }
 ```
 
 Note: `+` and `-` on lists work element by element, like vectors (`[1mm, 2mm] + [3mm, 4mm]` = `[4mm, 6mm]`).
 To join lists, use `concat`.
+
+### Type checks
+```swift
+typeOf(10mm)      // "Length" (also "Number", "Angle", "Area", "Volume", "String", "Bool", "List", "Shape", "Enum", struct name)
+isLength(10mm)    // true (also isNumber, isAngle, isArea, isVolume, isString, isBool, isList, isShape)
+```
 
 ### Text & strings
 ```swift
@@ -226,6 +237,8 @@ label.count    label[0]    label.first    label.last
 "v1-old".replace("old", "new")                   // "v1-new" (plain replace)
 "M3 x 12mm".replace(regex: "\\d+", with: "#")    // "M# x #mm" (RegExp; default flags: "g")
 "foo-12".replace(regex: "([a-z]+)-(\\d+)", with: "$2:$1", flags: "gi")
+chr(65)                                          // "A" (Unicode code point → text)
+ord("A")                                         // 65  (first Unicode code point → Number)
 ```
 
 ## Functions and components

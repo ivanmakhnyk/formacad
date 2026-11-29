@@ -39,7 +39,7 @@ node build/cli/src/forma.js examples/snowman.forma --json
 node build/cli/src/forma.js examples/snowman.forma --preview s.png
 ```
 
-CLI options: `-o out.stl|3mf|svg|dxf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`.
+CLI options: `-o out.stl|3mf|svg|dxf|pdf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`.
 
 ## Where things are
 

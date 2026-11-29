@@ -7,7 +7,7 @@ export const MAX_PNG_DIM = 4096;
 export const MAX_PNG_PIXELS = 4096 * 4096;
 export const MAX_GRID_CELLS = 250_000;
 
-export const ALLOWED_DROP_EXTS = ['forma', 'stl', 'obj', 'mtl', '3mf', 'svg', 'ttf', 'png', 'dat', 'csv'] as const;
+export const ALLOWED_DROP_EXTS = ['forma', 'stl', 'obj', 'mtl', '3mf', 'svg', 'dxf', 'ttf', 'png', 'dat', 'csv'] as const;
 
 export type AssetKind = 'forma' | 'import' | 'font' | 'surface' | 'asset';
 
@@ -100,7 +100,7 @@ export function validateDroppedFileMeta(
   if (!(ALLOWED_DROP_EXTS as readonly string[]).includes(ext)) {
     return {
       ok: false,
-      error: `${name}: only .forma, .stl, .obj, .mtl, .3mf, .svg, .ttf, .png, .dat and .csv files can be added`,
+      error: `${name}: only .forma, .stl, .obj, .mtl, .3mf, .svg, .dxf, .ttf, .png, .dat and .csv files can be added`,
     };
   }
   if (size <= 0) {
