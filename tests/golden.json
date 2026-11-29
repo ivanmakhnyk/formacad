@@ -7,6 +7,14 @@
     ],
     "volume_mm3": 21823.4
   },
+  "examples/carafe.forma": {
+    "size_mm": [
+      89.787,
+      72,
+      109.5
+    ],
+    "volume_mm3": 67220.4
+  },
   "examples/coin_bank.forma": {
     "size_mm": [
       110,

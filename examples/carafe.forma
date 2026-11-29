@@ -1,0 +1,34 @@
+// Modern carafe: smooth Loft body hollowed with .shell(), swept handle, .above() lid, and .animate() lift.
+
+param height  = 95mm in 70mm...140mm, step: 5mm
+param wall    = 2.5mm in 1.6mm...4mm, step: 0.2mm
+param lidLift = 0mm in 0mm...30mm.animate(duration: 3, loop: .bounce, ease: .inOut)
+
+// Smooth Loft from a rounded square base through a tapered waist to a round rim
+let outerBody = Loft(height: height, smooth: true) {
+    Rect(size: 56mm).offset(r: 8mm)
+    Circle(d: 64mm)
+    Circle(d: 46mm)
+    Circle(d: 52mm)
+}
+
+let body = outerBody.shell(wall: wall, open: .top).color(.white)
+
+// Swept ergonomic handle anchored to the side of the carafe
+let handle = Circle(d: 8mm).sweep(path: [
+    [24mm, 0mm, height * 0.78],
+    [46mm, 0mm, height * 0.74],
+    [48mm, 0mm, height * 0.44],
+    [26mm, 0mm, height * 0.24],
+], smooth: true).color(.gray)
+
+// Flanged lid placed directly on top of the carafe (lifts during animation)
+let lidCap  = Cylinder(d: 53mm, h: 4mm).fillet(r: 1.5mm, edges: .top)
+let lidKnob = Sphere(r: 6mm).above(lidCap, gap: -1.5mm)
+let lid     = Union { lidCap; lidKnob }.above(body, gap: lidLift).color(.orange)
+
+Union {
+    body
+    handle
+    lid
+}

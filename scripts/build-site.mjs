@@ -121,6 +121,7 @@ const diskHost = {
 const titleCase = (id) => id.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 const GALLERY_ORDER = [
   'remote_control',
+  'carafe',
   'twisted_vase',
   'gridfinity_bin',
   'raspberry_pi_case',
