@@ -858,5 +858,73 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
   check('share decodeProject aborts oversized decompressed payload', bombRejected);
 }
 
+// .transform(matrix:) affine matrix support (3x4 & 4x4, shear, reflection, 2D, validation)
+{
+  // Shear + translation (3x4): 10mm cube sheared along X by 0.5*z (top shifts +5mm in X) + translated +20mm in X
+  const sheared = build({
+    host, file: null,
+    source: `
+      Box(size: 10mm).transform(matrix: [
+        [1, 0, 0.5, 20mm],
+        [0, 1, 0,   0mm],
+        [0, 0, 1,   5mm]
+      ])
+    `,
+  });
+  check('.transform(matrix:) 3x4 shear + translation is watertight with expected bbox',
+    sheared.report.ok && sheared.report.watertight
+    && Math.abs(sheared.report.size_mm[0] - 15) < 0.01
+    && Math.abs(sheared.report.size_mm[2] - 10) < 0.01
+    && Math.abs(sheared.report.bbox_mm.min[0] - 15) < 0.01
+    && Math.abs(sheared.report.bbox_mm.min[2] - 5) < 0.01
+    && Math.abs(sheared.report.volume_mm3 - 1000) < 0.5,
+    JSON.stringify(sheared.report.error ?? sheared.report));
+
+  // Reflection (negative determinant, 4x4) preserves watertight winding
+  const reflected = build({
+    host, file: null,
+    source: `
+      Box(size: 10mm).at(x: 10mm).transform([
+        [-1, 0, 0, 0],
+        [0,  1, 0, 0],
+        [0,  0, 1, 0],
+        [0,  0, 0, 1]
+      ])
+    `,
+  });
+  check('.transform() 4x4 reflection flips winding and transforms existing .at()',
+    reflected.report.ok && reflected.report.watertight
+    && Math.abs(reflected.report.bbox_mm.min[0] - (-15)) < 0.01
+    && Math.abs(reflected.report.bbox_mm.max[0] - (-5)) < 0.01,
+    JSON.stringify(reflected.report.error ?? reflected.report));
+
+  // 2D shear + extrude
+  const shear2d = build({
+    host, file: null,
+    source: `
+      Rect(size: 10mm).transform(matrix: [
+        [1, 0.5, 0, 0mm],
+        [0, 1,   0, 0mm],
+        [0, 0,   1, 0mm]
+      ]).extrude(height: 4mm)
+    `,
+  });
+  check('.transform() works on 2D shapes in XY plane',
+    shear2d.report.ok && shear2d.report.watertight
+    && Math.abs(shear2d.report.size_mm[0] - 15) < 0.01,
+    JSON.stringify(shear2d.report.error ?? shear2d.report));
+
+  // Validation errors: singular matrix, projective 4th row, unitless non-zero translation, 2D Z tilt
+  const sing = build({ host, file: null, source: 'Box(size: 10mm).transform([[1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0]])' });
+  const proj = build({ host, file: null, source: 'Box(size: 10mm).transform([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0.1, 1]])' });
+  const unitless = build({ host, file: null, source: 'Box(size: 10mm).transform([[1, 0, 0, 10], [0, 1, 0, 0], [0, 0, 1, 0]])' });
+  const tilt2d = build({ host, file: null, source: 'Rect(size: 10mm).transform([[1, 0, 0, 0], [0, 1, 0, 0], [0.5, 0, 1, 0]]).extrude(height: 2mm)' });
+  check('.transform() rejects singular, projective, unitless translation, and 2D Z-tilt',
+    !sing.report.ok && sing.report.error.message.includes('singular')
+    && !proj.report.ok && proj.report.error.message.includes('projective')
+    && !unitless.report.ok && unitless.report.error.message.includes('length')
+    && !tilt2d.report.ok && tilt2d.report.error.message.includes('2D shape'));
+}
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exitCode = failures ? 1 : 0;

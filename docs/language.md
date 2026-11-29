@@ -103,7 +103,9 @@ Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // block forms: Ex
 ## Shape methods
 
 .at(x:, y:, z:) (or .move), .rotate(x:, y:, z:) or .rotate(by: 30deg, around: [1, 1, 0]),
-.scale(2) or .scale(x:, y:, z:), .resize(x:, y:, z:, auto:), .mirror(.x), .color(.orange), .color("#ff8800", opacity: 0.5),
+.scale(2) or .scale(x:, y:, z:), .resize(x:, y:, z:, auto:), .mirror(.x),
+.transform(matrix:) (3×4 or 4×4 affine matrix — shear, skew, reflection, translation with `Length` in column 4),
+.color(.orange), .color("#ff8800", opacity: 0.5),
 .layer(.debug | .reference | .hidden | myLayer), .fillet(r:, edges:, segments:), .chamfer(size:, edges:).
 
 ### Layers

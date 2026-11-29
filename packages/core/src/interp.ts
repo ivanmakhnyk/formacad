@@ -6,7 +6,7 @@ import { Dim, lex, UNITS } from './lexer.js';
 import { Node, Parser } from './parser.js';
 import { suggest } from './difflib.js';
 import {
-  bboxOf, convexHull2d, convexHull3d, csgIntersectMany, csgSubtract, csgSubtractMany, csgUnion, fan, makePoly, Mat3, matMul,
+  bboxOf, convexHull2d, convexHull3d, csgIntersectMany, csgSubtract, csgSubtractMany, csgUnion, fan, makePoly, Mat3, matDet, matMul,
   openEdges, Poly, pointInOutline, prism2d, primBox, primCone, primSphere, primTorus, pyRound, quality,
   rotAxis, rotX, rotY, rotZ, segmentsFor, signedArea, sliceZ, stretchZ, cleanOutline, Vec2, Vec3, volume,
 } from './geometry.js';
@@ -32,7 +32,7 @@ export const COLORS: Record<string, string> = {
   gray: '#8a9099', grey: '#8a9099', silver: '#c4cad2', gold: '#d4a72c',
 };
 
-export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'resize', 'mirror', 'color', 'layer', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer'];
+export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'resize', 'mirror', 'transform', 'color', 'layer', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer'];
 
 const REQUIRED = Symbol('required');
 type Def<T> = T | typeof REQUIRED;
@@ -2124,6 +2124,63 @@ export class Interp {
       if (flat && ax === 2) throw new FormaError('a 2D shape can only be mirrored with .x or .y', pos);
       const S = [0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? (i === ax ? -1 : 1) : 0))) as Mat3;
       return obj.derive({ M: matMul(S, obj.M) });
+    }
+    if (name === 'transform') {
+      const a = new Args('.transform', argv, pos, ['matrix'], ['matrix']);
+      const raw = a.raw('matrix');
+      const mpos = a.at('matrix');
+      if (!isList(raw) || (raw.length !== 3 && raw.length !== 4)) {
+        throw new FormaError('.transform(matrix:) needs a 3×4 or 4×4 list of rows', mpos);
+      }
+      const A: number[][] = [];
+      const t: [number, number, number] = [0, 0, 0];
+      for (let r = 0; r < 3; r++) {
+        const row = raw[r];
+        if (!isList(row) || row.length !== 4) {
+          throw new FormaError(`.transform: row ${r} must be a list of 4 values`, mpos);
+        }
+        const mRow: number[] = [];
+        for (let c = 0; c < 3; c++) {
+          const cell = row[c];
+          if (!isQ(cell) || cell.dim !== null || !Number.isFinite(cell.v)) {
+            throw new FormaError(`.transform: matrix[${r}][${c}] must be a dimensionless number, got ${typename(cell)}`, mpos);
+          }
+          mRow.push(cell.v);
+        }
+        const tr = row[3];
+        if (!isQ(tr) || !Number.isFinite(tr.v) || (tr.dim !== 'len' && !(tr.dim === null && tr.v === 0))) {
+          throw new FormaError(`.transform: translation matrix[${r}][3] needs a length (e.g. 10mm or 0), got ${typename(tr)}`, mpos);
+        }
+        t[r] = tr.v;
+        A.push(mRow);
+      }
+      if (raw.length === 4) {
+        const last = raw[3];
+        if (!isList(last) || last.length !== 4) {
+          throw new FormaError('.transform: 4th row must be [0, 0, 0, 1]', mpos);
+        }
+        const exp = [0, 0, 0, 1];
+        for (let c = 0; c < 4; c++) {
+          const cell = last[c];
+          if (!isQ(cell) || cell.dim !== null || Math.abs(cell.v - exp[c]) > 1e-9) {
+            throw new FormaError('.transform: 4th row must be [0, 0, 0, 1] (projective transforms are not supported)', mpos);
+          }
+        }
+      }
+      const mat3 = A as Mat3;
+      if (Math.abs(matDet(mat3)) < 1e-12) {
+        throw new FormaError('.transform: matrix is singular (determinant is 0)', mpos);
+      }
+      if (flat && (Math.abs(mat3[2][0]) > 1e-9 || Math.abs(mat3[2][1]) > 1e-9 || Math.abs(t[2]) > 1e-9)) {
+        throw new FormaError('.transform: a 2D shape cannot be tilted or moved in Z — extrude it first', mpos);
+      }
+      const [px, py, pz] = obj.pos;
+      const newPos: Vec3 = [
+        mat3[0][0] * px + mat3[0][1] * py + mat3[0][2] * pz + t[0],
+        mat3[1][0] * px + mat3[1][1] * py + mat3[1][2] * pz + t[1],
+        mat3[2][0] * px + mat3[2][1] * py + mat3[2][2] * pz + t[2],
+      ];
+      return obj.derive({ M: matMul(mat3, obj.M), pos: newPos, meta: null });
     }
     if (name === 'color') {
       if (!argv.length || argv[0][0] !== null) {

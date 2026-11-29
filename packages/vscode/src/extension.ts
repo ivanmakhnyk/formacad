@@ -81,6 +81,7 @@ const METHOD_SNIPPETS: [string, string, string][] = [
   ['scale', 'scale(${1:2})', 'Scale shape uniformly or per-axis'],
   ['resize', 'resize(x: ${1:50mm}, auto: true)', 'Resize shape to exact dimensions'],
   ['mirror', 'mirror(.${1|x,y,z|})', 'Mirror shape across an axis'],
+  ['transform', 'transform(matrix: [[1, 0, 0, ${1:0mm}], [0, 1, 0, 0mm], [0, 0, 1, 0mm]])', 'Apply a 3×4 or 4×4 affine transform matrix (shear, skew, reflection, translation)'],
   ['color', 'color(.${1|orange,blue,green,red,gray,white|})', 'Set shape colour'],
   ['layer', 'layer(.${1|default,debug,reference,hidden|})', 'Assign shape to a layer'],
   ['fillet', 'fillet(r: ${1:2mm}, edges: .${2|all,vertical,horizontal,top,bottom|})', 'Round edges (2D or 3D)'],
