@@ -22,6 +22,7 @@ export type { LogEntry, ParamMeta, AnimateMeta, AnimateLoop, AnimateEase } from 
 export { Shape, FontValue, LayerValue, RangeValue, RandomValue, StructType, StructInstance, BUILTIN_LAYERS, Q, show, typename } from './values.js';
 export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } from './geometry.js';
 export { threeMfBytes } from './threemf.js';
+export { glbBytes, gltfBytes, gltfText } from './gltf.js';
 export { svgText, svgBytes, dxfText, dxfBytes, pdfText, pdfBytes } from './export2d.js';
 export { isManifoldReady } from './manifold.js';
 export { listStdModules } from './std.js';

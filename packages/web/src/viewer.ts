@@ -26,8 +26,9 @@ type Mat4 = Float32Array;
 const VS = `
 attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
 uniform mat4 uView; uniform mat4 uProj;
-varying vec3 vNormal; varying vec3 vColor; varying vec3 vViewPos;
+varying vec3 vNormal; varying vec3 vColor; varying vec3 vViewPos; varying vec3 vWorldPos;
 void main() {
+  vWorldPos = aPos;
   vec4 p = uView * vec4(aPos, 1.0);
   vViewPos = p.xyz;
   vNormal = mat3(uView) * aNormal;
@@ -37,11 +38,14 @@ void main() {
 
 const FS = `
 precision mediump float;
-varying vec3 vNormal; varying vec3 vColor; varying vec3 vViewPos;
+varying vec3 vNormal; varying vec3 vColor; varying vec3 vViewPos; varying vec3 vWorldPos;
 uniform float uFlat;
 uniform float uAlpha;
+uniform vec4 uClip;
 void main() {
   if (uFlat > 0.5) { gl_FragColor = vec4(vColor, uAlpha); return; }
+  float clipOn = step(0.5, length(uClip.xyz));
+  if (clipOn > 0.5 && dot(vWorldPos, uClip.xyz) > uClip.w) discard;
   vec3 n = normalize(vNormal);
   vec3 v = normalize(-vViewPos);
   if (dot(n, v) < 0.0) n = -n;
@@ -51,7 +55,8 @@ void main() {
   vec3 h = normalize(key + v);
   float spec = pow(max(dot(n, h), 0.0), 40.0) * 0.18;
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.12;
-  vec3 c = vColor * (0.32 + 0.72 * d) + spec + rim;
+  vec3 baseCol = (clipOn > 0.5 && !gl_FrontFacing) ? mix(vColor, vec3(0.92, 0.42, 0.15), 0.55) : vColor;
+  vec3 c = baseCol * (0.32 + 0.72 * d) + spec + rim;
   gl_FragColor = vec4(c, uAlpha);
 }`;
 
@@ -77,15 +82,26 @@ function lookAt(eye: Vec3, target: Vec3, up: Vec3): Mat4 {
 }
 
 export type ViewName = 'iso' | 'front' | 'top' | 'right';
+export type ClipAxis = 'off' | 'x' | 'y' | 'z';
+export interface MeasureResult {
+  p1: Vec3;
+  p2?: Vec3;
+  dist?: number;
+  dx?: number;
+  dy?: number;
+  dz?: number;
+  snapped?: boolean;
+}
 
 export class Viewer {
   readonly canvas: HTMLCanvasElement;
   private gl: WebGLRenderingContext;
   private prog: WebGLProgram;
   private loc: Record<string, any> = {};
-  private layers: { name: string; buf: WebGLBuffer; count: number; opacity: number; mode: LayerMode; overlay: boolean }[] = [];
+  private layers: { name: string; buf: WebGLBuffer; positions: Float32Array; count: number; opacity: number; mode: LayerMode; overlay: boolean }[] = [];
   private soloLayer: string | null = null;
   private lines: { buf: WebGLBuffer; count: number } | null = null;
+  private measureBuf: { buf: WebGLBuffer; count: number } | null = null;
   private bbox: MeshData['bbox'] | null = null;
   private target: Vec3 = [0, 0, 0];
   private yaw = -0.9;
@@ -93,6 +109,13 @@ export class Viewer {
   private dist = 200;
   private orthoView = false;
   showGrid = true;
+  private clipAxis: ClipAxis = 'off';
+  private clipFraction = 0.5;
+  private clipFlip = false;
+  private measureEnabled = false;
+  private measurePts: Vec3[] = [];
+  private onMeasureCb: ((res: MeasureResult | null) => void) | null = null;
+  private downPos = new Map<number, { x: number; y: number }>();
   private pointers = new Map<number, { x: number; y: number }>();
   private pinch = 0;
   private frame = 0;
@@ -106,7 +129,7 @@ export class Viewer {
     this.gl = gl;
     this.prog = this.compile();
     for (const a of ['aPos', 'aNormal', 'aColor']) this.loc[a] = gl.getAttribLocation(this.prog, a);
-    for (const u of ['uView', 'uProj', 'uFlat', 'uAlpha']) this.loc[u] = gl.getUniformLocation(this.prog, u);
+    for (const u of ['uView', 'uProj', 'uFlat', 'uAlpha', 'uClip']) this.loc[u] = gl.getUniformLocation(this.prog, u);
     new ResizeObserver(() => this.redraw()).observe(container);
     this.bindInput();
     this.redraw();
@@ -163,6 +186,7 @@ export class Viewer {
       this.layers.push({
         name: l.name,
         buf: this.upload(l.positions, l.normals, l.colors),
+        positions: l.positions,
         count: l.positions.length / 3,
         opacity: l.opacity,
         mode: l.mode,
@@ -183,6 +207,162 @@ export class Viewer {
   setSoloLayer(name: string | null): void {
     this.soloLayer = name;
     this.redraw();
+  }
+
+  /** Configures the WebGL section clip plane (60 FPS shader clipping, zero CSG rebuilds). */
+  setClipPlane(axis: ClipAxis, fraction = this.clipFraction, flip = this.clipFlip): number | null {
+    this.clipAxis = axis;
+    this.clipFraction = Math.max(0, Math.min(1, fraction));
+    this.clipFlip = flip;
+    this.redraw();
+    return this.getClipCoord();
+  }
+
+  getClipCoord(): number | null {
+    if (this.clipAxis === 'off' || !this.bbox) return null;
+    const idx = this.clipAxis === 'x' ? 0 : this.clipAxis === 'y' ? 1 : 2;
+    const lo = this.bbox[0][idx], hi = this.bbox[1][idx];
+    return lo + (hi - lo) * this.clipFraction;
+  }
+
+  private currentClipVec(): [number, number, number, number] {
+    const coord = this.getClipCoord();
+    if (coord === null) return [0, 0, 0, 0];
+    const sign = this.clipFlip ? -1 : 1;
+    if (this.clipAxis === 'x') return [sign, 0, 0, sign * coord];
+    if (this.clipAxis === 'y') return [0, sign, 0, sign * coord];
+    return [0, 0, sign, sign * coord];
+  }
+
+  setMeasureMode(on: boolean, onMeasure?: (res: MeasureResult | null) => void): void {
+    this.measureEnabled = on;
+    if (onMeasure) this.onMeasureCb = onMeasure;
+    this.canvas.style.cursor = on ? 'crosshair' : '';
+    if (!on) this.clearMeasure();
+  }
+
+  clearMeasure(): void {
+    this.measurePts = [];
+    if (this.measureBuf) {
+      this.gl.deleteBuffer(this.measureBuf.buf);
+      this.measureBuf = null;
+    }
+    this.onMeasureCb?.(null);
+    this.redraw();
+  }
+
+  private rebuildMeasureOverlay(): void {
+    const gl = this.gl;
+    if (this.measureBuf) { gl.deleteBuffer(this.measureBuf.buf); this.measureBuf = null; }
+    if (!this.measurePts.length) return;
+    const pos: number[] = [], col: number[] = [];
+    const s = Math.max(this.dist * 0.015, 0.5);
+    const addLine = (a: Vec3, b: Vec3, c: [number, number, number]) => { pos.push(...a, ...b); col.push(...c, ...c); };
+    const accent: [number, number, number] = [0.95, 0.38, 0.08];
+    for (const p of this.measurePts) {
+      addLine([p[0] - s, p[1], p[2]], [p[0] + s, p[1], p[2]], accent);
+      addLine([p[0], p[1] - s, p[2]], [p[0], p[1] + s, p[2]], accent);
+      addLine([p[0], p[1], p[2] - s], [p[0], p[1], p[2] + s], accent);
+    }
+    if (this.measurePts.length === 2) {
+      addLine(this.measurePts[0], this.measurePts[1], accent);
+    }
+    const pArr = new Float32Array(pos);
+    this.measureBuf = { buf: this.upload(pArr, new Float32Array(pArr.length), new Float32Array(col)), count: pArr.length / 3 };
+  }
+
+  private pickSurfacePoint(clientX: number, clientY: number): { pt: Vec3; snapped: boolean } | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ny = 1 - ((clientY - rect.top) / rect.height) * 2;
+    const aspect = rect.width / rect.height;
+    const eye = this.eye();
+    const up: Vec3 = Math.abs(this.pitch) > Math.PI / 2 - 1e-3 ? [0, 1, 0] : [0, 0, 1];
+    const zAxis = norm(sub(eye, this.target));
+    const xAxis = norm(cross(up, zAxis));
+    const yAxis = cross(zAxis, xAxis);
+    const halfH = Math.tan((40 * Math.PI) / 360);
+    const halfW = halfH * aspect;
+
+    let ro: Vec3, rd: Vec3;
+    if (this.orthoView) {
+      const hSpan = this.dist * halfH;
+      const wSpan = hSpan * aspect;
+      ro = [
+        eye[0] + xAxis[0] * nx * wSpan + yAxis[0] * ny * hSpan,
+        eye[1] + xAxis[1] * nx * wSpan + yAxis[1] * ny * hSpan,
+        eye[2] + xAxis[2] * nx * wSpan + yAxis[2] * ny * hSpan,
+      ];
+      rd = [-zAxis[0], -zAxis[1], -zAxis[2]];
+    } else {
+      ro = eye;
+      rd = norm([
+        -zAxis[0] + xAxis[0] * nx * halfW + yAxis[0] * ny * halfH,
+        -zAxis[1] + xAxis[1] * nx * halfW + yAxis[1] * ny * halfH,
+        -zAxis[2] + xAxis[2] * nx * halfW + yAxis[2] * ny * halfH,
+      ]);
+    }
+
+    const clip = this.currentClipVec();
+    const clipOn = Math.hypot(clip[0], clip[1], clip[2]) > 0.5;
+    let bestT = Infinity;
+    let bestHit: Vec3 | null = null;
+    let bestTri: [Vec3, Vec3, Vec3] | null = null;
+
+    const visible = this.layers.filter((l) => (this.soloLayer !== null ? l.name === this.soloLayer : l.mode !== 'hidden'));
+    for (const l of visible) {
+      const p = l.positions;
+      for (let i = 0; i < p.length; i += 9) {
+        const a: Vec3 = [p[i], p[i + 1], p[i + 2]];
+        const b: Vec3 = [p[i + 3], p[i + 4], p[i + 5]];
+        const c: Vec3 = [p[i + 6], p[i + 7], p[i + 8]];
+        const e1 = sub(b, a), e2 = sub(c, a);
+        const h = cross(rd, e2);
+        const det = dot(e1, h);
+        if (Math.abs(det) < 1e-8) continue;
+        const inv = 1 / det;
+        const s = sub(ro, a);
+        const u = inv * dot(s, h);
+        if (u < 0 || u > 1) continue;
+        const q = cross(s, e1);
+        const v = inv * dot(rd, q);
+        if (v < 0 || u + v > 1) continue;
+        const t = inv * dot(e2, q);
+        if (t <= 1e-4 || t >= bestT) continue;
+        const hit: Vec3 = [ro[0] + rd[0] * t, ro[1] + rd[1] * t, ro[2] + rd[2] * t];
+        if (clipOn && hit[0] * clip[0] + hit[1] * clip[1] + hit[2] * clip[2] > clip[3] + 1e-4) continue;
+        bestT = t;
+        bestHit = hit;
+        bestTri = [a, b, c];
+      }
+    }
+    if (!bestHit || !bestTri) return null;
+
+    // Vertex snapping: snap to closest triangle vertex if within ~10px in screen space
+    const near = Math.max(this.dist / 1000, 0.01), far = this.dist * 50 + 1000;
+    const proj = this.orthoView
+      ? ortho(2 * this.dist * halfW, 2 * this.dist * halfH, -far, far)
+      : perspective((40 * Math.PI) / 180, aspect, near, far);
+    const view = lookAt(eye, this.target, up);
+    const toScreen = (pt: Vec3): [number, number] => {
+      const vx = view[0] * pt[0] + view[4] * pt[1] + view[8] * pt[2] + view[12];
+      const vy = view[1] * pt[0] + view[5] * pt[1] + view[9] * pt[2] + view[13];
+      const vz = view[2] * pt[0] + view[6] * pt[1] + view[10] * pt[2] + view[14];
+      const cx = proj[0] * vx + proj[4] * vy + proj[8] * vz + proj[12];
+      const cy = proj[1] * vx + proj[5] * vy + proj[9] * vz + proj[13];
+      const cw = proj[3] * vx + proj[7] * vy + proj[11] * vz + proj[15] || 1;
+      return [(cx / cw * 0.5 + 0.5) * rect.width + rect.left, (0.5 - cy / cw * 0.5) * rect.height + rect.top];
+    };
+    let snappedPt = bestHit;
+    let snapped = false;
+    let bestPx = 10;
+    for (const vtx of bestTri) {
+      const [sx, sy] = toScreen(vtx);
+      const px = Math.hypot(sx - clientX, sy - clientY);
+      if (px < bestPx) { bestPx = px; snappedPt = vtx; snapped = true; }
+    }
+    return { pt: snappedPt, snapped };
   }
 
   private buildGrid(): void {
@@ -264,6 +444,8 @@ export class Viewer {
     const up: Vec3 = Math.abs(this.pitch) > Math.PI / 2 - 1e-3 ? [0, 1, 0] : [0, 0, 1];
     gl.uniformMatrix4fv(this.loc.uProj, false, proj);
     gl.uniformMatrix4fv(this.loc.uView, false, lookAt(this.eye(), this.target, up));
+    const clip = this.currentClipVec();
+    gl.uniform4f(this.loc.uClip, clip[0], clip[1], clip[2], clip[3]);
     const bind = (buf: WebGLBuffer) => {
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       const stride = 36;
@@ -313,6 +495,14 @@ export class Viewer {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
+    if (this.measureBuf) {
+      gl.disable(gl.DEPTH_TEST);
+      gl.uniform1f(this.loc.uFlat, 1);
+      gl.uniform1f(this.loc.uAlpha, 1);
+      bind(this.measureBuf.buf);
+      gl.drawArrays(gl.LINES, 0, this.measureBuf.count);
+      gl.enable(gl.DEPTH_TEST);
+    }
   }
 
   private bindInput(): void {
@@ -322,9 +512,31 @@ export class Viewer {
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.downPos.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pointers.size === 2) this.pinch = this.pinchDist();
     });
-    const end = (e: PointerEvent) => { this.pointers.delete(e.pointerId); this.pinch = 0; };
+    const end = (e: PointerEvent) => {
+      const start = this.downPos.get(e.pointerId);
+      this.downPos.delete(e.pointerId);
+      this.pointers.delete(e.pointerId);
+      this.pinch = 0;
+      if (this.measureEnabled && e.button === 0 && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 4) {
+        const picked = this.pickSurfacePoint(e.clientX, e.clientY);
+        if (picked) {
+          if (this.measurePts.length >= 2) this.measurePts = [];
+          this.measurePts.push(picked.pt);
+          this.rebuildMeasureOverlay();
+          this.redraw();
+          if (this.measurePts.length === 1) {
+            this.onMeasureCb?.({ p1: this.measurePts[0], snapped: picked.snapped });
+          } else {
+            const [a, b] = this.measurePts;
+            const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]), dz = Math.abs(b[2] - a[2]);
+            this.onMeasureCb?.({ p1: a, p2: b, dist: Math.hypot(dx, dy, dz), dx, dy, dz, snapped: picked.snapped });
+          }
+        }
+      }
+    };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
     c.addEventListener('pointermove', (e) => {

@@ -5,7 +5,7 @@
 //                             [--watch] [--check] [--json] [--list-std] [--version]
 
 import {
-  build, BuildReport, dxfBytes, FormaError, Host, LayerMesh, listStdModules,
+  build, BuildReport, dxfBytes, FormaError, glbBytes, gltfBytes, Host, LayerMesh, listStdModules,
   parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, VERSION,
 } from '../../core/src/index.js';
 import { renderPreviewPng } from './preview.js';
@@ -36,7 +36,7 @@ positional arguments:
 options:
   -h, --help             show this help message and exit
   -v, --version          print Forma version and exit
-  -o, --output OUTPUT    STL, 3MF, SVG, DXF or PDF output path (default: .stl next to source)
+  -o, --output OUTPUT    STL, 3MF, GLB, glTF, SVG, DXF or PDF output path (default: .stl next to source)
   -D DEFINES             override a param: -D size=40mm (repeatable)
   --quality {draft,normal,fine}
                          smoothness of curved shapes (default: normal)
@@ -74,10 +74,16 @@ function writeModel(outPath: string, polys: Poly[], is2d: boolean): void {
     fs.writeFileSync(outPath, dxfBytes(polys, is2d));
   } else if (lower.endsWith('.pdf')) {
     fs.writeFileSync(outPath, pdfBytes(polys, is2d));
+  } else if (lower.endsWith('.glb')) {
+    const name = nodePath.basename(outPath).replace(/\.glb$/i, '') || 'Forma model';
+    fs.writeFileSync(outPath, glbBytes(polys, name));
+  } else if (lower.endsWith('.gltf')) {
+    const name = nodePath.basename(outPath).replace(/\.gltf$/i, '') || 'Forma model';
+    fs.writeFileSync(outPath, gltfBytes(polys, name));
   } else if (lower.endsWith('.stl')) {
     fs.writeFileSync(outPath, stlBytes(polys));
   } else {
-    throw new FormaError(`unsupported output format '${nodePath.extname(outPath) || outPath}' (expected .stl, .3mf, .svg, .dxf, or .pdf)`);
+    throw new FormaError(`unsupported output format '${nodePath.extname(outPath) || outPath}' (expected .stl, .3mf, .glb, .gltf, .svg, .dxf, or .pdf)`);
   }
 }
 
@@ -137,7 +143,7 @@ function runOnce(opts: CliOpts): number {
       }
       if (!check && exportLayersDir) {
         fs.mkdirSync(exportLayersDir, { recursive: true });
-        const extMatch = /\.(stl|3mf|svg|dxf|pdf)$/i.exec(output ?? '');
+        const extMatch = /\.(stl|3mf|glb|gltf|svg|dxf|pdf)$/i.exec(output ?? '');
         const ext = extMatch ? extMatch[0].toLowerCase() : '.stl';
         const stem = nodePath.basename(file).replace(/\.[^./\\]*$/, '');
         const exportables = layerMeshes.filter((l) => l.export && l.polys.length > 0);

@@ -1,6 +1,6 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
-import { build, dxfText, evalAnimateProgress, isManifoldReady, MemoryHost, pdfText, sampleAnimatedFrame, sampleAnimatedParams, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
+import { build, dxfText, evalAnimateProgress, glbBytes, gltfText, isManifoldReady, MemoryHost, pdfText, sampleAnimatedFrame, sampleAnimatedParams, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
 import { renderPreviewPng } from '../../build/cli/src/preview.js';
 import { STD_DOCS } from '../../scripts/std-docs.mjs';
 
@@ -1105,6 +1105,123 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
     && pdf.includes('\nxref\n')
     && pdf.endsWith('%%EOF\n'),
     pdf.slice(0, 300));
+}
+
+// ---- Alignment helpers, glTF/GLB export, .shell(), Loft, and .sweep() ----
+{
+  const aligned = build({
+    host, file: null,
+    source: `
+      let base = Box(width: 40mm, depth: 20mm, height: 10mm)
+      let lid  = Box(width: 20mm, depth: 10mm, height: 5mm).above(base, gap: 2mm).align(x: .right, y: .front, to: base)
+      let side = Box(size: 10mm).rightOf(base, gap: 3mm)
+      assert(lid.bbox.min.z == 12mm && lid.bbox.max.x == 20mm && lid.bbox.min.y == -10mm, "lid aligned")
+      assert(side.bbox.min.x == 23mm, "side rightOf")
+      Union { base; lid; side }
+    `,
+  });
+  check('alignment helpers (.above/.rightOf/.align) position shapes accurately',
+    aligned.report.ok && aligned.report.watertight,
+    JSON.stringify(aligned.report.error));
+
+  // Static glTF 2.0 and binary GLB export
+  const boxRes = build({ host, file: null, source: 'Box(width: 20mm, depth: 10mm, height: 30mm).color(.orange)' });
+  const glb = glbBytes(boxRes.polys, 'Box');
+  const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const gltf = JSON.parse(gltfText(boxRes.polys, 'Box'));
+  check('glbBytes and gltfText produce valid glTF 2.0 with Y-up metres and vertex colors',
+    dv.getUint32(0, true) === 0x46546c67 && dv.getUint32(4, true) === 2 && dv.getUint32(8, true) === glb.length
+    && gltf.asset.version === '2.0'
+    && gltf.meshes[0].primitives[0].attributes.COLOR_0 === 2
+    && Math.abs(gltf.accessors[0].max[1] - 0.03) < 1e-5
+    && gltf.buffers[0].uri.startsWith('data:application/octet-stream;base64,'));
+
+  // .shell(wall:, open:) — Box fast-path, Cylinder tube fast-path, Sphere fallback
+  const shellBox = build({ host, file: null, source: 'Box(width: 40mm, depth: 30mm, height: 20mm).shell(wall: 2mm, open: .top)' });
+  check('.shell(wall:, open: .top) on Box produces exact hollow watertight volume',
+    shellBox.report.ok && shellBox.report.watertight && Math.abs(shellBox.report.volume_mm3 - 7152) < 5,
+    JSON.stringify(shellBox.report.error ?? shellBox.report));
+
+  const shellTube = build({ host, file: null, source: 'Cylinder(d: 30mm, h: 40mm).shell(wall: 2mm, open: [.top, .bottom])' });
+  const expectedTubeVol = Math.PI * (15 * 15 - 13 * 13) * 40;
+  check('.shell(wall:, open: [.top, .bottom]) on Cylinder produces watertight hollow tube',
+    shellTube.report.ok && shellTube.report.watertight && Math.abs(shellTube.report.volume_mm3 - expectedTubeVol) < 150,
+    JSON.stringify(shellTube.report.error ?? shellTube.report));
+
+  const shellSphere = build({ host, file: null, source: 'Sphere(r: 15mm).shell(wall: 2mm)' });
+  check('.shell(wall:) on Sphere uses general inward offset and stays watertight',
+    shellSphere.report.ok && shellSphere.report.watertight && shellSphere.report.volume_mm3 < (4 / 3) * Math.PI * 15 ** 3 * 0.5,
+    JSON.stringify(shellSphere.report.error ?? shellSphere.report));
+
+  const shellTooThick = build({ host, file: null, source: 'Box(size: 10mm).shell(wall: 6mm)' });
+  check('.shell() rejects wall thicker than shape', !shellTooThick.report.ok && shellTooThick.report.error.message.includes('too thick'));
+
+  // Loft (linear, smooth Catmull-Rom, and hollow with holes)
+  const loftLin = build({
+    host, file: null,
+    source: `
+      Loft {
+        Circle(d: 40mm)
+        Rect(size: 20mm).at(z: 30mm)
+        Circle(d: 15mm).at(z: 60mm)
+      }
+    `,
+  });
+  check('Loft (linear) transitions between Circle and Rect watertight with exact height',
+    loftLin.report.ok && loftLin.report.watertight && Math.abs(loftLin.report.size_mm[2] - 60) < 0.05,
+    JSON.stringify(loftLin.report.error ?? loftLin.report));
+
+  const loftSmooth = build({
+    host, file: null,
+    source: `
+      Loft(height: 50mm, smooth: true) {
+        Circle(d: 30mm)
+        Rect(size: 16mm)
+        Circle(d: 26mm)
+      }
+    `,
+  });
+  check('Loft(height:, smooth: true) produces smooth watertight solid',
+    loftSmooth.report.ok && loftSmooth.report.watertight && Math.abs(loftSmooth.report.size_mm[2] - 50) < 0.05,
+    JSON.stringify(loftSmooth.report.error ?? loftSmooth.report));
+
+  const loftHollow = build({
+    host, file: null,
+    source: `
+      Loft(height: 40mm) {
+        Difference { Circle(d: 30mm); Circle(d: 22mm) }
+        Difference { Rect(size: 24mm); Rect(size: 16mm) }
+      }
+    `,
+  });
+  check('Loft with matching holes produces watertight hollow duct',
+    loftHollow.report.ok && loftHollow.report.watertight && loftHollow.report.volume_mm3 > 1000,
+    JSON.stringify(loftHollow.report.error ?? loftHollow.report));
+
+  // .sweep(path:) — smooth bent pipe, hollow tube, and closed loop
+  const sweepBent = build({
+    host, file: null,
+    source: 'Circle(d: 10mm).sweep(path: [[0mm, 0mm, 0mm], [0mm, 0mm, 25mm], [25mm, 0mm, 40mm]], smooth: true)',
+  });
+  check('.sweep(path:, smooth: true) builds watertight bent pipe',
+    sweepBent.report.ok && sweepBent.report.watertight && sweepBent.report.volume_mm3 > 2500,
+    JSON.stringify(sweepBent.report.error ?? sweepBent.report));
+
+  const sweepHollow = build({
+    host, file: null,
+    source: 'Difference { Circle(d: 12mm); Circle(d: 8mm) }.sweep(path: [[0mm, 0mm, 0mm], [0mm, 0mm, 20mm], [20mm, 0mm, 35mm]], smooth: true)',
+  });
+  check('.sweep(path:) on 2D ring produces watertight hollow tube',
+    sweepHollow.report.ok && sweepHollow.report.watertight && sweepHollow.report.volume_mm3 > 1000,
+    JSON.stringify(sweepHollow.report.error ?? sweepHollow.report));
+
+  const sweepClosed = build({
+    host, file: null,
+    source: 'Circle(d: 6mm).sweep(path: [[20mm, 0mm, 0mm], [0mm, 20mm, 5mm], [-20mm, 0mm, 0mm], [0mm, -20mm, -5mm]], closed: true, smooth: true)',
+  });
+  check('.sweep(path:, closed: true, smooth: true) produces watertight closed loop',
+    sweepClosed.report.ok && sweepClosed.report.watertight && sweepClosed.report.volume_mm3 > 2000,
+    JSON.stringify(sweepClosed.report.error ?? sweepClosed.report));
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

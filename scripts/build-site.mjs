@@ -205,6 +205,7 @@ page({
         <div class="menu-items">
           <button data-export="stl">STL<small>For any slicer</small></button>
           <button data-export="3mf">3MF<small>Keeps colours, for multi-colour printing</small></button>
+          <button data-export="glb">GLB<small>glTF 2.0 binary 3D mesh for Blender &amp; web</small></button>
           <button data-export="svg">SVG<small>2D outline in mm, for laser cutters</small></button>
           <button data-export="dxf">DXF<small>2D CAD outline in mm (AutoCAD R12)</small></button>
           <button data-export="pdf">PDF<small>1:1 printable 2D template in mm</small></button>
@@ -219,6 +220,8 @@ page({
         <button data-view="iso">3D</button><button data-view="front">Front</button>
         <button data-view="top">Top</button><button data-view="right">Right</button>
         <button data-view="grid" title="Show or hide the grid">Grid</button>
+        <button id="toggle-section" type="button" title="Toggle interactive cutaway section plane">Section</button>
+        <button id="toggle-measure" type="button" title="Click two points to measure distance (snaps to vertices)">Measure</button>
       </div>
       <div class="view-hint hide-embed">drag: rotate · right-drag / shift: pan · wheel: zoom</div>
       <div id="view-status" class="view-status" data-state="building" aria-live="polite">Building…</div>
@@ -229,6 +232,20 @@ page({
       <input id="anim-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation timeline">
       <span id="anim-readout" class="anim-readout">0%</span>
       <button id="anim-reset" class="btn-sm" type="button" title="Reset animated parameters to defaults">↺</button>
+    </div>
+    <div id="section-bar" class="tool-bar" hidden>
+      <span class="tool-label">Section</span>
+      <button class="btn-sm" data-clip-axis="x" type="button">X</button>
+      <button class="btn-sm" data-clip-axis="y" type="button">Y</button>
+      <button class="btn-sm on" data-clip-axis="z" type="button">Z</button>
+      <input id="clip-slider" type="range" min="0" max="1" step="0.005" value="0.5" aria-label="Section plane position">
+      <span id="clip-readout" class="anim-readout">0.0 mm</span>
+      <button id="clip-flip" class="btn-sm" type="button" title="Flip cutaway side">Flip</button>
+    </div>
+    <div id="measure-bar" class="tool-bar" hidden>
+      <span class="tool-label">Measure</span>
+      <span id="measure-readout" class="measure-readout">Click two points on the model to measure</span>
+      <button id="measure-clear" class="btn-sm" type="button">Clear</button>
     </div>
     <div id="console" class="console" hidden></div>
     <div class="side">

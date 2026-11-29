@@ -1,10 +1,10 @@
 // The Forma playground: editor + live 3D preview + parameters + export, all in the browser.
 
 import { CodeEditor } from './editor.js';
-import { LayerMode, Viewer, ViewerLayer, ViewName } from './viewer.js';
+import { ClipAxis, LayerMode, MeasureResult, Viewer, ViewerLayer, ViewName } from './viewer.js';
 import type { BuildRequest, BuildResponse, LayerTransfer, WorkerResponse } from './protocol.js';
 import type { ParamMeta } from '../../core/src/index.js';
-import { download, stlFromMesh, threeMfFromMesh } from './exporters.js';
+import { download, glbFromMesh, stlFromMesh, threeMfFromMesh } from './exporters.js';
 import { decodeProject, encodeProject } from './share.js';
 import { escapeHtml } from './highlight.js';
 import { BuildRevisionTracker, deriveViewportState } from './revision.js';
@@ -791,6 +791,7 @@ class Playground {
     const m = this.lastMesh!;
     if (kind === 'stl') download(this.baseName() + '.stl', stlFromMesh(m.positions, m.normals), 'model/stl');
     if (kind === '3mf') download(this.baseName() + '.3mf', threeMfFromMesh(m.positions, m.triangleColors, this.baseName(), DEFAULT_COLOR), 'model/3mf');
+    if (kind === 'glb') download(this.baseName() + '.glb', glbFromMesh(m.positions, m.normals, m.triangleColors, this.baseName(), DEFAULT_COLOR), 'model/gltf-binary');
     if (kind === 'svg' || kind === 'dxf' || kind === 'pdf') this.worker?.postMessage({ export2d: kind, revision: this.revisions.compiled()! });
   }
 
@@ -943,6 +944,60 @@ class Playground {
         this.build();
       };
     }
+    // Section plane (WebGL shader clip) & click-to-measure ruler
+    let sectionOn = false;
+    let clipAxis: ClipAxis = 'z';
+    let clipFrac = 0.5;
+    let clipFlip = false;
+    const syncClip = () => {
+      const bar = document.querySelector<HTMLElement>('#section-bar');
+      const btn = document.querySelector<HTMLButtonElement>('#toggle-section');
+      const readout = document.querySelector<HTMLElement>('#clip-readout');
+      if (bar) bar.hidden = !sectionOn;
+      if (btn) btn.classList.toggle('on', sectionOn);
+      const coord = this.viewer?.setClipPlane(sectionOn ? clipAxis : 'off', clipFrac, clipFlip) ?? null;
+      if (readout) readout.textContent = coord === null ? '—' : `${coord.toFixed(1)} mm`;
+      document.querySelectorAll<HTMLButtonElement>('[data-clip-axis]').forEach((b) => {
+        b.classList.toggle('on', b.dataset.clipAxis === clipAxis);
+      });
+      const flipBtn = document.querySelector<HTMLButtonElement>('#clip-flip');
+      if (flipBtn) flipBtn.classList.toggle('on', clipFlip);
+    };
+    const secBtn = document.querySelector<HTMLButtonElement>('#toggle-section');
+    if (secBtn) secBtn.onclick = () => { sectionOn = !sectionOn; syncClip(); };
+    document.querySelectorAll<HTMLButtonElement>('[data-clip-axis]').forEach((b) => {
+      b.onclick = () => { clipAxis = b.dataset.clipAxis as ClipAxis; syncClip(); };
+    });
+    const clipSlider = document.querySelector<HTMLInputElement>('#clip-slider');
+    if (clipSlider) clipSlider.oninput = () => { clipFrac = parseFloat(clipSlider.value); syncClip(); };
+    const clipFlipBtn = document.querySelector<HTMLButtonElement>('#clip-flip');
+    if (clipFlipBtn) clipFlipBtn.onclick = () => { clipFlip = !clipFlip; syncClip(); };
+
+    let measureOn = false;
+    const onMeasure = (res: MeasureResult | null) => {
+      const readout = document.querySelector<HTMLElement>('#measure-readout');
+      if (!readout) return;
+      if (!res) {
+        readout.textContent = 'Click two points on the model to measure';
+      } else if (res.dist === undefined) {
+        const [x, y, z] = res.p1;
+        readout.textContent = `Start (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}) mm${res.snapped ? ' [vertex]' : ''} — click second point`;
+      } else {
+        readout.textContent = `${res.dist.toFixed(2)} mm  (Δx ${res.dx!.toFixed(2)} · Δy ${res.dy!.toFixed(2)} · Δz ${res.dz!.toFixed(2)})${res.snapped ? ' [vertex]' : ''}`;
+      }
+    };
+    const measBtn = document.querySelector<HTMLButtonElement>('#toggle-measure');
+    if (measBtn) {
+      measBtn.onclick = () => {
+        measureOn = !measureOn;
+        measBtn.classList.toggle('on', measureOn);
+        const bar = document.querySelector<HTMLElement>('#measure-bar');
+        if (bar) bar.hidden = !measureOn;
+        this.viewer?.setMeasureMode(measureOn, onMeasure);
+      };
+    }
+    const measClear = document.querySelector<HTMLButtonElement>('#measure-clear');
+    if (measClear) measClear.onclick = () => this.viewer?.clearMeasure();
     $('#files').addEventListener('click', (e) => {
       const t = e.target as HTMLElement;
       if (t.dataset.remove) {

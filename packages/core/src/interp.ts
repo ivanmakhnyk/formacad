@@ -12,6 +12,7 @@ import {
 } from './geometry.js';
 import { manifoldContoursToPrism, manifoldHull3d, manifoldMinkowski, manifoldOffset2d, manifoldProject, manifoldSlice } from './manifold.js';
 import { applyBevel2d, applyBevel3d, BevelKind, EDGE_SELECTORS, EdgeSelector } from './bevel.js';
+import { loft3d, SHELL_FACES, ShellFace, shell3d, sweep3d } from './modeling.js';
 import { getBundledFont, layoutText, parseTtfBytes, TtfFont } from './ttf.js';
 import { getStdSource, listStdModules } from './std.js';
 import { basename, dirname, extname, Host, join, readText, stem } from './host.js';
@@ -32,7 +33,7 @@ export const COLORS: Record<string, string> = {
   gray: '#8a9099', grey: '#8a9099', silver: '#c4cad2', gold: '#d4a72c',
 };
 
-export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'resize', 'mirror', 'transform', 'color', 'layer', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer'];
+export const SHAPE_METHODS = ['at', 'move', 'rotate', 'scale', 'resize', 'mirror', 'transform', 'align', 'above', 'below', 'leftOf', 'rightOf', 'inFrontOf', 'behind', 'color', 'layer', 'extrude', 'revolve', 'offset', 'slice', 'project', 'fillet', 'chamfer', 'shell', 'sweep'];
 
 const REQUIRED = Symbol('required');
 type Def<T> = T | typeof REQUIRED;
@@ -258,7 +259,7 @@ export class Interp {
     const table: Record<string, (argv: Arg[], clo: Closure | null, pos: Pos) => Value> = {
       Box: this.bBox, Circle: this.bCircle, Cone: this.bCone, Cylinder: this.bCylinder, Difference: this.bDifference,
       Extrude: this.bExtrude, Font: this.bFont, ForEach: this.bForEach, Hull: this.bHull, Import: this.bImport,
-      Intersection: this.bIntersection, Layer: this.bLayer, Minkowski: this.bMinkowski, Offset: this.bOffset,
+      Intersection: this.bIntersection, Layer: this.bLayer, Loft: this.bLoft, Minkowski: this.bMinkowski, Offset: this.bOffset,
       Polygon: this.bPolygon, Polyhedron: this.bPolyhedron, Project: this.bProject,
       Random: this.bRandom, Rect: this.bRect, Revolve: this.bRevolve, Slice: this.bSlice,
       Sphere: this.bSphere, Surface: this.bSurface, Text: this.bText, Torus: this.bTorus, Union: this.bUnion,
@@ -1256,6 +1257,28 @@ export class Interp {
     return layer;
   }
 
+  private bLoft(argv: Arg[], clo: Closure | null, pos: Pos): Value {
+    if (clo === null) throw new FormaError('Loft needs a { } block with 2 or more 2D profiles', pos);
+    const a = new Args('Loft', argv, pos, ['height', 'smooth', 'segments']);
+    const smooth = a.flag('smooth', false);
+    const segments = a.number('segments', null);
+    const height = a.has('height') ? a.length('height') : null;
+    if (height !== null && height <= 0) throw new FormaError('Loft: height: must be greater than 0', a.at('height'));
+    const shapes = this.children('Loft', [], clo, pos);
+    if (shapes.length < 2) throw new FormaError('Loft needs at least 2 2D profiles inside { }', pos);
+    for (const s of shapes) {
+      if (!s.is2d) throw new FormaError('Loft profiles must be 2D shapes (like Circle, Rect, or Polygon)', pos);
+    }
+    const allZeroZ = shapes.every((s) => Math.abs(s.pos[2]) < 1e-6);
+    const profiles = shapes.map((s, idx) => {
+      const z = height !== null && allZeroZ ? (height * idx) / (shapes.length - 1) : s.pos[2];
+      const polys2d = s.derive({ pos: [s.pos[0], s.pos[1], 0] }).world();
+      return { polys2d, z };
+    });
+    const polys = loft3d(profiles, smooth, segments, pos);
+    return new Shape(polys, undefined, undefined, shapes[0].color ?? null);
+  }
+
   private bHull(argv: Arg[], clo: Closure | null, pos: Pos): Value {
     const shapes = this.children('Hull', argv, clo, pos);
     if (!shapes.length) throw new FormaError('Hull needs at least one shape inside { }', pos);
@@ -2250,10 +2273,72 @@ export class Interp {
     const flat = obj.is2d;
     if (name === 'at' || name === 'move') {
       const a = new Args('.' + name, argv, pos, ['x', 'y', 'z'], ['x', 'y', 'z']);
-      if (flat && a.has('z')) throw new FormaError('a 2D shape has no z — extrude it first, then move it up', a.at('z'));
       const d = [a.length('x', 0), a.length('y', 0), a.length('z', 0)];
       const p = obj.pos;
       return obj.derive({ pos: [p[0] + d[0], p[1] + d[1], p[2] + d[2]] });
+    }
+    if (name === 'above' || name === 'below' || name === 'leftOf' || name === 'rightOf' || name === 'inFrontOf' || name === 'behind') {
+      if (clo !== null) throw new FormaError(`.${name} doesn't take a { } block`, pos);
+      const a = new Args('.' + name, argv, pos, ['to', 'gap'], ['to', 'gap']);
+      const target = a.raw('to');
+      if (!(target instanceof Shape)) throw new FormaError(`.${name} needs another shape, like lid.${name}(base)`, a.at('to'));
+      if ((name === 'above' || name === 'below') && (flat || target.is2d)) {
+        throw new FormaError(`.${name} needs 3D shapes (2D shapes are flat in Z)`, pos);
+      }
+      const gap = a.length('gap', 0);
+      const bbA = bboxOf(obj.world());
+      const bbB = bboxOf(target.world());
+      if (!bbA || !bbB) throw new FormaError(`.${name}: shape is empty`, pos);
+      let dx = 0, dy = 0, dz = 0;
+      if (name === 'above') dz = bbB[1][2] + gap - bbA[0][2];
+      else if (name === 'below') dz = bbB[0][2] - gap - bbA[1][2];
+      else if (name === 'rightOf') dx = bbB[1][0] + gap - bbA[0][0];
+      else if (name === 'leftOf') dx = bbB[0][0] - gap - bbA[1][0];
+      else if (name === 'behind') dy = bbB[1][1] + gap - bbA[0][1];
+      else if (name === 'inFrontOf') dy = bbB[0][1] - gap - bbA[1][1];
+      return obj.derive({ pos: [obj.pos[0] + dx, obj.pos[1] + dy, obj.pos[2] + dz] });
+    }
+    if (name === 'align') {
+      if (clo !== null) throw new FormaError(".align doesn't take a { } block", pos);
+      const a = new Args('.align', argv, pos, ['to', 'x', 'y', 'z', 'gap'], ['to']);
+      const target = a.raw('to');
+      if (!(target instanceof Shape)) throw new FormaError('.align needs another shape: part.align(x: .center, z: .top, to: base)', a.at('to'));
+      if (!a.has('x') && !a.has('y') && !a.has('z')) {
+        throw new FormaError('.align needs at least one axis (x:, y:, or z:)', pos);
+      }
+      if (a.has('z') && (flat || target.is2d)) {
+        throw new FormaError('.align: z: is only for 3D shapes', a.at('z'));
+      }
+      const gap = a.length('gap', 0);
+      const bbA = bboxOf(obj.world());
+      const bbB = bboxOf(target.world());
+      if (!bbA || !bbB) throw new FormaError('.align: shape is empty', pos);
+      let dx = 0, dy = 0, dz = 0;
+      if (a.has('x')) {
+        const mode = this.parseEnumOption(a.raw('x'), ['left', 'center', 'right', 'leftOf', 'rightOf'] as const, '.align: x:', a.at('x'));
+        if (mode === 'left') dx = bbB[0][0] + gap - bbA[0][0];
+        else if (mode === 'right') dx = bbB[1][0] - gap - bbA[1][0];
+        else if (mode === 'center') dx = (bbB[0][0] + bbB[1][0]) / 2 - (bbA[0][0] + bbA[1][0]) / 2;
+        else if (mode === 'leftOf') dx = bbB[0][0] - gap - bbA[1][0];
+        else dx = bbB[1][0] + gap - bbA[0][0];
+      }
+      if (a.has('y')) {
+        const mode = this.parseEnumOption(a.raw('y'), ['front', 'center', 'back', 'inFrontOf', 'behind'] as const, '.align: y:', a.at('y'));
+        if (mode === 'front') dy = bbB[0][1] + gap - bbA[0][1];
+        else if (mode === 'back') dy = bbB[1][1] - gap - bbA[1][1];
+        else if (mode === 'center') dy = (bbB[0][1] + bbB[1][1]) / 2 - (bbA[0][1] + bbA[1][1]) / 2;
+        else if (mode === 'inFrontOf') dy = bbB[0][1] - gap - bbA[1][1];
+        else dy = bbB[1][1] + gap - bbA[0][1];
+      }
+      if (a.has('z')) {
+        const mode = this.parseEnumOption(a.raw('z'), ['bottom', 'center', 'top', 'below', 'above'] as const, '.align: z:', a.at('z'));
+        if (mode === 'bottom') dz = bbB[0][2] + gap - bbA[0][2];
+        else if (mode === 'top') dz = bbB[1][2] - gap - bbA[1][2];
+        else if (mode === 'center') dz = (bbB[0][2] + bbB[1][2]) / 2 - (bbA[0][2] + bbA[1][2]) / 2;
+        else if (mode === 'below') dz = bbB[0][2] - gap - bbA[1][2];
+        else dz = bbB[1][2] + gap - bbA[0][2];
+      }
+      return obj.derive({ pos: [obj.pos[0] + dx, obj.pos[1] + dy, obj.pos[2] + dz] });
     }
     if (name === 'rotate') {
       const a = new Args('.rotate', argv, pos, ['x', 'y', 'z', 'by', 'around']);
@@ -2448,6 +2533,65 @@ export class Interp {
     }
     if (name === 'fillet' || name === 'chamfer') {
       return this.doBevel(obj, name, argv, pos);
+    }
+    if (name === 'shell') {
+      if (clo !== null) throw new FormaError(".shell doesn't take a { } block", pos);
+      if (flat) throw new FormaError('.shell is for 3D shapes — extrude it first, or use .offset() for 2D', pos);
+      const a = new Args('.shell', argv, pos, ['wall', 'open'], ['wall', 'open']);
+      const wall = a.length('wall');
+      const openSet = new Set<ShellFace>();
+      if (a.has('open')) {
+        const raw = a.raw('open');
+        const items = isList(raw) ? raw : [raw];
+        for (const item of items) {
+          const face = this.parseEnumOption(item, SHELL_FACES, '.shell: open:', a.at('open'));
+          if (face !== 'none') openSet.add(face);
+        }
+      }
+      const shelled = shell3d(obj.polys, wall, openSet, obj.meta, pos);
+      return obj.derive({ polys: shelled, meta: null });
+    }
+    if (name === 'sweep') {
+      if (clo !== null) throw new FormaError(".sweep doesn't take a { } block", pos);
+      if (!flat) throw new FormaError('.sweep is for 2D shapes like Circle or Rect', pos);
+      const a = new Args('.sweep', argv, pos, ['path', 'closed', 'twist', 'scale', 'smooth'], ['path']);
+      const rawPath = a.raw('path');
+      if (!isList(rawPath) || rawPath.length < 2) {
+        throw new FormaError('.sweep: path: must be a list of 3D points like [[0mm, 0mm, 0mm], [0mm, 0mm, 30mm]]', a.at('path'));
+      }
+      const ptLen = (v: Value, label: string): number => {
+        if (isQ(v) && (v.dim === 'len' || v.dim === null)) return v.v;
+        throw new FormaError(`${label} must be a length, got ${typename(v)}`, a.at('path'));
+      };
+      const pts: Vec3[] = rawPath.map((pt, idx) => {
+        if (!isList(pt) || pt.length !== 3) {
+          throw new FormaError(`.sweep: path point ${idx} must be [x, y, z]`, a.at('path'));
+        }
+        return [
+          ptLen(pt[0], `.sweep: path[${idx}].x`),
+          ptLen(pt[1], `.sweep: path[${idx}].y`),
+          ptLen(pt[2], `.sweep: path[${idx}].z`),
+        ] as Vec3;
+      });
+      const closed = a.flag('closed', false);
+      const twistRad = a.has('twist') ? (a.angle('twist') * Math.PI) / 180 : 0;
+      const smooth = a.flag('smooth', false);
+      let scaleEnd: [number, number] = [1, 1];
+      if (a.has('scale')) {
+        const sv = a.raw('scale');
+        if (isQ(sv) && sv.dim === null) {
+          if (sv.v <= 0) throw new FormaError('.sweep: scale: must be greater than 0', a.at('scale'));
+          scaleEnd = [sv.v, sv.v];
+        } else if (isList(sv) && sv.length === 2 && isQ(sv[0]) && sv[0].dim === null && isQ(sv[1]) && sv[1].dim === null) {
+          if (sv[0].v <= 0 || sv[1].v <= 0) throw new FormaError('.sweep: scale: values must be greater than 0', a.at('scale'));
+          scaleEnd = [sv[0].v, sv[1].v];
+        } else {
+          throw new FormaError('.sweep: scale: must be a number or [sx, sy]', a.at('scale'));
+        }
+      }
+      const profilePolys = obj.derive({ pos: [obj.pos[0], obj.pos[1], 0] }).world();
+      const swept = sweep3d(profilePolys, pts, { closed, twistRad, scaleEnd, smooth }, pos);
+      return new Shape(swept, undefined, undefined, obj.color, false, null, obj.layer);
     }
     throw new FormaError(`internal: method '${name}'`, pos);
   }

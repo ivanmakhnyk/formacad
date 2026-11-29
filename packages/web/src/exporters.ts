@@ -131,6 +131,97 @@ export function threeMfFromMesh(positions: Float32Array, triangleColors: string[
   ]);
 }
 
+function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+export function glbFromMesh(
+  positions: Float32Array,
+  normals: Float32Array,
+  triangleColors: string[],
+  name = 'Forma model',
+  defaultColor = '#b8c4d6',
+): Uint8Array {
+  const vertCount = positions.length / 3;
+  const pos = new Float32Array(positions.length);
+  const nrm = new Float32Array(normals.length);
+  const col = new Float32Array(positions.length);
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  const hexCache = new Map<string, [number, number, number]>();
+  const getRgb = (hex: string): [number, number, number] => {
+    let rgb = hexCache.get(hex);
+    if (!rgb) {
+      const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
+      rgb = m
+        ? [srgbToLinear(parseInt(m[1], 16) / 255), srgbToLinear(parseInt(m[2], 16) / 255), srgbToLinear(parseInt(m[3], 16) / 255)]
+        : [srgbToLinear(0.72), srgbToLinear(0.77), srgbToLinear(0.84)];
+      hexCache.set(hex, rgb);
+    }
+    return rgb;
+  };
+  for (let v = 0; v < vertCount; v++) {
+    const o = v * 3;
+    const x = positions[o] * 0.001, y = positions[o + 2] * 0.001, z = -positions[o + 1] * 0.001;
+    pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+    nrm[o] = normals[o]; nrm[o + 1] = normals[o + 2]; nrm[o + 2] = -normals[o + 1];
+    const [r, g, b] = getRgb(triangleColors[Math.floor(v / 3)] || defaultColor);
+    col[o] = r; col[o + 1] = g; col[o + 2] = b;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  if (!vertCount) minX = minY = minZ = maxX = maxY = maxZ = 0;
+
+  const posBytes = pos.byteLength, nrmBytes = nrm.byteLength, colBytes = col.byteLength;
+  const binLenRaw = posBytes + nrmBytes + colBytes;
+  const bin = new Uint8Array(binLenRaw);
+  bin.set(new Uint8Array(pos.buffer), 0);
+  bin.set(new Uint8Array(nrm.buffer), posBytes);
+  bin.set(new Uint8Array(col.buffer), posBytes + nrmBytes);
+
+  const jsonObj = {
+    asset: { version: '2.0', generator: 'Forma CAD' },
+    scene: 0,
+    scenes: [{ name, nodes: [0] }],
+    nodes: [{ name, mesh: 0 }],
+    materials: [{ name: 'FormaMaterial', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0.05, roughnessFactor: 0.65 } }],
+    meshes: [{ name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 }, material: 0, mode: 4 }] }],
+    buffers: [{ byteLength: binLenRaw }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: posBytes, target: 34962 },
+      { buffer: 0, byteOffset: posBytes, byteLength: nrmBytes, target: 34962 },
+      { buffer: 0, byteOffset: posBytes + nrmBytes, byteLength: colBytes, target: 34962 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: vertCount, type: 'VEC3', min: [minX, minY, minZ], max: [maxX, maxY, maxZ] },
+      { bufferView: 1, componentType: 5126, count: vertCount, type: 'VEC3' },
+      { bufferView: 2, componentType: 5126, count: vertCount, type: 'VEC3' },
+    ],
+  };
+  const rawJson = new TextEncoder().encode(JSON.stringify(jsonObj));
+  const jsonPad = (4 - (rawJson.length % 4)) % 4;
+  const jsonLen = rawJson.length + jsonPad;
+  const binPad = (4 - (bin.length % 4)) % 4;
+  const binLen = bin.length + binPad;
+  const totalLen = 12 + 8 + jsonLen + 8 + binLen;
+  const out = new Uint8Array(totalLen);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546c67, true);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, totalLen, true);
+  let off = 12;
+  dv.setUint32(off, jsonLen, true);
+  dv.setUint32(off + 4, 0x4e4f534a, true);
+  out.set(rawJson, off + 8);
+  for (let i = 0; i < jsonPad; i++) out[off + 8 + rawJson.length + i] = 0x20;
+  off += 8 + jsonLen;
+  dv.setUint32(off, binLen, true);
+  dv.setUint32(off + 4, 0x004e4942, true);
+  out.set(bin, off + 8);
+  return out;
+}
+
 export function download(name: string, data: Uint8Array | string, type = 'application/octet-stream'): void {
   const blob = new Blob([data as BlobPart], { type });
   const a = document.createElement('a');

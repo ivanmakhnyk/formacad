@@ -492,7 +492,7 @@ function pointInTri(p: Vec2, a: Vec2, b: Vec2, c: Vec2): boolean {
   return cross2(a, b, p) >= -1e-12 && cross2(b, c, p) >= -1e-12 && cross2(c, a, p) >= -1e-12;
 }
 
-function earClip(pts: Vec2[]): Vec2[][] | null {
+export function earClip(pts: Vec2[]): Vec2[][] | null {
   const idx = pts.map((_, i) => i);
   const tris: Vec2[][] = [];
   while (idx.length > 3) {

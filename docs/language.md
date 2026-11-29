@@ -10,7 +10,7 @@ Install globally from [npm](https://www.npmjs.com/package/formacad) (requires No
 npm install -g formacad                                # installs the 'forma' CLI
 
 forma model.forma                                      # writes model.stl
-forma model.forma -o model.3mf                         # writes 3MF with colours
+forma model.forma -o model.3mf                         # writes 3MF with colours (or .glb / .gltf)
 forma plate.forma -o plate.svg                         # writes 2D SVG (or .dxf / 1:1 .pdf) in mm
 forma case.forma --layer Lid                           # export one named layer
 forma case.forma --export-layers out/ -o .3mf          # export all layers as separate files
@@ -103,6 +103,8 @@ Rect(size: 20mm).offset(delta: -2mm, join: .miter)            // sharp offset (.
 part.slice(z: 10mm).extrude(height: 2mm)                      // 3D → 2D cross-section at z
 part.project().extrude(height: 2mm)                           // 3D → 2D silhouette on the XY plane
 Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // block forms: Extrude, Revolve, Offset, Slice, Project
+Loft(height: 60mm, smooth: true) { Circle(d: 40mm); Rect(size: 20mm); Circle(d: 15mm) }
+Circle(d: 8mm).sweep(path: [[0mm, 0mm, 0mm], [0mm, 0mm, 25mm], [25mm, 0mm, 40mm]], smooth: true)
 ```
 
 ## Shape methods
@@ -110,8 +112,9 @@ Extrude(height: 10mm) { Circle(r: 5mm); Rect(size: 4mm) }     // block forms: Ex
 .at(x:, y:, z:) (or .move), .rotate(x:, y:, z:) or .rotate(by: 30deg, around: [1, 1, 0]),
 .scale(2) or .scale(x:, y:, z:), .resize(x:, y:, z:, auto:), .mirror(.x),
 .transform(matrix:) (3×4 or 4×4 affine matrix — shear, skew, reflection, translation with `Length` in column 4),
+.align(x:, y:, z:, to:, gap:), .above(other, gap:), .below(other), .leftOf(other), .rightOf(other), .inFrontOf(other), .behind(other),
 .color(.orange), .color("#ff8800", opacity: 0.5),
-.layer(.debug | .reference | .hidden | myLayer), .fillet(r:, edges:, segments:), .chamfer(size:, edges:).
+.layer(.debug | .reference | .hidden | myLayer), .fillet(r:, edges:, segments:), .chamfer(size:, edges:), .shell(wall:, open:).
 
 ### Layers
 
