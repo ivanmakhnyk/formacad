@@ -433,3 +433,24 @@ body.embed .stats { font-size: 12px; padding: 6px 12px; }
   body.embed .editor-pane { height: auto; }
   body.embed .viewer-host { height: auto; flex: 1; }
 }
+
+/* OpenSCAD import page */
+.scad-link { display: flex; gap: 8px; margin: 20px 0 12px; }
+.scad-link input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.scad-drop { display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; text-align: center; padding: 32px 16px; border: 2px dashed var(--border); border-radius: 12px; background: var(--surface); cursor: pointer; }
+.scad-drop.over, .scad-drop:hover, .scad-drop:focus-visible { border-color: var(--accent); }
+.scad-status { margin: 16px 0; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); font-size: 14.5px; }
+.scad-status.error { border-color: var(--err); background: var(--err-soft); }
+.scad-status h3 { margin: 0 0 8px; font-size: 16px; }
+.scad-status p { margin: 6px 0; }
+.scad-issues { margin: 6px 0; padding-left: 20px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.scad-issues .where { font-family: var(--mono); color: var(--ink-2); }
+.scad-dialog { max-width: 520px; width: calc(100% - 32px); }
+.scad-dialog h3 { margin: 0 0 14px; }
+.scad-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 10px; font-size: 14.5px; }
+.scad-row select { font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--ink); max-width: 60%; }
+.scad-dialog p { font-size: 14px; margin: 8px 0; }
+.scad-bad { color: var(--err); font-weight: 600; }
+.scad-warnings { margin: 8px 0 14px; font-size: 14px; }
+.scad-warnings summary { cursor: pointer; color: var(--ink-2); }
+.scad-warnings .scad-issues { max-height: 180px; overflow: auto; }
