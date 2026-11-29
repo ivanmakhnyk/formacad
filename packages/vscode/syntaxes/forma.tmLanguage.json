@@ -51,11 +51,11 @@
       "patterns": [
         {
           "name": "support.class.forma",
-          "match": "\\b(?:Box|Cube|Sphere|Cylinder|Cone|Torus|Polyhedron|Surface|Circle|Rect|Square|Polygon|Text|Font|Layer|Random|Union|Group|Difference|Intersection|Hull|Minkowski|Extrude|Revolve|Offset|Slice|Project|Import|ForEach)\\b"
+          "match": "\\b(?:Box|Cube|Sphere|Cylinder|Cone|Torus|Polyhedron|Surface|Loft|Circle|Rect|Square|Polygon|Text|Font|Layer|Random|Union|Group|Difference|Intersection|Hull|Minkowski|Extrude|Revolve|Offset|Slice|Project|Import|ForEach)\\b"
         },
         {
           "name": "support.function.forma",
-          "match": "\\b(?:abs|sign|min|max|floor|ceil|round|sqrt|pow|exp|log|log10|sin|cos|tan|asin|acos|atan|atan2|norm|dot|cross|stride|concat|assert|print)\\b"
+          "match": "\\b(?:abs|sign|min|max|floor|ceil|round|sqrt|pow|exp|log|log10|sin|cos|tan|asin|acos|atan|atan2|norm|dot|cross|stride|concat|chr|ord|typeOf|isNumber|isLength|isAngle|isArea|isVolume|isString|isBool|isList|isShape|assert|print)\\b"
         },
         {
           "name": "entity.name.type.forma",

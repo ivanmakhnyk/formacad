@@ -71,8 +71,10 @@ const BUILTIN_SNIPPETS: [string, string, string][] = [
   ['Difference', 'Difference {\n    ${1}\n}', 'Boolean subtraction'],
   ['Intersection', 'Intersection {\n    ${1}\n}', 'Boolean intersection'],
   ['Hull', 'Hull {\n    ${1}\n}', 'Convex hull (2D or 3D)'],
+  ['Loft', 'Loft(height: ${1:50mm}, smooth: ${2|false,true|}) {\n    ${3}\n}', 'Transition smoothly between 2D cross-section profiles'],
   ['Minkowski', 'Minkowski {\n    ${1}\n}', 'Minkowski sum (2D or 3D)'],
-  ['Import', 'Import("${1:part.stl}")', 'Import STL, OBJ, 3MF, or SVG'],
+  ['Import', 'Import("${1:part.stl}")', 'Import STL, OBJ, 3MF, SVG, or DXF'],
+  ['typeOf', 'typeOf(${1:value})', 'Return the type name of a value as text'],
 ];
 
 const METHOD_SNIPPETS: [string, string, string][] = [
@@ -82,15 +84,25 @@ const METHOD_SNIPPETS: [string, string, string][] = [
   ['resize', 'resize(x: ${1:50mm}, auto: true)', 'Resize shape to exact dimensions'],
   ['mirror', 'mirror(.${1|x,y,z|})', 'Mirror shape across an axis'],
   ['transform', 'transform(matrix: [[1, 0, 0, ${1:0mm}], [0, 1, 0, 0mm], [0, 0, 1, 0mm]])', 'Apply a 3×4 or 4×4 affine transform matrix (shear, skew, reflection, translation)'],
+  ['align', 'align(x: .${1|center,left,right|}, to: ${2:base})', 'Align shape to another shape along X, Y, or Z'],
+  ['above', 'above(${1:base}, gap: ${2:0mm})', 'Place shape directly above another shape'],
+  ['below', 'below(${1:base}, gap: ${2:0mm})', 'Place shape directly below another shape'],
+  ['leftOf', 'leftOf(${1:base}, gap: ${2:0mm})', 'Place shape to the left (-X) of another shape'],
+  ['rightOf', 'rightOf(${1:base}, gap: ${2:0mm})', 'Place shape to the right (+X) of another shape'],
+  ['inFrontOf', 'inFrontOf(${1:base}, gap: ${2:0mm})', 'Place shape in front (-Y) of another shape'],
+  ['behind', 'behind(${1:base}, gap: ${2:0mm})', 'Place shape behind (+Y) of another shape'],
   ['color', 'color(.${1|orange,blue,green,red,gray,white|})', 'Set shape colour'],
   ['layer', 'layer(.${1|default,debug,reference,hidden|})', 'Assign shape to a layer'],
   ['fillet', 'fillet(r: ${1:2mm}, edges: .${2|all,vertical,horizontal,top,bottom|})', 'Round edges (2D or 3D)'],
   ['chamfer', 'chamfer(${1:1mm}, edges: .${2|all,vertical,horizontal,top,bottom|})', 'Bevel edges (2D or 3D)'],
+  ['shell', 'shell(wall: ${1:2mm}, open: .${2|top,none,bottom|})', 'Hollow a 3D solid with uniform wall thickness'],
   ['extrude', 'extrude(height: ${1:5mm})', 'Extrude 2D shape into 3D'],
   ['revolve', 'revolve(angle: ${1:360deg})', 'Revolve 2D profile around Z axis'],
+  ['sweep', 'sweep(path: [${1:[0mm, 0mm, 0mm], [0mm, 0mm, 25mm]}], smooth: ${2|true,false|})', 'Sweep 2D profile along a 3D path'],
   ['offset', 'offset(r: ${1:2mm})', 'Grow or shrink 2D outline'],
   ['slice', 'slice(z: ${1:5mm})', 'Cross-section 3D shape into 2D at z'],
   ['project', 'project()', 'Project 3D silhouette onto XY plane'],
+  ['animate', 'animate(duration: ${1:3}, loop: .${2|cycle,bounce,once|}, ease: .${3|linear,inOut,in,out|})', 'Make a ranged param animatable in Playground & CLI --animate'],
 ];
 
 const STD_LIBS = [

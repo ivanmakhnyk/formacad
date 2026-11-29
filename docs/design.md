@@ -77,14 +77,14 @@ No `main()`, no boilerplate: a file with `Sphere(r: 10mm)` is already a model. `
 ## The website
 
 - Static, hosted on GitHub Pages, **minimal dependencies** (no UI framework): own code editor (textarea + highlighting
-  overlay), own WebGL viewer, the TypeScript + Manifold WASM engine in a Web Worker, and built-in STL/3MF/SVG/DXF exporters.
+  overlay), own WebGL viewer (with 60 FPS section-plane cutaway and vertex-snapping measurement ruler), the TypeScript + Manifold WASM engine in a Web Worker, and built-in STL/3MF/GLB/SVG/DXF/PDF exporters.
 - Sharing puts the model in the URL (deflate-compressed in the hash), so no server is needed.
 - `llms.txt` describes the language for AI tools.
 - Published only when all core, golden, and Playwright browser smoke tests pass.
 
 ## Imports from other tools
 
-STL, OBJ (with MTL colours), SVG (paths, arcs, holes; text must be converted to outlines), 3MF (with colours), and
+STL, OBJ (with MTL colours), SVG (paths, arcs, holes; text must be converted to outlines), DXF (ASCII 2D with bulge arcs, `$INSUNITS`, and loop stitching), 3MF (with colours), and
 PNG/DAT/CSV heightmaps (via `Surface`) can be imported, so Forma can build on models and assets made elsewhere.
 
 ## Licensing

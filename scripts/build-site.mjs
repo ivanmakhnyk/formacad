@@ -653,7 +653,7 @@ write('images/vscode-preview.svg', `<svg xmlns="http://www.w3.org/2000/svg" view
 
 page({
   file: 'cli.html', title: 'Forma CLI — Command line & Node API',
-  description: 'Install and use the Forma CLI from npm (STL, 3MF, SVG, DXF, layers, 4-view PNG previews, watch mode, and JSON reports).',
+  description: 'Install and use the Forma CLI from npm (STL, 3MF, GLB/glTF, SVG, DXF, PDF, layers, animation frames, 4-view PNG previews, watch mode, and JSON reports).',
   body: `<main class="page narrow">
   <h1>Command line (CLI)</h1>
   <p class="lead">Build, validate, and export <code>.forma</code> models from your terminal, scripts, and CI pipelines.
@@ -672,10 +672,11 @@ npx formacad model.forma`)}
 
   <h2 id="usage">Common commands</h2>
 ${shell(`forma model.forma                                    # → model.stl
-forma model.forma -o out/model.3mf                   # → 3MF with colours
-forma plate.forma -o out/plate.svg                   # → 2D SVG (or .dxf) in mm
+forma model.forma -o out/model.3mf                   # → 3MF with colours (or .glb / .gltf)
+forma plate.forma -o out/plate.svg                   # → 2D SVG (or .dxf / 1:1 .pdf) in mm
 forma case.forma --export-layers out/ -o .3mf        # → one file per layer
 forma model.forma --preview out.png --preview-size 1200x900
+forma gear.forma --animate frames/ --frames 36       # → numbered PNG frames for .animate() params
 forma cup.forma -D height=120mm --watch              # rebuild on file save
 forma --list-std                                     # list built-in std/*.forma libraries`)}
 
@@ -683,13 +684,15 @@ forma --list-std                                     # list built-in std/*.forma
   <div class="table-wrap"><table>
     <thead><tr><th>Option</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><code>-o, --output PATH</code></td><td>Output path: <code>.stl</code>, <code>.3mf</code> (with colours), <code>.svg</code>, or <code>.dxf</code> (default: <code>.stl</code> next to source; creates parent folders)</td></tr>
+      <tr><td><code>-o, --output PATH</code></td><td>Output path: <code>.stl</code>, <code>.3mf</code> (with colours), <code>.glb</code>, <code>.gltf</code>, <code>.svg</code>, <code>.dxf</code>, or <code>.pdf</code> (default: <code>.stl</code> next to source; creates parent folders)</td></tr>
       <tr><td><code>-D name=value</code></td><td>Override a <code>param</code> (e.g. <code>-D height=120mm</code>); repeat for several</td></tr>
       <tr><td><code>--quality draft|normal|fine</code></td><td>Smoothness of curved shapes (default: <code>normal</code>)</td></tr>
       <tr><td><code>--layer NAME</code></td><td>Export only the named layer (e.g. <code>--layer Lid</code>)</td></tr>
       <tr><td><code>--export-layers DIR</code></td><td>Export every exportable layer to <code>DIR/&lt;stem&gt;_&lt;layer&gt;.&lt;ext&gt;</code> (combine with <code>-o .3mf</code> for 3MF)</td></tr>
       <tr><td><code>--preview PNG</code></td><td>Write a 4-view preview image (3D, Front, Right, Top)</td></tr>
       <tr><td><code>--preview-size WxH</code></td><td>Preview PNG size in pixels (default: <code>800x600</code>)</td></tr>
+      <tr><td><code>--animate DIR</code></td><td>Render animated <code>.animate()</code> params as numbered PNG frames (<code>DIR/frame_000.png</code>…)</td></tr>
+      <tr><td><code>--frames N</code></td><td>Override frame count for <code>--animate</code> (2..600)</td></tr>
       <tr><td><code>-w, --watch</code></td><td>Rebuild automatically whenever a <code>.forma</code> file in the folder changes</td></tr>
       <tr><td><code>--list-std</code></td><td>List all 8 built-in <code>std/*.forma</code> standard libraries (supports <code>--json</code>)</td></tr>
       <tr><td><code>--check</code></td><td>Validate the model without writing output files</td></tr>
@@ -791,7 +794,7 @@ page({
   <h1>Tools</h1>
   <p class="lead">The Tools section is now split into two dedicated guides:</p>
   <div class="features">
-    <a class="card" href="cli.html"><span class="icon">💻</span><h3>Command line (CLI)</h3><p>Install from npm, export STL/3MF/SVG/DXF, batch-export layers, render 4-view PNGs, and use the JS/TS API.</p></a>
+    <a class="card" href="cli.html"><span class="icon">💻</span><h3>Command line (CLI)</h3><p>Install from npm, export STL/3MF/GLB/glTF/SVG/DXF/PDF, batch-export layers, render 4-view PNGs &amp; animation frames, and use the JS/TS API.</p></a>
     <a class="card" href="vscode.html"><span class="icon">🧩</span><h3>Visual Studio Code</h3><p>Syntax highlighting, live diagnostics, autocompletion, and an interactive 3D WebGL preview panel.</p></a>
   </div>
 </main>`,
@@ -804,9 +807,11 @@ write('llms.txt', `# Forma
 
 > Forma is a Swift-style language for 3D-printable models powered by TypeScript + Manifold WASM.
 > A .forma file describes a part with 3D/2D shapes (Sphere, Box, Cylinder, Cone, Torus, Polyhedron,
-> Surface, Circle, Rect, Polygon, Text + Font), checked units (mm, deg), booleans (Union, Difference,
-> Intersection, Hull, Minkowski), fillets/chamfers, layers, bounded params, deterministic Random(seed:),
-> functions, and 8 built-in standard libraries (std/*.forma). Outputs: STL, 3MF (with colours), 2D SVG/DXF, and 4-view PNG previews.
+> Surface, Loft, Circle, Rect, Polygon, Text + Font), checked units (mm, deg), booleans (Union, Difference,
+> Intersection, Hull, Minkowski), fillets/chamfers, .shell(), .sweep(path:), alignment helpers (.align/.above),
+> layers, bounded & animatable params, deterministic Random(seed:), structs, list/string helpers, type checks,
+> and 8 built-in standard libraries (std/*.forma). Imports: STL, OBJ (+MTL), 3MF, SVG, DXF, PNG/DAT.
+> Outputs: STL, 3MF (with colours), glTF/GLB, 2D SVG/DXF/1:1 PDF, 4-view PNG previews, and --animate PNG frames.
 
 Engine and examples: ${REPO}
 Playground (runs in the browser): play.html
@@ -825,7 +830,13 @@ Rules that are easy to get wrong:
 - Always write units: \`10mm\`, \`45deg\`. Trigonometry needs angles: \`sin(30deg)\`.
 - \`Box\` is centred in X/Y with its bottom at Z = 0; \`Sphere\` and \`Torus\` are centred; \`Cylinder\`/\`Cone\` stand on Z = 0.
 - \`.at(x:, y:, z:)\` moves a shape; \`.rotate()\` and \`.scale()\` act around the shape's own origin, in any order.
-- 2D shapes (\`Circle\`, \`Rect\`, \`Polygon\`, \`Text\`) must become 3D with \`.extrude(height:)\` or \`.revolve()\` before printing (or export directly to \`.svg\` / \`.dxf\`).
+- 2D shapes (\`Circle\`, \`Rect\`, \`Polygon\`, \`Text\`) must become 3D with \`.extrude(height:)\`, \`.revolve()\`, \`.sweep(path:)\`, or \`Loft { ... }\` before printing (or export directly to \`.svg\`, \`.dxf\`, or 1:1 \`.pdf\`).
+- Alignment helpers: \`.above(base, gap: 1mm)\`, \`.below()\`, \`.leftOf()\`, \`.rightOf()\`, \`.inFrontOf()\`, \`.behind()\`, and \`.align(x: .center, y: .front, z: .top, to: base)\` avoid manual \`.bbox\` math.
+- Hollowing 3D solids: \`.shell(wall: 2mm, open: .top)\` (supports \`.top\`, \`.bottom\`, \`.front\`, \`.back\`, \`.left\`, \`.right\`, or a list).
+- Organic transitions & tubes: \`Loft(height: 60mm, smooth: true) { Circle(d: 40mm); Rect(size: 20mm); Circle(d: 15mm) }\` and \`Circle(d: 8mm).sweep(path: [[0mm, 0mm, 0mm], [0mm, 0mm, 25mm], [25mm, 0mm, 40mm]], smooth: true)\`.
+- Affine matrices: \`.transform(matrix:)\` takes a 3×4 or 4×4 matrix (with \`Length\` in column 4) for shear, skew, or reflection.
+- List & string helpers: \`.map\`, \`.filter\`, \`.contains\`, \`.firstIndex(of:)\` / \`.firstIndex { ... }\`, \`.find(default:) { ... }\`, \`.reverse()\`, \`.sort()\` / \`.sort { a, b in ... }\`, \`.reduce(init) { acc, x in ... }\`, \`.join()\`, \`chr(65)\`, \`ord("A")\`.
+- Type checks: \`typeOf(x)\` and predicates \`isNumber\`, \`isLength\`, \`isAngle\`, \`isArea\`, \`isVolume\`, \`isString\`, \`isBool\`, \`isList\`, \`isShape\`.
 - \`let\` values cannot be reassigned. \`if\` is a statement (not an expression) — use \`cond ? a : b\` for conditional values.
 - \`...\` is an inclusive range (\`1...3\`), NOT a spread operator. Use \`concat(a, b)\` to join lists.
 - Single-expression functions return implicitly; multi-statement functions (e.g. with \`assert\` or \`let\`) need explicit \`return\`.
