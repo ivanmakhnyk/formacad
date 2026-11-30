@@ -313,7 +313,9 @@ body.play { height: 100vh; height: 100dvh; display: flex; flex-direction: column
 .menu-items button small { display: block; color: var(--muted); font-size: 12px; }
 
 /* code editor */
-.editor-host { flex: 1; min-height: 0; }
+.editor-host { flex: 1; min-height: 0; position: relative; }
+.monaco-host { height: 100%; width: 100%; overflow: hidden; }
+.monaco-err-line { background: var(--err-soft); }
 .code-editor {
   position: relative; display: flex; height: 100%; overflow: hidden;
   font: 14px/21px var(--mono); background: var(--surface);

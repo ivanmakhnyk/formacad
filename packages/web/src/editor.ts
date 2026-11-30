@@ -2,18 +2,33 @@
 
 import { highlight } from './highlight.js';
 
+export interface EditorError {
+  line: number;
+  col: number;
+  message?: string;
+}
+
 export interface EditorOptions {
   onChange?: (value: string) => void;
   onRun?: () => void;
   readOnly?: boolean;
 }
 
-export class CodeEditor {
+export interface EditorAdapter {
+  value: string;
+  focus(): void;
+  setError(err: EditorError | null): void;
+  goTo(line: number, col?: number): void;
+  insertAtCursor(text: string): void;
+  dispose?(): void;
+}
+
+export class CodeEditor implements EditorAdapter {
   readonly root: HTMLElement;
   private ta: HTMLTextAreaElement;
   private pre: HTMLElement;
   private gutter: HTMLElement;
-  private error: { line: number; col: number } | null = null;
+  private error: EditorError | null = null;
 
   constructor(container: HTMLElement, private opts: EditorOptions = {}) {
     container.classList.add('code-editor');
@@ -46,7 +61,7 @@ export class CodeEditor {
   }
 
   /** Marks an error (1-based line and column) or clears it with null. */
-  setError(err: { line: number; col: number } | null): void {
+  setError(err: EditorError | null): void {
     this.error = err;
     this.render();
   }

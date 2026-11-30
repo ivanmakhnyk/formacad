@@ -1,6 +1,7 @@
 // The Forma playground: editor + live 3D preview + parameters + export, all in the browser.
 
-import { CodeEditor } from './editor.js';
+import { CodeEditor, EditorAdapter } from './editor.js';
+import { loadMonaco, MonacoCodeEditor } from './monaco.js';
 import { ClipAxis, LayerMode, MeasureResult, Viewer, ViewerLayer, ViewName } from './viewer.js';
 import type { BuildRequest, BuildResponse, LayerTransfer, WorkerResponse } from './protocol.js';
 import type { ParamMeta } from '../../core/src/index.js';
@@ -33,7 +34,7 @@ function hexToRgb(hex: string): [number, number, number] {
 }
 
 class Playground {
-  private editor: CodeEditor;
+  private editor: EditorAdapter;
   private viewer: Viewer | null = null;
   private worker: Worker | null = null;
   private busy = false;
@@ -71,16 +72,39 @@ class Playground {
 
   constructor() {
     if (this.embed) document.body.classList.add('embed');
-    this.editor = new CodeEditor($('#editor'), {
+    const editorHost = $('#editor');
+    editorHost.dataset.editor = 'basic';
+    this.editor = new CodeEditor(editorHost, {
       onChange: (v) => this.onEdit(v),
       onRun: () => this.build(true),
     });
+    if (!this.embed) void this.upgradeToMonaco();
     try {
       this.viewer = new Viewer($('#viewer'));
     } catch (e: any) {
       $('#viewer').insertAdjacentHTML('beforeend', `<div class="viewer-error">3D preview is unavailable: ${escapeHtml(String(e.message ?? e))}</div>`);
     }
     this.bindUi();
+  }
+
+  private async upgradeToMonaco(): Promise<void> {
+    try {
+      const monaco = await loadMonaco();
+      const host = $('#editor');
+      const hadFocus = host.contains(document.activeElement);
+      const currentValue = this.editor.value;
+      const upgraded = new MonacoCodeEditor(host, monaco, currentValue, {
+        onChange: (v) => this.onEdit(v),
+        onRun: () => this.build(true),
+      });
+      this.editor.dispose?.();
+      this.editor = upgraded;
+      host.dataset.editor = 'monaco';
+      if (this.lastError) this.showError(this.lastError);
+      if (hadFocus) this.editor.focus();
+    } catch {
+      // Offline or CDN blocked — silently keep the zero-dependency CodeEditor
+    }
   }
 
   // ---- startup ------------------------------------------------------------------------------
@@ -519,7 +543,7 @@ class Playground {
     }
     const file = err.file ?? this.main;
     const here = file === this.active;
-    if (here && err.line) this.editor.setError({ line: err.line, col: err.column ?? 1 });
+    if (here && err.line) this.editor.setError({ line: err.line, col: err.column ?? 1, message: err.message });
     else this.editor.setError(null);
     const where = err.line ? `${file !== this.active ? file + ' ' : ''}line ${err.line}:${err.column}` : '';
     bar.innerHTML = `<button class="link err-jump">${escapeHtml(where)}</button> ${escapeHtml(err.message)}`;

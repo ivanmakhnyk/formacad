@@ -76,8 +76,8 @@ No `main()`, no boilerplate: a file with `Sphere(r: 10mm)` is already a model. `
 
 ## The website
 
-- Static, hosted on GitHub Pages, **minimal dependencies** (no UI framework): own code editor (textarea + highlighting
-  overlay), own WebGL viewer (with 60 FPS section-plane cutaway and vertex-snapping measurement ruler), the TypeScript + Manifold WASM engine in a Web Worker, and built-in STL/3MF/GLB/SVG/DXF/PDF exporters.
+- Static, hosted on GitHub Pages, **minimal dependencies** (no UI framework, no bundler): lightweight built-in code editor (textarea + highlighting
+  overlay) used for instant startup, embeds, and offline fallback, progressively upgraded on the full Playground to Monaco Editor (loaded from jsDelivr CDN with Forma syntax highlighting, autocompletion, hover docs, and inline error markers); own WebGL viewer (with 60 FPS section-plane cutaway and vertex-snapping measurement ruler); the TypeScript + Manifold WASM engine in a Web Worker; and built-in STL/3MF/GLB/SVG/DXF/PDF exporters.
 - Sharing puts the model in the URL (deflate-compressed in the hash), so no server is needed.
 - `llms.txt` describes the language for AI tools.
 - Published only when all core, golden, and Playwright browser smoke tests pass.

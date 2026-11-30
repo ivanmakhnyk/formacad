@@ -39,11 +39,23 @@ async function main() {
 
   const edit = async (from, to) => {
     await page.evaluate(([a, b]) => {
+      if (window.monaco?.editor?.getModels?.().length) {
+        const model = window.monaco.editor.getModels()[0];
+        model.setValue(model.getValue().replace(a, b));
+        return;
+      }
       const ta = document.querySelector('.ce-input');
       ta.value = ta.value.replace(a, b);
       ta.dispatchEvent(new Event('input'));
     }, [from, to]);
   };
+
+  const getEditorValue = (p) => p.evaluate(() => {
+    if (window.monaco?.editor?.getModels?.().length) {
+      return window.monaco.editor.getModels()[0].getValue();
+    }
+    return document.querySelector('.ce-input')?.value ?? '';
+  });
 
   await page.goto(BASE + 'play.html?example=snowman');
   await page.waitForFunction(READY, undefined, { timeout: 60_000 });
@@ -51,7 +63,16 @@ async function main() {
   await edit('Sphere(r: 18mm)', 'Spher(r: 18mm)');
   await page.waitForSelector('#status-error:not([hidden])', { timeout: 30_000 });
   check('error is shown with a hint', (await page.innerText('#status-error')).includes("did you mean 'Sphere'"));
-  check('error word is underlined', (await page.innerText('.squiggle')) === 'Spher');
+  const errorWord = await page.evaluate(() => {
+    if (window.monaco?.editor?.getModelMarkers) {
+      const m = window.monaco.editor.getModelMarkers({ owner: 'forma' })[0];
+      if (!m) return '';
+      const model = window.monaco.editor.getModels()[0];
+      return model ? model.getValueInRange(m) : '';
+    }
+    return document.querySelector('.squiggle')?.textContent ?? '';
+  });
+  check('error word is underlined', errorWord === 'Spher', errorWord);
   check('viewport status is failed on error', await page.getAttribute('#view-status', 'data-state') === 'failed');
 
   await page.goto(BASE + 'play.html?example=pencil_cup');
@@ -103,7 +124,7 @@ async function main() {
   const other = await ctx.newPage();
   await other.goto(page.url());
   await other.waitForFunction(BUILT, undefined, { timeout: 60_000 });
-  check('share link restores the code', (await other.evaluate(() => document.querySelector('.ce-input').value)).includes('param holes = 5'));
+  check('share link restores the code', (await getEditorValue(other)).includes('param holes = 5'));
 
   for (const url of [
     '', 'docs.html', 'libraries.html', 'gallery.html', 'cli.html', 'vscode.html', 'tools.html', 'ai.html', 'llms.txt',
