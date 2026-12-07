@@ -1,0 +1,73 @@
+// Hover documentation for Forma shapes, booleans, modifiers, keywords, math functions, and std libraries.
+
+export const HOVER_DOCS: Record<string, string> = {
+  // 3D Shapes
+  Box: '**Box**(`width:`, `depth:`, `height:`, `center:`?) or **Box**(`size:`)\n\n3D rectangular prism centred in X/Y with its bottom face at `Z = 0` (or centred on all axes with `center: true`).',
+  Cube: '**Cube**(`size:`, `center:`?)\n\nAlias for `Box`. Centred in X/Y with base at `Z = 0`.',
+  Sphere: '**Sphere**(`r:` | `d:`, `segments:`?)\n\n3D sphere centred at the origin `(0, 0, 0)`.',
+  Cylinder: '**Cylinder**(`r:` | `d:`, `h:`, `segments:`?, `center:`?)\n\n3D cylinder standing on `Z = 0` along `+Z`.',
+  Cone: '**Cone**(`r1:` | `d1:`, `r2:` | `d2:`?, `h:`, `segments:`?, `center:`?)\n\n3D cone or truncated frustum standing on `Z = 0`. `r2`/`d2` defaults to `0`.',
+  Torus: '**Torus**(`r:` | `d:`, `tube:`, `segments:`?)\n\n3D torus centred at the origin in the XY plane.',
+  Polyhedron: '**Polyhedron**(`points:`, `faces:`)\n\nArbitrary closed 3D mesh from vertex coordinates `[[x, y, z], ...]` and face index loops.',
+  Surface: '**Surface**(`"file.png"` | `heights:` | `{ x, y in ... }`, `width:`, `depth:`, `height:`, `base:`?)\n\nWatertight 3D heightmap solid standing on `Z = 0`.',
+  Loft: '**Loft**(`height:`, `smooth:`?) `{ profile1; profile2; ... }`\n\nTransitions smoothly (or linearly) between 2D cross-section profiles stacked along Z.',
+
+  // 2D Shapes & Curves
+  Circle: '**Circle**(`r:` | `d:`, `segments:`?)\n\n2D circle centred at `(0, 0)`. Extrude or revolve to make 3D.',
+  Rect: '**Rect**(`width:`, `height:`) or **Rect**(`size:`)\n\n2D rectangle centred at `(0, 0)`.',
+  Square: '**Square**(`size:`)\n\nAlias for `Rect(size:)`.',
+  Polygon: '**Polygon**(`points:`) or **Polygon**(`sides:`, `r:` | `d:`)\n\n2D polygon from `[[x, y], ...]` points (optional `holes:`) or regular N-gon.',
+  Text: '**Text**(`"text"`, `size:`?, `font:`?, `align:`?, `valign:`?)\n\n2D vector text outline using bundled Roboto or a custom `Font(...)`.',
+  Font: '**Font**(`"path.ttf"`?, `size:`?, `weight:`?, `spacing:`?)\n\nReusable typography style for `Text(...)`.',
+  Helix: '**Helix**(`r:`, `pitch:`, `turns:`, `segments:`?)\n\n3D helical point path for `.sweep(path:)`.',
+  Bezier: '**Bezier**(`points:`, `segments:`?)\n\n2D or 3D Bezier curve point list.',
+  Spline: '**Spline**(`points:`, `closed:`?, `segments:`?)\n\nSmooth Catmull-Rom spline point list.',
+
+  // Booleans & Groups
+  Union: '**Union** `{ a; b; ... }`\n\nJoins multiple 2D or 3D shapes into one solid.',
+  Difference: '**Difference** `{ base; cut1; cut2; ... }`\n\nSubtracts all subsequent shapes from the first shape.',
+  Intersection: '**Intersection** `{ a; b; ... }`\n\nKeeps only the overlapping volume common to all shapes.',
+  Hull: '**Hull** `{ a; b; ... }`\n\nConvex hull ("shrink-wrap") around all child shapes (2D or 3D).',
+  Minkowski: '**Minkowski** `{ a; b }`\n\nMinkowski sum of two shapes (2D or 3D).',
+  Import: '**Import**(`"file.stl|obj|3mf|svg|dxf"`, `center:`?, `up:`?, `object:`?, `dpi:`?)\n\nImports an external 3D mesh or 2D vector outline as a Forma shape.',
+  Layer: '**Layer**(`"Name"`, `color:`?, `opacity:`?, `export:`?, `overlay:`?, `visible:`?)\n\nDefines a reusable layer for multi-part preview and `--export-layers`.',
+  Random: '**Random**(`seed:`)\n\nDeterministic unit-aware PRNG (`.next`, `.int`, `.bool`, `.pick`, `.list`).',
+
+  // Shape Methods
+  at: '**.at**(`x:`?, `y:`?, `z:`?)\n\nMoves the shape\'s origin. Order-independent with `.rotate()` and `.scale()`.',
+  rotate: '**.rotate**(`x:`?, `y:`?, `z:`?) or **.rotate**(`by:`, `around:`)\n\nRotates around the shape\'s own origin.',
+  scale: '**.scale**(`factor`) or **.scale**(`x:`?, `y:`?, `z:`?)\n\nScales around the shape\'s own origin.',
+  resize: '**.resize**(`x:`?, `y:`?, `z:`?, `auto:`?)\n\nResizes the shape to exact bounding-box dimensions.',
+  mirror: '**.mirror**(`.x` | `.y` | `.z`)\n\nMirrors the shape across the specified axis.',
+  transform: '**.transform**(`matrix:`)\n\nApplies a 3×4 or 4×4 affine matrix (Forma\'s equivalent of `multmatrix`).',
+  align: '**.align**(`x:`?, `y:`?, `z:`?, `to:`, `gap:`?)\n\nAligns this shape to another shape\'s bounding box.',
+  above: '**.above**(`other`, `gap:`?)\n\nPlaces this shape directly on top (`+Z`) of `other`.',
+  below: '**.below**(`other`, `gap:`?)\n\nPlaces this shape directly beneath (`-Z`) `other`.',
+  leftOf: '**.leftOf**(`other`, `gap:`?)\n\nPlaces this shape to the left (`-X`) of `other`.',
+  rightOf: '**.rightOf**(`other`, `gap:`?)\n\nPlaces this shape to the right (`+X`) of `other`.',
+  inFrontOf: '**.inFrontOf**(`other`, `gap:`?)\n\nPlaces this shape in front (`-Y`) of `other`.',
+  behind: '**.behind**(`other`, `gap:`?)\n\nPlaces this shape behind (`+Y`) `other`.',
+  color: '**.color**(`.orange` | `"#ff8800"`, `opacity:`?)\n\nAssigns a display and 3MF/GLB colour to the shape.',
+  layer: '**.layer**(`.default` | `.debug` | `.reference` | `.hidden` | `myLayer`)\n\nAssigns the shape to a layer. `.reference` and `.hidden` are excluded from booleans and STL export.',
+  fillet: '**.fillet**(`r:`, `edges:`?, `segments:`?)\n\nRounds 2D corners or 3D edges (`.all`, `.top`, `.bottom`, `.vertical`, `.horizontal`, `.x`, `.y`, `.z`, `.front`, `.back`, `.left`, `.right`).',
+  chamfer: '**.chamfer**(`size:`, `edges:`?)\n\nBevels 2D corners or 3D edges.',
+  shell: '**.shell**(`wall:`, `open:`?)\n\nHollows a 3D solid with uniform wall thickness (`open:` can be `.top`, `.bottom`, `.front`, `.back`, `.left`, `.right`, or a list).',
+  extrude: '**.extrude**(`height:`, `twist:`?, `scale:`?, `slices:`?, `center:`?)\n\nExtrudes a 2D shape into 3D along `+Z`.',
+  revolve: '**.revolve**(`angle:`?, `segments:`?)\n\nRevolves a 2D profile around the Z axis (`x` = radius, `y` = height).',
+  sweep: '**.sweep**(`path:`, `closed:`?, `twist:`?, `scale:`?, `smooth:`?)\n\nSweeps a 2D profile along a 3D point path using parallel-transport frames.',
+  offset: '**.offset**(`r:` | `delta:`, `join:`?)\n\nGrows or shrinks a 2D outline (`.round`, `.miter`, `.square`).',
+  slice: '**.slice**(`z:`)\n\nExtracts a 2D cross-section of a 3D shape at height `z`.',
+  project: '**.project**()\n\nProjects a 3D shape\'s silhouette onto the 2D XY plane.',
+  animate: '**.animate**(`duration:`?, `frames:`?, `loop:`?, `ease:`?)\n\nAnimates a ranged `param` in the Playground, VSCode Preview timeline, and CLI `--animate`.',
+
+  // Language Keywords & Builtins
+  param: '**param** `name = default [in min...max, step: s | in [a, b]] [.animate(...)]`\n\nDeclares an interactive parameter controllable via sliders/dropdowns and CLI `-D name=value`.',
+  let: '**let** `name = expr`\n\nDeclares an immutable constant value.',
+  func: '**func** `name(arg: Type) -> ReturnType { ... }`\n\nDefines a pure function returning a value.',
+  component: '**component** `Name(arg: Type = default) { ... }`\n\nDefines a reusable parametric 3D/2D shape component (supports `children`).',
+  struct: '**struct** `Name { field: Type = default; func method() { ... } }`\n\nDefines an immutable record type with defaults, methods, and `.with(...)` updates.',
+  assert: '**assert**(`condition`, `"message"`)\n\nValidates a constraint at build time and reports a clear error if false.',
+  print: '**print**(`a`, `b`, ...)\n\nLogs values to the build report (`Log` panel in Playground/VSCode and `--json` output).',
+  import: '**import** `"std/mechanics.forma" as mech`\n\nImports `let`, `func`, `struct`, and `component` definitions from a local or `std/*.forma` module.',
+  export: '**export** `shape`\n\nExports only the specified shape instead of all top-level shapes in the file.',
+};

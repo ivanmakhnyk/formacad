@@ -2,6 +2,7 @@
 
 import * as vscode from 'vscode';
 import { getPreviewHtml } from './previewHtml';
+import { HOVER_DOCS } from './hoverDocs';
 
 declare function require(id: string): any;
 const proc: any = (globalThis as any).process;
@@ -130,6 +131,9 @@ export function activate(context: vscode.ExtensionContext): void {
   let panel: vscode.WebviewPanel | null = null;
   let lastDoc: vscode.TextDocument | null = null;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let currentDefines: Record<string, string> = {};
+  let lastParamMeta: Record<string, any> | undefined = undefined;
+  let qualityOverride: string | null = null;
 
   const makeHost = (doc: vscode.TextDocument) => ({
     readBytes: (p: string) => new Uint8Array(fs.readFileSync(p)),
@@ -137,8 +141,12 @@ export function activate(context: vscode.ExtensionContext): void {
     cwd: () => toSlash(doc.isUntitled ? proc.cwd() : path.dirname(doc.fileName)),
   });
 
-  async function rebuild(doc: vscode.TextDocument): Promise<void> {
+  async function rebuild(doc: vscode.TextDocument, extraDefines?: Record<string, string>): Promise<void> {
     if (doc.languageId !== 'forma') return;
+    if (lastDoc && lastDoc.uri.toString() !== doc.uri.toString()) {
+      currentDefines = {};
+      lastParamMeta = undefined;
+    }
     lastDoc = doc;
     let core: any;
     try {
@@ -151,11 +159,12 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
     const cfg = vscode.workspace.getConfiguration('forma');
-    const quality = cfg.get<string>('quality', 'normal');
+    const quality = qualityOverride ?? cfg.get<string>('quality', 'normal');
     const file = doc.isUntitled ? null : toSlash(doc.fileName);
+    const defines = extraDefines ? { ...currentDefines, ...extraDefines } : currentDefines;
     let res: any;
     try {
-      res = core.build({ host: makeHost(doc), file, source: doc.getText(), quality });
+      res = core.build({ host: makeHost(doc), file, source: doc.getText(), quality, defines });
     } catch (e: any) {
       if (panel) {
         panel.webview.postMessage({ type: 'error', message: `Forma build error: ${e?.message ?? String(e)}` });
@@ -165,6 +174,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     if (res.report.ok) {
       diagnostics.delete(doc.uri);
+      lastParamMeta = res.report.param_meta;
       if (panel) {
         const layers = (res.layers ?? []).map((l: any) => ({
           name: l.name,
@@ -173,7 +183,7 @@ export function activate(context: vscode.ExtensionContext): void {
           export: l.export,
           ...polysToBuffers(l.polys, l.color),
         }));
-        panel.webview.postMessage({ type: 'model', report: res.report, layers });
+        panel.webview.postMessage({ type: 'model', report: res.report, layers, quality });
       }
     } else if (res.report.error) {
       const err = res.report.error;
@@ -209,10 +219,10 @@ export function activate(context: vscode.ExtensionContext): void {
       return;
     }
     const core = await loadCore(context.extensionPath);
-    const quality = vscode.workspace.getConfiguration('forma').get<string>('quality', 'normal');
+    const quality = qualityOverride ?? vscode.workspace.getConfiguration('forma').get<string>('quality', 'normal');
     const file = doc.isUntitled ? null : toSlash(doc.fileName);
     const allow2d = kind === 'svg' || kind === 'dxf' || kind === 'pdf';
-    const res = core.build({ host: makeHost(doc), file, source: doc.getText(), quality, allow2d });
+    const res = core.build({ host: makeHost(doc), file, source: doc.getText(), quality, allow2d, defines: currentDefines });
     if (!res.report.ok || !res.polys) {
       void vscode.window.showErrorMessage(`Forma build failed: ${res.report.error?.message ?? 'unknown error'}`);
       return;
@@ -245,12 +255,46 @@ export function activate(context: vscode.ExtensionContext): void {
           retainContextWhenHidden: true,
         });
         panel.webview.html = getPreviewHtml();
-        panel.webview.onDidReceiveMessage((msg) => {
+        panel.webview.onDidReceiveMessage(async (msg) => {
+          const active = vscode.window.activeTextEditor?.document.languageId === 'forma'
+            ? vscode.window.activeTextEditor.document
+            : lastDoc;
           if (msg.type === 'ready') {
-            const active = vscode.window.activeTextEditor?.document.languageId === 'forma'
-              ? vscode.window.activeTextEditor.document
-              : lastDoc;
             if (active) void rebuild(active);
+            return;
+          }
+          if (msg.type === 'params' && active) {
+            currentDefines = msg.defines && typeof msg.defines === 'object' ? msg.defines : {};
+            void rebuild(active);
+            return;
+          }
+          if (msg.type === 'quality' && ['draft', 'normal', 'fine'].includes(msg.quality)) {
+            qualityOverride = msg.quality;
+            if (active) void rebuild(active);
+            return;
+          }
+          if (msg.type === 'animate' && active && typeof msg.u === 'number') {
+            try {
+              const core = await loadCore(context.extensionPath);
+              const sampled = core.sampleAnimatedParams(lastParamMeta, msg.u);
+              void rebuild(active, sampled);
+            } catch { /* ignore */ }
+            return;
+          }
+          if (msg.type === 'screenshot' && typeof msg.dataUrl === 'string') {
+            const base64 = msg.dataUrl.replace(/^data:image\/png;base64,/, '');
+            const defaultPath = active && !active.isUntitled
+              ? active.fileName.replace(/\.forma$/i, '.png')
+              : 'preview.png';
+            const uri = await vscode.window.showSaveDialog({
+              defaultUri: vscode.Uri.file(defaultPath),
+              filters: { PNG: ['png'] },
+            });
+            if (uri) {
+              const g: any = globalThis as any;
+              fs.writeFileSync(uri.fsPath, g.Buffer.from(base64, 'base64'));
+              void vscode.window.showInformationMessage(`Saved ${path.basename(uri.fsPath)}`);
+            }
             return;
           }
           if (msg.type === 'export' && ['stl', '3mf', 'glb', 'svg', 'dxf', 'pdf'].includes(msg.kind)) {
@@ -298,6 +342,20 @@ export function activate(context: vscode.ExtensionContext): void {
         });
       },
     }, '.', '"'),
+  );
+
+  // Hover documentation
+  context.subscriptions.push(
+    vscode.languages.registerHoverProvider('forma', {
+      provideHover(doc, pos) {
+        const range = doc.getWordRangeAtPosition(pos, /[A-Za-z_][A-Za-z0-9_]*/);
+        if (!range) return undefined;
+        const word = doc.getText(range);
+        const md = HOVER_DOCS[word];
+        if (!md) return undefined;
+        return new vscode.Hover(new vscode.MarkdownString(md), range);
+      },
+    }),
   );
 
   // Live diagnostics & preview sync
