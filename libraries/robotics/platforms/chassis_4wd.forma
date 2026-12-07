@@ -1,0 +1,69 @@
+// platforms/chassis_4wd.forma — Parametric 4WD dual-deck rover platform (TT / Mecanum / off-road ready).
+// Origin: centered in X/Y, bottom of lower deck at Z = 0, forward direction is +X.
+import "../_core/types.forma" as T
+
+let chassis4WD = T.PlatformSpec(
+    length: 210mm,
+    width: 130mm,
+    thickness: 3.5mm,
+    wheelbase: 112mm,
+    trackWidth: 168mm,
+    groundClearance: 24mm,
+    driveType: "diff4wd",
+    physics: T.PhysicsSpec(mass_g: 130, com_mm: [0mm, 0mm, 18mm], material: "pla", friction: 0.45)
+)
+
+component Chassis4WD(
+    spec: PlatformSpec = chassis4WD,
+    deckGap: Length = 36mm,
+    dualDeck: Bool = true,
+    mode: Enum = .visual
+) {
+    let totalH = dualDeck ? (deckGap + 2 * spec.thickness) : spec.thickness
+    if mode == .collision {
+        Box(width: spec.length, depth: spec.width, height: totalH)
+    } else if mode == .cutout {
+        Union {
+            for ix in -3...3 {
+                for iy in -1...1 {
+                    Cylinder(d: 3.4mm, h: totalH + 10mm).at(x: ix * 25mm, y: iy * 30mm, z: -5mm)
+                }
+            }
+        }
+    } else {
+        let plate = Difference {
+            Rect(width: spec.length, height: spec.width)
+                .fillet(r: 14mm)
+                .extrude(height: spec.thickness)
+            // M3 mounting grid
+            for ix in -3...3 {
+                for iy in -1...1 {
+                    Cylinder(d: 3.4mm, h: spec.thickness + 2mm).at(x: ix * 25mm, y: iy * 30mm, z: -1mm)
+                }
+            }
+            // Center cable pass-through slot
+            Rect(width: 30mm, height: 14mm).fillet(r: 5mm).extrude(height: spec.thickness + 2mm).at(z: -1mm)
+        }
+
+        let frame = Union {
+            plate.color("#37474f")
+            if dualDeck {
+                plate.at(z: spec.thickness + deckGap).color("#455a64")
+                // 6 deck standoffs
+                for sx in [-1, 0, 1] {
+                    for sy in [-1, 1] {
+                        Cylinder(d: 7mm, h: deckGap)
+                            .at(x: sx * (spec.length / 2 - 22mm), y: sy * (spec.width / 2 - 14mm), z: spec.thickness)
+                            .color("#d4a843")
+                    }
+                }
+            }
+        }
+
+        if mode == .printable {
+            frame
+        } else {
+            frame.layer(.reference)
+        }
+    }
+}

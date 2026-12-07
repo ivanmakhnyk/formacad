@@ -1,0 +1,56 @@
+// sensors/optical_encoder.forma — Slotted optocoupler speed sensor (LM393) + 20-slot TT encoder disc.
+// Origin: centered in X/Y, bottom of PCB at Z = 0, optical slot at +X edge.
+import "../_core/types.forma" as T
+
+struct OpticalEncoderSpec {
+    width: Length = 32.0mm
+    depth: Length = 14.0mm
+    pcbH: Length = 1.6mm
+    slotW: Length = 5.0mm
+    discD: Length = 26.0mm
+    discT: Length = 1.8mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 4, com_mm: [0mm, 0mm, 4mm], material: "pcb", friction: 0.45)
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [-3mm, 0mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let opticalEncoder = OpticalEncoderSpec()
+
+component OpticalEncoder(spec: OpticalEncoderSpec = opticalEncoder, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: 12mm)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
+            // U-shaped slotted optocoupler housing at +X
+            Difference {
+                Box(width: 11mm, depth: 10mm, height: 10mm).at(x: spec.width / 2 - 5.5mm, z: spec.pcbH)
+                Box(width: 12mm, depth: spec.slotW, height: 8mm).at(x: spec.width / 2 - 5.5mm, z: spec.pcbH + 2.5mm)
+            }.color("#22262a")
+        }.layer(.reference)
+    }
+}
+
+// Companion 20-slot optical encoder disc for TT motor inner shaft (rotates around Z).
+component EncoderDisc20(od: Length = 26mm, thickness: Length = 1.8mm) {
+    Difference {
+        Cylinder(d: od, h: thickness, center: true)
+        Cylinder(d: 5.4mm, h: thickness + 2mm, center: true)
+        for i in 0..<20 {
+            let a = i * 18deg
+            Box(width: 5.5mm, depth: 1.4mm, height: thickness + 2mm, center: true)
+                .rotate(z: a)
+                .at(x: 9.2mm * cos(a), y: 9.2mm * sin(a))
+        }
+    }.color("#22262a")
+}

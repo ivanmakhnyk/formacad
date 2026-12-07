@@ -1,0 +1,58 @@
+// platforms/tank_chassis.forma — Tracked aluminum/3D-printable tank hull (TS100 / ArmTank style).
+// Origin: centered in X/Y, bottom of hull at Z = 0, forward direction is +X.
+import "../_core/types.forma" as T
+
+let tankTS100 = T.PlatformSpec(
+    length: 190mm,
+    width: 115mm,
+    thickness: 3.0mm,
+    wheelbase: 120mm,
+    trackWidth: 160mm,
+    groundClearance: 18mm,
+    driveType: "tracked",
+    physics: T.PhysicsSpec(mass_g: 220, com_mm: [0mm, 0mm, 22mm], material: "aluminum", friction: 0.4)
+)
+
+component TankChassis(spec: PlatformSpec = tankTS100, hullH: Length = 42mm, mode: Enum = .visual) {
+    if mode == .collision {
+        Box(width: spec.length, depth: spec.width, height: hullH)
+    } else if mode == .cutout {
+        Union {
+            // Left/right drive axle pass-throughs
+            Cylinder(d: 10mm, h: spec.width + 20mm, center: true)
+                .rotate(x: 90deg)
+                .at(x: -spec.wheelbase / 2, z: hullH * 0.45)
+            Cylinder(d: 10mm, h: spec.width + 20mm, center: true)
+                .rotate(x: 90deg)
+                .at(x: spec.wheelbase / 2, z: hullH * 0.45)
+        }
+    } else {
+        let hull = Difference {
+            Box(width: spec.length, depth: spec.width, height: hullH)
+                .chamfer(6mm, edges: .vertical)
+            // Hollow interior bay for battery, drivers, and MCU
+            Box(width: spec.length - 8mm, depth: spec.width - 8mm, height: hullH)
+                .at(z: spec.thickness)
+            // Drive & idler axle bores
+            Cylinder(d: 8mm, h: spec.width + 6mm, center: true)
+                .rotate(x: 90deg)
+                .at(x: -spec.wheelbase / 2, z: hullH * 0.45)
+            Cylinder(d: 8mm, h: spec.width + 6mm, center: true)
+                .rotate(x: 90deg)
+                .at(x: spec.wheelbase / 2, z: hullH * 0.45)
+            // Top-edge mounting holes along left/right rails
+            for ix in -2...2 {
+                for sy in [-1, 1] {
+                    Cylinder(d: 3.4mm, h: 10mm)
+                        .at(x: ix * 35mm, y: sy * (spec.width / 2 - 2mm), z: hullH - 6mm)
+                }
+            }
+        }.color("#455a64")
+
+        if mode == .printable {
+            hull
+        } else {
+            hull.layer(.reference)
+        }
+    }
+}

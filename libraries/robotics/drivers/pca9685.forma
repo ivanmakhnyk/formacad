@@ -1,0 +1,48 @@
+// drivers/pca9685.forma — PCA9685 16-channel 12-bit I2C PWM servo driver (62.5 x 25.4 mm).
+// Origin: centered in X/Y, bottom of PCB at Z = 0.
+import "../_core/types.forma" as T
+
+struct PCA9685Spec {
+    width: Length = 62.5mm
+    depth: Length = 25.4mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 13.0mm
+    holeSpanX: Length = 55.9mm
+    holeSpanY: Length = 19.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 12, com_mm: [0mm, 0mm, 4mm], material: "pcb", friction: 0.45)
+
+    func mountHoles() -> List {
+        let dx = holeSpanX / 2
+        let dy = holeSpanY / 2
+        return [
+            T.MountHole(pos: [-dx, -dy, 0mm], dir: [0, 0, 1], screwD: 2.5mm, clearanceD: 2.9mm, tapD: 2.3mm),
+            T.MountHole(pos: [dx, -dy, 0mm], dir: [0, 0, 1], screwD: 2.5mm, clearanceD: 2.9mm, tapD: 2.3mm),
+            T.MountHole(pos: [-dx, dy, 0mm], dir: [0, 0, 1], screwD: 2.5mm, clearanceD: 2.9mm, tapD: 2.3mm),
+            T.MountHole(pos: [dx, dy, 0mm], dir: [0, 0, 1], screwD: 2.5mm, clearanceD: 2.9mm, tapD: 2.3mm)
+        ]
+    }
+}
+
+let pca9685 = PCA9685Spec()
+
+component PCA9685(spec: PCA9685Spec = pca9685, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
+            // Servo 3x16 header bank
+            Box(width: 44mm, depth: 7.62mm, height: 8.5mm).at(y: -4mm, z: spec.pcbH).color("#262a2e")
+            // Green V+ power terminal block
+            Box(width: 10mm, depth: 7.5mm, height: 10mm).at(x: 12mm, y: 8mm, z: spec.pcbH).color("#2e7d32")
+            // Bulk filter capacitor
+            Cylinder(d: 8mm, h: 11mm).at(x: -14mm, y: 7mm, z: spec.pcbH).color("#22262a")
+        }.layer(.reference)
+    }
+}

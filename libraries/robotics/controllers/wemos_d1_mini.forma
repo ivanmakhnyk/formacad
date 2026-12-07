@@ -1,0 +1,44 @@
+// controllers/wemos_d1_mini.forma — Wemos D1 Mini (ESP8266) compact Wi-Fi board (34.2 x 25.6 mm).
+// Origin: centered in X/Y, bottom of PCB at Z = 0, USB port on -X edge.
+import "../_core/types.forma" as T
+
+struct WemosD1MiniSpec {
+    width: Length = 34.2mm
+    depth: Length = 25.6mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 6.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 5, com_mm: [0mm, 0mm, 2.5mm], material: "pcb", friction: 0.45)
+
+    func usbPort() -> Anchor {
+        T.Anchor(name: "usb_port", pos: [-width / 2, 0mm, pcbH + 1.5mm], dir: [-1, 0, 0])
+    }
+
+    func mountHoles() -> List {
+        // Wemos D1 Mini has no corner holes; retained via cradle/pocket
+        []
+    }
+}
+
+let wemosD1Mini = WemosD1MiniSpec()
+
+component WemosD1Mini(spec: WemosD1MiniSpec = wemosD1Mini, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            Box(width: spec.width + 2 * clearance, depth: spec.depth + 2 * clearance, height: spec.totalH + 2mm)
+            Box(width: 14mm, depth: 10mm, height: 5mm).at(x: -spec.width / 2 - 5mm, z: spec.pcbH - 0.5mm)
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
+            Box(width: 15mm, depth: 12mm, height: 3.0mm).at(x: 4mm, z: spec.pcbH).color("#c8d0d8")
+            Box(width: 7mm, depth: 8mm, height: 3.0mm).at(x: -spec.width / 2 + 3mm, z: spec.pcbH).color("#b8c0c8")
+            for sy in [-1, 1] {
+                Box(width: 20.32mm, depth: 2.54mm, height: 6mm)
+                    .at(x: -2mm, y: sy * 11.43mm, z: -4mm)
+                    .color("#262a2e")
+            }
+        }.layer(.reference)
+    }
+}

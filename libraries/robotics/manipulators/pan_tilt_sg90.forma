@@ -1,0 +1,56 @@
+// manipulators/pan_tilt_sg90.forma — 2-axis SG90 pan-tilt camera / ultrasonic sensor turret.
+// Origin: centered on pan rotation axis, base bottom at Z = 0, neutral camera facing +X.
+import "../_core/types.forma" as T
+
+struct PanTiltSpec {
+    baseD: Length = 34mm
+    height: Length = 52mm
+    plateW: Length = 32mm
+    plateH: Length = 26mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 32, com_mm: [0mm, 0mm, 26mm], material: "abs", friction: 0.4)
+}
+
+let panTiltSG90 = PanTiltSpec()
+
+component PanTiltSG90(
+    spec: PanTiltSpec = panTiltSG90,
+    panAngle: Angle = 0deg,
+    tiltAngle: Angle = 0deg,
+    mode: Enum = .visual
+) {
+    if mode == .collision {
+        Cylinder(d: spec.baseD, h: spec.height)
+    } else if mode == .cutout {
+        // 4 base mounting holes (24mm circle)
+        Union {
+            for i in 0..<4 {
+                let a = i * 90deg + 45deg
+                Cylinder(d: 3.2mm, h: 12mm, center: true).at(x: 12mm * cos(a), y: 12mm * sin(a))
+            }
+        }
+    } else {
+        let turret = Union {
+            // Fixed base collar
+            Cylinder(d: spec.baseD, h: 16mm).color("#262a2e")
+            // Panning U-yoke + tilting sensor faceplate
+            Union {
+                Box(width: 24mm, depth: 34mm, height: 4mm).at(z: 18mm).color("#37474f")
+                for sy in [-1, 1] {
+                    Box(width: 14mm, depth: 3.5mm, height: 24mm).at(y: sy * 15.25mm, z: 22mm).color("#37474f")
+                }
+                // Tilting sensor plate pivoted around Y at Z = 40mm
+                Box(width: 3.5mm, depth: spec.plateW, height: spec.plateH)
+                    .at(x: 8mm, z: -spec.plateH / 2)
+                    .rotate(y: tiltAngle)
+                    .at(z: 40mm)
+                    .color("#546e7a")
+            }.rotate(z: panAngle)
+        }
+
+        if mode == .printable {
+            turret
+        } else {
+            turret.layer(.reference)
+        }
+    }
+}

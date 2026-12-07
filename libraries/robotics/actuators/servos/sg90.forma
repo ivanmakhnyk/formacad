@@ -1,0 +1,76 @@
+// actuators/servos/sg90.forma — SG90 / MG90S 9g micro servo.
+// Origin: output spline axis at X = 0, Y = 0; underside of mounting ears at Z = 0; shaft points +Z.
+import "../../_core/types.forma" as T
+
+struct SG90Spec {
+    bodyL: Length = 22.8mm
+    bodyW: Length = 12.2mm
+    bodyH: Length = 22.5mm
+    earL: Length = 32.2mm
+    earH: Length = 2.5mm
+    earZ: Length = 15.9mm             // height from bottom of body to underside of ears
+    shaftOffsetX: Length = 5.4mm      // body center X offset from shaft axis
+    shaftD: Length = 4.8mm
+    shaftH: Length = 4.0mm
+    holeSpan: Length = 27.6mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 9, com_mm: [5mm, 0mm, -5mm], material: "abs", friction: 0.4)
+    actuator: ActuatorSpec = T.ActuatorSpec(jointType: "revolute", minAngleDeg: -90, maxAngleDeg: 90, stallTorque_kgcm: 1.6, noLoadRpm: 60, voltage_v: 5.0)
+
+    func shaftTop() -> Anchor {
+        T.Anchor(name: "shaft_top", pos: [0mm, 0mm, bodyH - earZ + shaftH], dir: [0, 0, 1])
+    }
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [shaftOffsetX - holeSpan / 2, 0mm, 0mm], dir: [0, 0, 1], screwD: 2mm, clearanceD: 2.3mm, tapD: 1.8mm),
+            T.MountHole(pos: [shaftOffsetX + holeSpan / 2, 0mm, 0mm], dir: [0, 0, 1], screwD: 2mm, clearanceD: 2.3mm, tapD: 1.8mm)
+        ]
+    }
+}
+
+let sg90 = SG90Spec()
+let mg90s = SG90Spec(
+    physics: T.PhysicsSpec(mass_g: 13.4, com_mm: [5mm, 0mm, -5mm], material: "abs", friction: 0.4),
+    actuator: T.ActuatorSpec(jointType: "revolute", minAngleDeg: -90, maxAngleDeg: 90, stallTorque_kgcm: 2.2, noLoadRpm: 65, voltage_v: 5.0)
+)
+
+component SG90(spec: SG90Spec = sg90, mode: Enum = .visual, clearance: Length = 0.3mm) {
+    let topAboveEar = spec.bodyH - spec.earZ
+    if mode == .collision {
+        Box(width: spec.bodyL, depth: spec.bodyW, height: spec.bodyH)
+            .at(x: spec.shaftOffsetX, z: -spec.earZ)
+    } else if mode == .cutout {
+        Union {
+            // Rectangular pocket for servo body + wire clearance
+            Box(
+                width: spec.bodyL + 2 * clearance,
+                depth: spec.bodyW + 2 * clearance,
+                height: spec.bodyH + 4mm
+            ).at(x: spec.shaftOffsetX, z: -spec.earZ - 2mm)
+            for h in spec.mountHoles() {
+                Cylinder(d: h.tapD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else if mode == .keepout {
+        // Swept clearance envelope for a 22mm servo horn
+        Cylinder(r: 22mm, h: 8mm).at(z: topAboveEar).layer(.debug)
+    } else {
+        Union {
+            // Translucent blue servo housing
+            Box(width: spec.bodyL, depth: spec.bodyW, height: spec.bodyH)
+                .at(x: spec.shaftOffsetX, z: -spec.earZ)
+                .color("#1e88e5")
+            // Mounting ears
+            Box(width: spec.earL, depth: spec.bodyW, height: spec.earH)
+                .at(x: spec.shaftOffsetX, z: 0mm)
+                .color("#1976d2")
+            // Gearbox dome + output spline
+            Cylinder(d: spec.bodyW, h: 3.5mm)
+                .at(z: topAboveEar)
+                .color("#1e88e5")
+            Cylinder(d: spec.shaftD, h: spec.shaftH)
+                .at(z: topAboveEar + 3.5mm)
+                .color("#f5f5f5")
+        }.layer(.reference)
+    }
+}

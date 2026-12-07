@@ -1,0 +1,60 @@
+// locomotion/wheels/mecanum_wheel.forma — Omnidirectional Mecanum wheel (60 mm / 80 mm, left & right handed).
+// Origin: hub center at (0, 0, 0), rotation axis along Z.
+import "../../_core/types.forma" as T
+
+let mecanum60Left = T.WheelSpec(
+    outerD: 60mm,
+    width: 30mm,
+    hubType: "tt_double_flat",
+    treadType: "mecanum_left",
+    physics: T.PhysicsSpec(mass_g: 48, com_mm: [0mm, 0mm, 0mm], material: "tpu_rubber", friction: 0.9, restitution: 0.1)
+)
+
+let mecanum60Right = T.WheelSpec(
+    outerD: 60mm,
+    width: 30mm,
+    hubType: "tt_double_flat",
+    treadType: "mecanum_right",
+    physics: T.PhysicsSpec(mass_g: 48, com_mm: [0mm, 0mm, 0mm], material: "tpu_rubber", friction: 0.9, restitution: 0.1)
+)
+
+let mecanum80Left = T.WheelSpec(
+    outerD: 80mm,
+    width: 38mm,
+    hubType: "hex_12mm",
+    treadType: "mecanum_left",
+    physics: T.PhysicsSpec(mass_g: 110, com_mm: [0mm, 0mm, 0mm], material: "tpu_rubber", friction: 0.95, restitution: 0.1)
+)
+
+component MecanumWheel(spec: WheelSpec = mecanum60Left, rollers: Number = 9, mode: Enum = .visual, clearance: Length = 2mm) {
+    if mode == .collision {
+        Cylinder(d: spec.outerD, h: spec.width, center: true)
+    } else if mode == .cutout {
+        Cylinder(d: spec.outerD + 2 * clearance, h: spec.width + 2 * clearance, center: true)
+    } else {
+        let sign = (spec.treadType == "mecanum_right") ? -1 : 1
+        let rollerD = spec.outerD * 0.22
+        let rollerL = spec.width * 0.92
+        let ringR = spec.outerD / 2 - rollerD / 2
+        let hubD = spec.outerD * 0.62
+        Union {
+            // Side plates + central hub
+            Difference {
+                Union {
+                    Cylinder(d: hubD, h: spec.width * 0.65, center: true)
+                    Cylinder(d: 14mm, h: spec.width * 0.85, center: true)
+                }
+                Cylinder(d: 6mm, h: spec.width + 2mm, center: true)
+            }.color("#f5c400")
+            // 45-degree angled rubber rollers around perimeter
+            for i in 0..<rollers {
+                let a = i * (360deg / rollers)
+                Cylinder(d: rollerD, h: rollerL, center: true)
+                    .rotate(x: sign * 45deg)
+                    .rotate(z: a)
+                    .at(x: ringR * cos(a), y: ringR * sin(a))
+                    .color("#262a2e")
+            }
+        }.layer(.reference)
+    }
+}

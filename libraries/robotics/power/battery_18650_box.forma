@@ -1,0 +1,64 @@
+// power/battery_18650_box.forma — 1S / 2S / 3S 18650 lithium-ion battery holder box (with realistic cell mass).
+// Origin: centered in X/Y, bottom at Z = 0, cells run along X.
+import "../_core/types.forma" as T
+
+struct Battery18650BoxSpec {
+    cells: Number = 2
+    length: Length = 76.0mm
+    width: Length = 40.5mm           // ~21mm for 1S, ~40.5mm for 2S, ~60mm for 3S
+    height: Length = 21.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 108, com_mm: [0mm, 0mm, 10.5mm], material: "lipo", friction: 0.45)
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [-22mm, 0mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [22mm, 0mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let box18650_1s = Battery18650BoxSpec(
+    cells: 1,
+    width: 21.0mm,
+    physics: T.PhysicsSpec(mass_g: 56, com_mm: [0mm, 0mm, 10.5mm], material: "lipo", friction: 0.45)
+)
+let box18650_2s = Battery18650BoxSpec()
+let box18650_3s = Battery18650BoxSpec(
+    cells: 3,
+    width: 60.0mm,
+    physics: T.PhysicsSpec(mass_g: 162, com_mm: [0mm, 0mm, 10.5mm], material: "lipo", friction: 0.45)
+)
+
+component Battery18650Box(spec: Battery18650BoxSpec = box18650_2s, mode: Enum = .visual, clearance: Length = 0.5mm) {
+    if mode == .collision {
+        Box(width: spec.length, depth: spec.width, height: spec.height)
+    } else if mode == .cutout {
+        Union {
+            Box(
+                width: spec.length + 2 * clearance,
+                depth: spec.width + 2 * clearance,
+                height: spec.height + 2mm
+            )
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        let cellPitch = 19.5mm
+        let yStart = -((spec.cells - 1) * cellPitch) / 2
+        Union {
+            // Black ABS tray
+            Difference {
+                Box(width: spec.length, depth: spec.width, height: spec.height - 4mm)
+                Box(width: spec.length - 5mm, depth: spec.width - 4mm, height: spec.height).at(z: 2.2mm)
+            }.color("#22262a")
+            // 18650 cells inside
+            for i in 0..<spec.cells {
+                Cylinder(d: 18.2mm, h: 65mm, center: true)
+                    .rotate(y: 90deg)
+                    .at(y: yStart + i * cellPitch, z: 11.5mm)
+                    .color("#2e7d32")
+            }
+        }.layer(.reference)
+    }
+}

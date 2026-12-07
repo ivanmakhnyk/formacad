@@ -1,0 +1,51 @@
+// locomotion/wheels/tt_wheel_65mm.forma — Classic 65 x 26 mm yellow-rim rubber tire for TT gearmotors.
+// Origin: hub center at (0, 0, 0), rotation axis along Z (rotate x: 90deg to mount on a Y axle).
+import "../../_core/types.forma" as T
+
+let ttWheel65 = T.WheelSpec(
+    outerD: 65mm,
+    width: 26mm,
+    hubType: "tt_double_flat",
+    treadType: "knobby",
+    physics: T.PhysicsSpec(mass_g: 36, com_mm: [0mm, 0mm, 0mm], material: "tpu_rubber", friction: 1.15, restitution: 0.15)
+)
+
+component TTWheel65mm(spec: WheelSpec = ttWheel65, mode: Enum = .visual, clearance: Length = 1.5mm) {
+    if mode == .collision {
+        // Smooth cylinder for jitter-free physics contact on 3D terrain
+        Cylinder(d: spec.outerD, h: spec.width, center: true)
+    } else if mode == .cutout {
+        // Wheel well clearance envelope
+        Cylinder(d: spec.outerD + 2 * clearance, h: spec.width + 2 * clearance, center: true)
+    } else {
+        let rimD = spec.outerD - 11mm
+        Union {
+            // Black rubber tire + tread lugs
+            Difference {
+                Union {
+                    Cylinder(d: spec.outerD - 2mm, h: spec.width, center: true)
+                    for i in 0..<24 {
+                        let a = i * 15deg
+                        Box(width: 2.5mm, depth: 3.5mm, height: spec.width - 1mm, center: true)
+                            .rotate(z: a)
+                            .at(x: (spec.outerD / 2 - 1mm) * cos(a), y: (spec.outerD / 2 - 1mm) * sin(a))
+                    }
+                }
+                Cylinder(d: rimD - 1mm, h: spec.width + 2mm, center: true)
+            }.color("#22262a")
+            // Yellow plastic 5-spoke rim + TT hub
+            Difference {
+                Union {
+                    Cylinder(d: rimD, h: spec.width - 6mm, center: true)
+                    Cylinder(d: 14mm, h: spec.width - 2mm, center: true)
+                }
+                for i in 0..<5 {
+                    let a = i * 72deg
+                    Cylinder(d: 10mm, h: spec.width + 2mm, center: true)
+                        .at(x: (rimD * 0.30) * cos(a), y: (rimD * 0.30) * sin(a))
+                }
+                Cylinder(d: 5.5mm, h: spec.width + 2mm, center: true)
+            }.color("#f5c400")
+        }.layer(.reference)
+    }
+}

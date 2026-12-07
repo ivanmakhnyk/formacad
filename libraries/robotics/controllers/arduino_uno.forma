@@ -1,0 +1,57 @@
+// controllers/arduino_uno.forma — Arduino Uno R3 board (68.6 x 53.3 mm, asymmetric 4-hole M3 pattern).
+// Origin: centered in X/Y, bottom of PCB at Z = 0, USB-B & barrel jack on -X edge.
+import "../_core/types.forma" as T
+
+struct ArduinoUnoSpec {
+    width: Length = 68.6mm
+    depth: Length = 53.3mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 13.5mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 25, com_mm: [-4mm, 0mm, 5mm], material: "pcb", friction: 0.45)
+
+    func usbPort() -> Anchor {
+        T.Anchor(name: "usb_port", pos: [-width / 2, 11.4mm, pcbH + 5.5mm], dir: [-1, 0, 0])
+    }
+
+    func mountHoles() -> List {
+        // Official Arduino Uno R3 M3 mounting hole coordinates relative to board center
+        let ox = -width / 2
+        let oy = -depth / 2
+        return [
+            T.MountHole(pos: [ox + 14.0mm, oy + 2.5mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [ox + 15.2mm, oy + 50.8mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [ox + 66.0mm, oy + 7.6mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [ox + 66.0mm, oy + 35.6mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let arduinoUno = ArduinoUnoSpec()
+
+component ArduinoUno(spec: ArduinoUnoSpec = arduinoUno, mode: Enum = .visual, clearance: Length = 0.4mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+            // USB-B + DC barrel jack cutouts on -X edge
+            Box(width: 16mm, depth: 13mm, height: 12mm).at(x: -spec.width / 2 - 6mm, y: 11.4mm, z: spec.pcbH)
+            Box(width: 16mm, depth: 10mm, height: 12mm).at(x: -spec.width / 2 - 6mm, y: -18.5mm, z: spec.pcbH)
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#00838f")
+            // USB-B connector
+            Box(width: 16mm, depth: 12mm, height: 11mm).at(x: -spec.width / 2 + 6mm, y: 11.4mm, z: spec.pcbH).color("#c8d0d8")
+            // DC barrel jack
+            Box(width: 14mm, depth: 9mm, height: 11mm).at(x: -spec.width / 2 + 5mm, y: -18.5mm, z: spec.pcbH).color("#262a2e")
+            // Female pin header rails
+            Box(width: 48mm, depth: 2.6mm, height: 8.5mm).at(x: 5mm, y: spec.depth / 2 - 2.5mm, z: spec.pcbH).color("#22262a")
+            Box(width: 44mm, depth: 2.6mm, height: 8.5mm).at(x: 7mm, y: -spec.depth / 2 + 2.5mm, z: spec.pcbH).color("#22262a")
+            // DIP ATmega328P
+            Box(width: 35mm, depth: 8mm, height: 4.5mm).at(x: 12mm, y: -9mm, z: spec.pcbH).color("#262a2e")
+        }.layer(.reference)
+    }
+}

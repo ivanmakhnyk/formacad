@@ -1,0 +1,53 @@
+// platforms/chassis_2wd.forma — Classic 2WD mobile robot deck (TT motors + rear ball caster).
+// Origin: centered in X/Y, bottom of deck at Z = 0, forward direction is +X.
+import "../_core/types.forma" as T
+
+let chassis2WD = T.PlatformSpec(
+    length: 195mm,
+    width: 120mm,
+    thickness: 3.5mm,
+    wheelbase: 0mm,
+    trackWidth: 138mm,
+    groundClearance: 24mm,
+    driveType: "diff2wd",
+    physics: T.PhysicsSpec(mass_g: 75, com_mm: [0mm, 0mm, 1.75mm], material: "acrylic", friction: 0.4)
+)
+
+component Chassis2WD(spec: PlatformSpec = chassis2WD, mode: Enum = .visual) {
+    if mode == .collision {
+        Box(width: spec.length, depth: spec.width, height: spec.thickness)
+    } else if mode == .cutout {
+        // Universal M3 electronics mounting grid (20mm pitch)
+        Union {
+            for ix in -2...2 {
+                for iy in -1...1 {
+                    Cylinder(d: 3.4mm, h: 12mm, center: true).at(x: ix * 25mm, y: iy * 25mm)
+                }
+            }
+        }
+    } else {
+        let deck = Difference {
+            Rect(width: spec.length, height: spec.width)
+                .fillet(r: 24mm)
+                .extrude(height: spec.thickness)
+            // Left and right wheel arches near front (+X)
+            for sy in [-1, 1] {
+                Box(width: 72mm, depth: 24mm, height: spec.thickness + 2mm)
+                    .at(x: 22mm, y: sy * (spec.width / 2 - 8mm), z: -1mm)
+            }
+            // M3 mounting grid + wire pass-through slot
+            for ix in -2...2 {
+                for iy in -1...1 {
+                    Cylinder(d: 3.4mm, h: spec.thickness + 2mm).at(x: ix * 25mm, y: iy * 25mm, z: -1mm)
+                }
+            }
+            Rect(width: 24mm, height: 10mm).fillet(r: 4mm).extrude(height: spec.thickness + 2mm).at(x: -10mm, z: -1mm)
+        }.color("#546e7a")
+
+        if mode == .printable {
+            deck
+        } else {
+            deck.layer(.reference)
+        }
+    }
+}

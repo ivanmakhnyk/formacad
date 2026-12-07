@@ -1,0 +1,64 @@
+// actuators/steppers/nema17.forma — NEMA 17 stepper motor (42.3 x 42.3 mm faceplate, 31 mm M3 bolt pattern).
+// Origin: mounting faceplate center at Z = 0, shaft points +Z, motor body extends along -Z.
+import "../../_core/types.forma" as T
+
+struct Nema17Spec {
+    size: Length = 42.3mm
+    bodyH: Length = 40mm
+    boltSpacing: Length = 31mm
+    bossD: Length = 22mm
+    bossH: Length = 2mm
+    shaftD: Length = 5mm
+    shaftH: Length = 24mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 280, com_mm: [0mm, 0mm, -20mm], material: "steel", friction: 0.35)
+    actuator: ActuatorSpec = T.ActuatorSpec(jointType: "continuous", stallTorque_kgcm: 4.2, noLoadRpm: 600, voltage_v: 12.0)
+
+    func shaftTip() -> Anchor {
+        T.Anchor(name: "shaft_tip", pos: [0mm, 0mm, shaftH], dir: [0, 0, 1])
+    }
+
+    func mountHoles() -> List {
+        let s = boltSpacing / 2
+        return [
+            T.MountHole(pos: [-s, -s, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [s, -s, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [-s, s, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [s, s, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let nema17_34mm = Nema17Spec(bodyH: 34mm, physics: T.PhysicsSpec(mass_g: 220, com_mm: [0mm, 0mm, -17mm], material: "steel", friction: 0.35))
+let nema17_40mm = Nema17Spec()
+let nema17_48mm = Nema17Spec(bodyH: 48mm, physics: T.PhysicsSpec(mass_g: 360, com_mm: [0mm, 0mm, -24mm], material: "steel", friction: 0.35))
+
+component Nema17(spec: Nema17Spec = nema17_40mm, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.size, depth: spec.size, height: spec.bodyH).at(z: -spec.bodyH)
+    } else if mode == .cutout {
+        Union {
+            Cylinder(d: spec.bossD + 2 * clearance, h: 14mm, center: true)
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 14mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            // Black center lamination stack + aluminum endcaps
+            Box(width: spec.size, depth: spec.size, height: spec.bodyH - 14mm)
+                .chamfer(3mm, edges: .vertical)
+                .at(z: -spec.bodyH + 7mm)
+                .color("#262a2e")
+            Box(width: spec.size, depth: spec.size, height: 7mm)
+                .chamfer(3mm, edges: .vertical)
+                .at(z: -7mm)
+                .color("#c0c8d0")
+            Box(width: spec.size, depth: spec.size, height: 7mm)
+                .chamfer(3mm, edges: .vertical)
+                .at(z: -spec.bodyH)
+                .color("#c0c8d0")
+            Cylinder(d: spec.bossD, h: spec.bossH).color("#b0b8c0")
+            Cylinder(d: spec.shaftD, h: spec.shaftH).color("#dce2e8")
+        }.layer(.reference)
+    }
+}

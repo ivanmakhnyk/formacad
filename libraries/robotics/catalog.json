@@ -1,0 +1,357 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Forma Robotics Library catalog — popular DIY Chinese modules, motors, drivers, sensors, wheels, tracks, platforms, and manipulators.",
+  "parts": [
+    {
+      "id": "tt_motor",
+      "file": "actuators/dc_gearmotors/tt_motor.forma",
+      "category": "actuators/dc_gearmotors",
+      "component": "TTMotor",
+      "specs": ["tt1to48", "tt1to90", "tt1to120"],
+      "mass_g": 29,
+      "tags": ["dc", "gearmotor", "yellow", "2wd", "4wd", "mecanum", "cheap"]
+    },
+    {
+      "id": "n20_motor",
+      "file": "actuators/dc_gearmotors/n20_motor.forma",
+      "category": "actuators/dc_gearmotors",
+      "component": "N20Motor",
+      "specs": ["n20_300rpm", "n20_100rpm"],
+      "mass_g": 10,
+      "tags": ["dc", "gearmotor", "micro", "metal", "mini-sumo"]
+    },
+    {
+      "id": "jga25_370",
+      "file": "actuators/dc_gearmotors/jga25_370.forma",
+      "category": "actuators/dc_gearmotors",
+      "component": "JGA25Motor",
+      "specs": ["jga25_12v", "jga25_plain"],
+      "mass_g": 95,
+      "tags": ["dc", "gearmotor", "encoder", "12v", "rover", "tank"]
+    },
+    {
+      "id": "sg90",
+      "file": "actuators/servos/sg90.forma",
+      "category": "actuators/servos",
+      "component": "SG90",
+      "specs": ["sg90", "mg90s"],
+      "mass_g": 9,
+      "tags": ["servo", "9g", "micro", "pan-tilt", "arm", "gripper"]
+    },
+    {
+      "id": "mg996r",
+      "file": "actuators/servos/mg996r.forma",
+      "category": "actuators/servos",
+      "component": "MG996R",
+      "specs": ["mg996r", "ds3218"],
+      "mass_g": 55,
+      "tags": ["servo", "metal-gear", "high-torque", "arm", "quadruped", "steering"]
+    },
+    {
+      "id": "stepper_28byj48",
+      "file": "actuators/steppers/stepper_28byj48.forma",
+      "category": "actuators/steppers",
+      "component": "Stepper28BYJ48",
+      "specs": ["stepper28byj48"],
+      "mass_g": 30,
+      "tags": ["stepper", "5v", "geared", "uln2003", "cheap"]
+    },
+    {
+      "id": "nema17",
+      "file": "actuators/steppers/nema17.forma",
+      "category": "actuators/steppers",
+      "component": "Nema17",
+      "specs": ["nema17_34mm", "nema17_40mm", "nema17_48mm"],
+      "mass_g": 280,
+      "tags": ["stepper", "nema17", "cnc", "arm", "high-torque"]
+    },
+    {
+      "id": "arduino_nano",
+      "file": "controllers/arduino_nano.forma",
+      "category": "controllers",
+      "component": "ArduinoNano",
+      "specs": ["arduinoNano"],
+      "mass_g": 7,
+      "tags": ["mcu", "arduino", "atmega328p", "compact", "5v"]
+    },
+    {
+      "id": "arduino_uno",
+      "file": "controllers/arduino_uno.forma",
+      "category": "controllers",
+      "component": "ArduinoUno",
+      "specs": ["arduinoUno"],
+      "mass_g": 25,
+      "tags": ["mcu", "arduino", "uno", "shield"]
+    },
+    {
+      "id": "esp32_devkit",
+      "file": "controllers/esp32_devkit.forma",
+      "category": "controllers",
+      "component": "ESP32DevKit",
+      "specs": ["esp32_30pin", "esp32_38pin"],
+      "mass_g": 10,
+      "tags": ["mcu", "esp32", "wifi", "ble", "3.3v"]
+    },
+    {
+      "id": "wemos_d1_mini",
+      "file": "controllers/wemos_d1_mini.forma",
+      "category": "controllers",
+      "component": "WemosD1Mini",
+      "specs": ["wemosD1Mini"],
+      "mass_g": 5,
+      "tags": ["mcu", "esp8266", "wifi", "compact"]
+    },
+    {
+      "id": "mx1508",
+      "file": "drivers/mx1508.forma",
+      "category": "drivers",
+      "component": "MX1508",
+      "specs": ["mx1508"],
+      "mass_g": 3,
+      "tags": ["driver", "h-bridge", "mosfet", "dual", "dc", "compact"]
+    },
+    {
+      "id": "ta6586",
+      "file": "drivers/ta6586.forma",
+      "category": "drivers",
+      "component": "TA6586",
+      "specs": ["ta6586"],
+      "mass_g": 7,
+      "tags": ["driver", "h-bridge", "5a", "dc", "high-current"]
+    },
+    {
+      "id": "l9110s",
+      "file": "drivers/l9110s.forma",
+      "category": "drivers",
+      "component": "L9110S",
+      "specs": ["l9110s"],
+      "mass_g": 6,
+      "tags": ["driver", "h-bridge", "dual", "dc", "starter"]
+    },
+    {
+      "id": "tb6612fng",
+      "file": "drivers/tb6612fng.forma",
+      "category": "drivers",
+      "component": "TB6612FNG",
+      "specs": ["tb6612fng"],
+      "mass_g": 3,
+      "tags": ["driver", "h-bridge", "mosfet", "dual", "efficient"]
+    },
+    {
+      "id": "l298n",
+      "file": "drivers/l298n.forma",
+      "category": "drivers",
+      "component": "L298N",
+      "specs": ["l298n"],
+      "mass_g": 26,
+      "tags": ["driver", "h-bridge", "dual", "classic", "heatsink"]
+    },
+    {
+      "id": "pca9685",
+      "file": "drivers/pca9685.forma",
+      "category": "drivers",
+      "component": "PCA9685",
+      "specs": ["pca9685"],
+      "mass_g": 12,
+      "tags": ["driver", "servo", "pwm", "i2c", "16ch", "hexapod", "quadruped"]
+    },
+    {
+      "id": "uln2003",
+      "file": "drivers/uln2003.forma",
+      "category": "drivers",
+      "component": "ULN2003",
+      "specs": ["uln2003"],
+      "mass_g": 7,
+      "tags": ["driver", "stepper", "28byj48"]
+    },
+    {
+      "id": "hcsr04",
+      "file": "sensors/hcsr04.forma",
+      "category": "sensors",
+      "component": "HCSR04",
+      "specs": ["hcsr04"],
+      "mass_g": 9,
+      "tags": ["sensor", "ultrasonic", "distance", "obstacle"]
+    },
+    {
+      "id": "tcrt5000",
+      "file": "sensors/tcrt5000.forma",
+      "category": "sensors",
+      "component": "TCRT5000",
+      "specs": ["tcrt5000"],
+      "mass_g": 4,
+      "tags": ["sensor", "ir", "line-follower", "obstacle"]
+    },
+    {
+      "id": "mpu6050",
+      "file": "sensors/mpu6050.forma",
+      "category": "sensors",
+      "component": "MPU6050",
+      "specs": ["mpu6050"],
+      "mass_g": 2,
+      "tags": ["sensor", "imu", "gyro", "accelerometer", "i2c", "balance"]
+    },
+    {
+      "id": "optical_encoder",
+      "file": "sensors/optical_encoder.forma",
+      "category": "sensors",
+      "component": "OpticalEncoder",
+      "specs": ["opticalEncoder"],
+      "mass_g": 4,
+      "tags": ["sensor", "encoder", "odometry", "optocoupler", "speed"]
+    },
+    {
+      "id": "ps2_receiver",
+      "file": "comms_ui/ps2_receiver.forma",
+      "category": "comms_ui",
+      "component": "PS2Receiver",
+      "specs": ["ps2Receiver"],
+      "mass_g": 14,
+      "tags": ["comms", "rc", "gamepad", "ps2", "wireless"]
+    },
+    {
+      "id": "jdy31_bt",
+      "file": "comms_ui/jdy31_bt.forma",
+      "category": "comms_ui",
+      "component": "JDY31",
+      "specs": ["jdy31"],
+      "mass_g": 4,
+      "tags": ["comms", "bluetooth", "spp", "uart", "hc-05"]
+    },
+    {
+      "id": "oled_096",
+      "file": "comms_ui/oled_096.forma",
+      "category": "comms_ui",
+      "component": "OLED096",
+      "specs": ["oled096"],
+      "mass_g": 5,
+      "tags": ["display", "oled", "i2c", "ssd1306", "ui"]
+    },
+    {
+      "id": "battery_18650_box",
+      "file": "power/battery_18650_box.forma",
+      "category": "power",
+      "component": "Battery18650Box",
+      "specs": ["box18650_1s", "box18650_2s", "box18650_3s"],
+      "mass_g": 108,
+      "tags": ["power", "battery", "18650", "li-ion", "2s", "3s"]
+    },
+    {
+      "id": "tp4056",
+      "file": "power/tp4056.forma",
+      "category": "power",
+      "component": "TP4056",
+      "specs": ["tp4056"],
+      "mass_g": 2.5,
+      "tags": ["power", "charger", "usb-c", "1s", "li-ion"]
+    },
+    {
+      "id": "lm2596",
+      "file": "power/lm2596.forma",
+      "category": "power",
+      "component": "LM2596",
+      "specs": ["lm2596"],
+      "mass_g": 11,
+      "tags": ["power", "buck", "dc-dc", "step-down", "3a"]
+    },
+    {
+      "id": "mini360",
+      "file": "power/mini360.forma",
+      "category": "power",
+      "component": "Mini360",
+      "specs": ["mini360"],
+      "mass_g": 1.5,
+      "tags": ["power", "buck", "dc-dc", "compact", "servo-power"]
+    },
+    {
+      "id": "tt_wheel_65mm",
+      "file": "locomotion/wheels/tt_wheel_65mm.forma",
+      "category": "locomotion/wheels",
+      "component": "TTWheel65mm",
+      "specs": ["ttWheel65"],
+      "mass_g": 36,
+      "tags": ["wheel", "tire", "rubber", "tt", "65mm"]
+    },
+    {
+      "id": "mecanum_wheel",
+      "file": "locomotion/wheels/mecanum_wheel.forma",
+      "category": "locomotion/wheels",
+      "component": "MecanumWheel",
+      "specs": ["mecanum60Left", "mecanum60Right", "mecanum80Left"],
+      "mass_g": 48,
+      "tags": ["wheel", "mecanum", "omni", "holonomic", "4wd"]
+    },
+    {
+      "id": "offroad_tire",
+      "file": "locomotion/wheels/offroad_tire.forma",
+      "category": "locomotion/wheels",
+      "component": "OffroadTire",
+      "specs": ["offroad85", "offroad110"],
+      "mass_g": 75,
+      "tags": ["wheel", "tire", "offroad", "knobby", "terrain", "rover"]
+    },
+    {
+      "id": "rubber_track",
+      "file": "locomotion/tracks/rubber_track.forma",
+      "category": "locomotion/tracks",
+      "component": "RubberTrack",
+      "specs": ["track120", "track160"],
+      "mass_g": 145,
+      "tags": ["track", "tank", "crawler", "terrain", "rubber"]
+    },
+    {
+      "id": "ball_caster",
+      "file": "locomotion/casters/ball_caster.forma",
+      "category": "locomotion/casters",
+      "component": "BallCaster",
+      "specs": ["ballCaster16", "ballCaster25"],
+      "mass_g": 28,
+      "tags": ["caster", "ball", "2wd", "support"]
+    },
+    {
+      "id": "chassis_2wd",
+      "file": "platforms/chassis_2wd.forma",
+      "category": "platforms",
+      "component": "Chassis2WD",
+      "specs": ["chassis2WD"],
+      "mass_g": 75,
+      "tags": ["platform", "chassis", "2wd", "acrylic", "starter"]
+    },
+    {
+      "id": "chassis_4wd",
+      "file": "platforms/chassis_4wd.forma",
+      "category": "platforms",
+      "component": "Chassis4WD",
+      "specs": ["chassis4WD"],
+      "mass_g": 130,
+      "tags": ["platform", "chassis", "4wd", "rover", "mecanum"]
+    },
+    {
+      "id": "tank_chassis",
+      "file": "platforms/tank_chassis.forma",
+      "category": "platforms",
+      "component": "TankChassis",
+      "specs": ["tankTS100"],
+      "mass_g": 220,
+      "tags": ["platform", "chassis", "tank", "tracked", "terrain"]
+    },
+    {
+      "id": "pan_tilt_sg90",
+      "file": "manipulators/pan_tilt_sg90.forma",
+      "category": "manipulators",
+      "component": "PanTiltSG90",
+      "specs": ["panTiltSG90"],
+      "mass_g": 32,
+      "tags": ["turret", "pan-tilt", "sg90", "camera", "sensor"]
+    },
+    {
+      "id": "arm_4dof",
+      "file": "manipulators/arm_4dof.forma",
+      "category": "manipulators",
+      "component": "Arm4DOF",
+      "specs": ["arm4DOF"],
+      "mass_g": 165,
+      "tags": ["arm", "manipulator", "4dof", "gripper", "servo"]
+    }
+  ]
+}

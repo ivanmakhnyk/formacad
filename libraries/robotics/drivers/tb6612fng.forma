@@ -1,0 +1,43 @@
+// drivers/tb6612fng.forma — TB6612FNG compact dual MOSFET H-bridge driver (1.2A / 3A peak, 4.5-13.5V).
+// Origin: centered in X/Y, bottom of PCB at Z = 0.
+import "../_core/types.forma" as T
+
+struct TB6612FNGSpec {
+    width: Length = 20.5mm
+    depth: Length = 20.5mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 6.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 3, com_mm: [0mm, 0mm, 2mm], material: "pcb", friction: 0.45)
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [-7.5mm, -7.5mm, 0mm], dir: [0, 0, 1], screwD: 2mm, clearanceD: 2.3mm, tapD: 1.8mm),
+            T.MountHole(pos: [7.5mm, 7.5mm, 0mm], dir: [0, 0, 1], screwD: 2mm, clearanceD: 2.3mm, tapD: 1.8mm)
+        ]
+    }
+}
+
+let tb6612fng = TB6612FNGSpec()
+
+component TB6612FNG(spec: TB6612FNGSpec = tb6612fng, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            Box(width: spec.width + 2 * clearance, depth: spec.depth + 2 * clearance, height: spec.totalH + 2mm)
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 10mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#c62828")
+            Box(width: 8mm, depth: 5mm, height: 1.5mm).at(z: spec.pcbH).color("#22262a")
+            for sy in [-1, 1] {
+                Box(width: 20.32mm, depth: 2.54mm, height: 5.5mm)
+                    .at(y: sy * 7.62mm, z: -3.5mm)
+                    .color("#262a2e")
+            }
+        }.layer(.reference)
+    }
+}
