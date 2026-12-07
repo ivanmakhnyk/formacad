@@ -254,6 +254,7 @@ export function activate(context: vscode.ExtensionContext): void {
           enableScripts: true,
           retainContextWhenHidden: true,
         });
+        (panel as any).iconPath = vscode.Uri.file(path.join(context.extensionPath, 'media', 'forma-icon.svg'));
         panel.webview.html = getPreviewHtml();
         panel.webview.onDidReceiveMessage(async (msg) => {
           const active = vscode.window.activeTextEditor?.document.languageId === 'forma'

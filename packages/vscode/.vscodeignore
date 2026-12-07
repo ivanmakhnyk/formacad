@@ -5,3 +5,4 @@ tsconfig.json
 !out/**
 !core/**
 !vendor/**
+!media/**
