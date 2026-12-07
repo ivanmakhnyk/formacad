@@ -16,8 +16,18 @@ async function loadManifold(): Promise<ManifoldToplevel | null> {
     let wasmUrl: string | undefined;
     const isNode = Boolean((globalThis as any).process?.versions?.node);
     if (isNode) {
-      const mod = await import('manifold-3d');
-      factory = mod.default;
+      try {
+        const mod = await import('manifold-3d');
+        factory = mod.default;
+      } catch {
+        const jsUrl = new URL('../../vendor/manifold-3d/manifold.js', import.meta.url);
+        const wasmFileUrl = new URL('../../vendor/manifold-3d/manifold.wasm', import.meta.url);
+        const proc: any = (globalThis as any).process;
+        const urlMod = typeof proc?.getBuiltinModule === 'function' ? proc.getBuiltinModule('url') : null;
+        wasmUrl = urlMod ? urlMod.fileURLToPath(wasmFileUrl) : decodeURIComponent(wasmFileUrl.pathname).replace(/^\/([A-Za-z]:)/, '$1');
+        const mod = await import(/* @vite-ignore */ jsUrl.href);
+        factory = mod.default;
+      }
     } else {
       const jsUrl = new URL('../../vendor/manifold-3d/manifold.js', import.meta.url).href;
       wasmUrl = new URL('../../vendor/manifold-3d/manifold.wasm', import.meta.url).href;

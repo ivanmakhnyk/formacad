@@ -9,6 +9,8 @@ node_modules/
 dist/
 build/
 packages/vscode/out/
+packages/vscode/core/
+packages/vscode/vendor/
 *.vsix
 site-dist/
 .DS_Store

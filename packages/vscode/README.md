@@ -22,8 +22,10 @@ Then open `packages/vscode` in VSCode and press **F5** to launch an Extension De
 ## Packaging a `.vsix`
 
 ```bash
+# From the repository root (builds TypeScript + bundles the Forma core & Manifold WASM):
+npm run build:vscode
 cd packages/vscode
-npx @vscode/vsce package
+npx @vscode/vsce package --no-dependencies
 ```
 
 Install the resulting `.vsix` in VSCode via **Extensions → `...` → Install from VSIX...**.
