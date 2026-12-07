@@ -40,7 +40,10 @@
       {
         "command": "forma.openPreview",
         "title": "Forma: Open 3D Preview",
-        "icon": "$(open-preview)"
+        "icon": {
+          "light": "media/forma-icon.svg",
+          "dark": "media/forma-icon.svg"
+        }
       },
       {
         "command": "forma.exportStl",
@@ -72,7 +75,7 @@
         {
           "when": "resourceLangId == forma",
           "command": "forma.openPreview",
-          "group": "navigation"
+          "group": "navigation@1"
         }
       ]
     },

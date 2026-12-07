@@ -19,14 +19,22 @@ declare module 'vscode' {
     documentation?: string;
     insertText?: string | SnippetString;
   }
+  export class MarkdownString {
+    constructor(value?: string);
+    value: string;
+  }
+  export class Hover {
+    constructor(contents: MarkdownString | string, range?: Range);
+  }
   export interface TextLine { readonly text: string }
   export interface TextDocument {
     readonly uri: Uri;
     readonly fileName: string;
     readonly languageId: string;
     readonly isUntitled: boolean;
-    getText(): string;
+    getText(range?: Range): string;
     lineAt(line: number): TextLine;
+    getWordRangeAtPosition(position: Position, regex?: RegExp): Range | undefined;
   }
   export interface TextEditor { readonly document: TextDocument }
   export interface ExtensionContext { readonly subscriptions: Disposable[]; readonly extensionPath: string }
@@ -47,6 +55,10 @@ declare module 'vscode' {
       selector: string,
       provider: { provideCompletionItems(doc: TextDocument, pos: Position): CompletionItem[] | undefined },
       ...triggerCharacters: string[]
+    ): Disposable;
+    export function registerHoverProvider(
+      selector: string,
+      provider: { provideHover(doc: TextDocument, pos: Position): Hover | undefined },
     ): Disposable;
   }
   export namespace commands {
