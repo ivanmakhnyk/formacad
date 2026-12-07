@@ -274,11 +274,14 @@ export function activate(context: vscode.ExtensionContext): void {
             if (active) void rebuild(active);
             return;
           }
+          if (msg.type === 'animateStop') {
+            return;
+          }
           if (msg.type === 'animate' && active && typeof msg.u === 'number') {
             try {
               const core = await loadCore(context.extensionPath);
               const sampled = core.sampleAnimatedParams(lastParamMeta, msg.u);
-              void rebuild(active, sampled);
+              await rebuild(active, sampled);
             } catch { /* ignore */ }
             return;
           }

@@ -39,6 +39,6 @@ component WemosD1Mini(spec: WemosD1MiniSpec = wemosD1Mini, mode: Enum = .visual,
                     .at(x: -2mm, y: sy * 11.43mm, z: -4mm)
                     .color("#262a2e")
             }
-        }.layer(.reference)
+        }
     }
 }

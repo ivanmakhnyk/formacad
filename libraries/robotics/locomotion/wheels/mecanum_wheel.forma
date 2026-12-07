@@ -55,6 +55,6 @@ component MecanumWheel(spec: WheelSpec = mecanum60Left, rollers: Number = 9, mod
                     .at(x: ringR * cos(a), y: ringR * sin(a))
                     .color("#262a2e")
             }
-        }.layer(.reference)
+        }
     }
 }

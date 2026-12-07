@@ -52,6 +52,6 @@ component ArduinoUno(spec: ArduinoUnoSpec = arduinoUno, mode: Enum = .visual, cl
             Box(width: 44mm, depth: 2.6mm, height: 8.5mm).at(x: 7mm, y: -spec.depth / 2 + 2.5mm, z: spec.pcbH).color("#22262a")
             // DIP ATmega328P
             Box(width: 35mm, depth: 8mm, height: 4.5mm).at(x: 12mm, y: -9mm, z: spec.pcbH).color("#262a2e")
-        }.layer(.reference)
+        }
     }
 }

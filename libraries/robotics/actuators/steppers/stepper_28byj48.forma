@@ -54,6 +54,6 @@ component Stepper28BYJ48(spec: Stepper28BYJ48Spec = stepper28byj48, mode: Enum =
             // Offset boss & 5mm double-flat shaft
             Cylinder(d: spec.bossD, h: spec.bossH).at(y: spec.shaftOffsetY).color("#b8c2cc")
             Cylinder(d: spec.shaftD, h: spec.shaftH).at(y: spec.shaftOffsetY).color("#d8a648")
-        }.layer(.reference)
+        }
     }
 }

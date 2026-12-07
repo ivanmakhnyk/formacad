@@ -1,0 +1,244 @@
+// libraries/robotics/examples/ghex_v1.forma — AlexGyver GHex v1 inspired RHex 6-legged robot-dog.
+// Features:
+//   - 6 rotating C-shaped compliant legs ("whegs/paws") with wider middle-leg stance (zero leg-to-leg collision)
+//   - 6x JGA25 12V gearmotors aligned directly to each leg hub (with side motor pods for the wider middle pair)
+//   - 3S 18650 battery pack seated completely inside the central chassis bay (low, balanced center of mass)
+//   - ESP32, 3x TA6586 drivers, LM2596 buck converter, MPU6050 IMU, dual 20mm headlights, 16mm power button
+//   - Per-link layers + SIM_LINK / SIM_JOINT logs ready for 3D terrain physics simulation
+import "../_core/helpers.forma" as H
+import "../actuators/dc_gearmotors/jga25_370.forma" as motor
+import "../controllers/esp32_devkit.forma" as esp
+import "../drivers/ta6586.forma" as drv
+import "../power/battery_18650_box.forma" as bat
+import "../power/lm2596.forma" as buck
+import "../sensors/mpu6050.forma" as imu
+
+// Interactive parameters (use the Params panel & Play/Pause Animation bar in VSCode / Playground!)
+param gaitAngle = 0deg in 0deg...360deg, step: 5deg.animate(duration: 2.5, frames: 36, loop: .cycle, ease: .linear)
+param gaitMode  = .tripod in [.tripod, .sync, .wave]
+param showLid   = true
+
+// Dimensions (mm)
+let bodyL       = 300mm
+let bodyW       = 148mm
+let bodyH       = 56mm
+let wallT       = 4mm
+let axleSpacing = 108mm          // front (+108), mid (0), rear (-108)
+let legReach    = 66mm           // downward reach of each C-leg from shaft to ground
+let legThick    = 7mm
+let legWidth    = 20mm
+let axleZ       = legReach       // standing C-legs touch the Z = 0 build plate
+let hullZ       = axleZ - bodyH / 2
+
+// Two staggered Y planes so spinning middle legs NEVER intersect front or rear legs:
+//   Front & Rear leg centers: ±86mm (span 76..96mm)
+//   Middle leg centers:       ±112mm (span 102..122mm -> 6mm lateral clearance!)
+let legYOuter   = bodyW / 2 + 12mm          // 86mm (front & rear legs)
+let legYMid     = legYOuter + legWidth + 6mm // 112mm (wider middle legs)
+let podOutY     = legYMid - 10mm            // 102mm outer wall of middle motor pods
+let podSpanY    = podOutY - bodyW / 2       // 28mm protrusion per side
+
+// Layers (color: null preserves individual part colors; click layer pills to Ghost/Hide, right-click to Solo!)
+let lChassis  = Layer("link_chassis")
+let lLid      = Layer("Lid")
+let lLegsA    = Layer("Legs_Tripod_A")
+let lLegsB    = Layer("Legs_Tripod_B")
+let lHardware = Layer("Hardware", opacity: 0.9, export: false)
+
+// Phase offset helper for alternating tripod, synchronous, or wave gait
+func legPhase(side: Number, idx: Number) -> Angle {
+    // side: +1 = left (+Y), -1 = right (-Y); idx: 0 = front, 1 = mid, 2 = rear
+    if gaitMode == .sync {
+        return 0deg
+    } else if gaitMode == .wave {
+        return idx * 120deg + (side < 0 ? 60deg : 0deg)
+    }
+    // Classic RHex alternating tripod: (FL, MR, RL) vs (FR, ML, RR)
+    let isTripodB = ((side > 0 && idx == 1) || (side < 0 && idx != 1))
+    return isTripodB ? 180deg : 0deg
+}
+
+// True RHex-style compliant C-shaped leg ("wheg/paw") rotating around its shaft hub at (0, 0, 0) along Y.
+component CLeg(reach: Length = 66mm, thick: Length = 7mm, width: Length = 20mm, segs: Number = 24) {
+    let arcR = reach / 2
+    let arcCenterZ = -arcR
+    let startA = -145deg
+    let endA   = 90deg
+    let outerPts = stride(from: 0, to: segs + 1, by: 1).map { i in
+        let a = startA + (endA - startA) * (i / segs)
+        return [arcR * cos(a), arcCenterZ + arcR * sin(a)]
+    }
+    let innerPts = stride(from: segs, to: -1, by: -1).map { i in
+        let a = startA + (endA - startA) * (i / segs)
+        return [(arcR - thick) * cos(a), arcCenterZ + (arcR - thick) * sin(a)]
+    }
+    let legProfile = Polygon(points: concat(outerPts, innerPts))
+
+    Union {
+        legProfile.extrude(height: width, center: true).rotate(x: 90deg)
+        // Reinforced motor shaft hub collar at (0, 0, 0)
+        Difference {
+            Cylinder(d: 20mm, h: width + 4mm, center: true).rotate(x: 90deg)
+            Cylinder(d: 4.3mm, h: width + 8mm, center: true).rotate(x: 90deg)
+        }
+        // Anti-slip rubber grip treads along the outer C-arc
+        for k in 0..<10 {
+            let a = -135deg + k * 21deg
+            let rx = (arcR + 1.2mm) * cos(a)
+            let rz = arcCenterZ + (arcR + 1.2mm) * sin(a)
+            Box(width: 3.2mm, depth: width - 2mm, height: 3.6mm, center: true)
+                .rotate(y: -a)
+                .at(x: rx, z: rz)
+                .color("#1a1d20")
+        }
+    }
+}
+
+// 1. Armored lower chassis hull with wider middle motor pods, axle bores, and dual 20mm headlights
+let hull = Difference {
+    Union {
+        // Main chamfered armored body
+        Box(width: bodyL, depth: bodyW, height: bodyH)
+            .chamfer(14mm, edges: .vertical)
+            .chamfer(5mm, edges: .bottom)
+            .at(z: hullZ)
+        // Sculpted left/right middle motor pods supporting the wider middle C-legs
+        for sy in [-1, 1] {
+            Box(width: 44mm, depth: podSpanY + 8mm, height: 36mm)
+                .chamfer(5mm, edges: .vertical)
+                .at(x: 0mm, y: sy * (bodyW / 2 + podSpanY / 2 - 4mm), z: axleZ - 18mm)
+        }
+    }
+    // Hollow central electronics & battery bay (stays inside hullZ + wallT .. hullZ + bodyH)
+    Box(width: bodyL - 2 * wallT - 12mm, depth: bodyW - 2 * wallT, height: bodyH)
+        .chamfer(8mm, edges: .vertical)
+        .at(z: hullZ + wallT)
+    // Motor barrel pockets inside the middle pods (aligned to JGA25 25mm OD)
+    Cylinder(d: 25.6mm, h: 2 * podOutY - 8mm, center: true)
+        .rotate(x: 90deg)
+        .at(x: 0mm, z: axleZ)
+    // 6 side axle bores for JGA25-370 output shafts & pilot bosses
+    for ix in [-1, 1] {
+        Cylinder(d: 8.5mm, h: bodyW + 10mm, center: true)
+            .rotate(x: 90deg)
+            .at(x: ix * axleSpacing, z: axleZ)
+    }
+    Cylinder(d: 8.5mm, h: 2 * podOutY + 10mm, center: true)
+        .rotate(x: 90deg)
+        .at(x: 0mm, z: axleZ)
+    // Dual 20mm front LED headlight sockets (+X nose)
+    for sy in [-1, 1] {
+        Cylinder(d: 20.5mm, h: 18mm, center: true)
+            .rotate(y: 90deg)
+            .at(x: bodyL / 2 - 4mm, y: sy * 34mm, z: hullZ + bodyH * 0.55)
+    }
+}
+
+Union {
+    hull.color("#37474f")
+    // Front headlight glass lenses (20mm white LED modules)
+    for sy in [-1, 1] {
+        Cylinder(d: 19.5mm, h: 3mm, center: true)
+            .rotate(y: 90deg)
+            .at(x: bodyL / 2 - 1.5mm, y: sy * 34mm, z: hullZ + bodyH * 0.55)
+            .color("#e0f7fa")
+    }
+    // Front & rear orange bumper skid bars
+    Box(width: 8mm, depth: 92mm, height: 10mm)
+        .chamfer(2mm)
+        .at(x: bodyL / 2 + 2mm, z: hullZ + 8mm)
+        .color("#e8661c")
+    Box(width: 8mm, depth: 92mm, height: 10mm)
+        .chamfer(2mm)
+        .at(x: -bodyL / 2 - 2mm, z: hullZ + 8mm)
+        .color("#e8661c")
+}.layer(lChassis)
+
+// 2. Removable top armored lid with vents, carry handle, and 16mm power button
+if showLid {
+    let lidZ = hullZ + bodyH
+    Union {
+        Difference {
+            Box(width: bodyL - 10mm, depth: bodyW - 4mm, height: 6mm)
+                .chamfer(12mm, edges: .vertical)
+                .chamfer(2mm, edges: .top)
+                .at(z: lidZ)
+            // Cooling vent slots
+            for i in -3...3 {
+                Box(width: 4mm, depth: 46mm, height: 10mm)
+                    .at(x: i * 12mm - 40mm, z: lidZ - 2mm)
+            }
+            // 16mm power button bore near front
+            Cylinder(d: 16.4mm, h: 10mm).at(x: 82mm, z: lidZ - 2mm)
+        }.color("#e8661c")
+        // 16mm metal latching power button (illuminated cyan ring)
+        Cylinder(d: 18mm, h: 3.5mm).at(x: 82mm, z: lidZ + 6mm).color("#cfd8dc")
+        Cylinder(d: 11mm, h: 4.2mm).at(x: 82mm, z: lidZ + 6mm).color("#00e5ff")
+        // Top low-profile carry handle
+        Difference {
+            Box(width: 74mm, depth: 14mm, height: 18mm)
+                .chamfer(3mm, edges: .top)
+                .at(x: 10mm, z: lidZ + 6mm)
+            Box(width: 54mm, depth: 20mm, height: 12mm)
+                .at(x: 10mm, z: lidZ + 5mm)
+        }.color("#262a2e")
+    }.layer(lLid)
+}
+
+// 3. Six rotating C-legs ("whegs/paws") — middle pair wider at ±legYMid, front/rear at ±legYOuter
+let axleXs = [axleSpacing, 0mm, -axleSpacing]
+let legYs  = [legYOuter, legYMid, legYOuter]
+for idx in 0..<3 {
+    let ax = axleXs[idx]
+    let ly = legYs[idx]
+    // Left side (+Y)
+    let angL = gaitAngle + legPhase(side: 1, idx: idx)
+    let isBL = (idx == 1)
+    CLeg(reach: legReach, thick: legThick, width: legWidth)
+        .rotate(y: angL)
+        .at(x: ax, y: ly, z: axleZ)
+        .color(isBL ? "#455a64" : "#262a2e")
+        .layer(isBL ? lLegsB : lLegsA)
+
+    // Right side (-Y)
+    let angR = gaitAngle + legPhase(side: -1, idx: idx)
+    let isBR = (idx != 1)
+    CLeg(reach: legReach, thick: legThick, width: legWidth)
+        .rotate(y: angR)
+        .at(x: ax, y: -ly, z: axleZ)
+        .color(isBR ? "#455a64" : "#262a2e")
+        .layer(isBR ? lLegsB : lLegsA)
+}
+
+// 4. Internal GHex v1 hardware (non-exported Hardware layer — toggle showLid off or use Section plane to inspect!)
+// Each JGA25-370 faceplate sits 12mm inward from its leg hub center so the 12mm output shaft seats directly into the hub!
+for idx in 0..<3 {
+    let ax = axleXs[idx]
+    let faceY = legYs[idx] - 12mm
+    // Left (+Y) motor: shaft points +Y into left leg hub, gearbox+motor extend inward along -Y
+    motor.JGA25Motor(spec: motor.jga25_plain).rotate(z: 90deg).at(x: ax, y: faceY, z: axleZ).layer(lHardware)
+    // Right (-Y) motor: shaft points -Y into right leg hub, gearbox+motor extend inward along +Y
+    motor.JGA25Motor(spec: motor.jga25_plain).rotate(z: -90deg).at(x: ax, y: -faceY, z: axleZ).layer(lHardware)
+}
+
+let floorZ = hullZ + wallT + 1mm
+// 3S 18650 battery pack (76 x 60 x 21 mm) seated squarely INSIDE the central body bay (clear of all 6 motors!)
+bat.Battery18650Box(spec: bat.box18650_3s).at(x: 0mm, y: 0mm, z: floorZ).layer(lHardware)
+// ESP32 DevKit mounted above the battery bay on standoffs
+esp.ESP32DevKit().at(x: 0mm, y: 0mm, z: floorZ + 26mm).layer(lHardware)
+// 3x TA6586 motor drivers (front, rear, upper-front) inside the hull
+drv.TA6586().at(x: 68mm, y: 0mm, z: floorZ).layer(lHardware)
+drv.TA6586().at(x: -68mm, y: 0mm, z: floorZ).layer(lHardware)
+drv.TA6586().at(x: 68mm, y: 0mm, z: floorZ + 18mm).layer(lHardware)
+// LM2596 12V->5V buck converter + MPU6050 IMU inside front/rear bays
+buck.LM2596().at(x: -68mm, y: 0mm, z: floorZ + 18mm).layer(lHardware)
+imu.MPU6050().at(x: 38mm, y: 0mm, z: floorZ + 26mm).layer(lHardware)
+
+// 5. Physics / terrain simulation manifest logs (visible in Log panel & `forma --json`)
+let _l0 = H.logSimLink(name: "link_chassis", mass_g: 1220, material: "pla", friction: 0.45, pos: [0mm, 0mm, axleZ])
+let _j1 = H.logSimJoint(name: "j_leg_fl", parent: "link_chassis", child: "leg_fl", jointType: "continuous", pos: [axleSpacing, legYOuter, axleZ], axis: [0, 1, 0], torque_kgcm: 4.5, rpm: 178)
+let _j2 = H.logSimJoint(name: "j_leg_ml", parent: "link_chassis", child: "leg_ml", jointType: "continuous", pos: [0mm, legYMid, axleZ], axis: [0, 1, 0], torque_kgcm: 4.5, rpm: 178)
+let _j3 = H.logSimJoint(name: "j_leg_rl", parent: "link_chassis", child: "leg_rl", jointType: "continuous", pos: [-axleSpacing, legYOuter, axleZ], axis: [0, 1, 0], torque_kgcm: 4.5, rpm: 178)
+let _j4 = H.logSimJoint(name: "j_leg_fr", parent: "link_chassis", child: "leg_fr", jointType: "continuous", pos: [axleSpacing, -legYOuter, axleZ], axis: [0, 1, 0], torque_kgcm: 4.5, rpm: 178)
+let _j5 = H.logSimJoint(name: "j_leg_mr", parent: "link_chassis", child: "leg_mr", jointType: "continuous", pos: [0mm, -legYMid, axleZ], axis: [0, 1, 0], torque_kgcm: 4.5, rpm: 178)
+let _j6 = H.logSimJoint(name: "j_leg_rr", parent: "link_chassis", child: "leg_rr", jointType: "continuous", pos: [-axleSpacing, -legYOuter, axleZ], axis: [0, 1, 0], torque_kgcm: 4.5, rpm: 178)

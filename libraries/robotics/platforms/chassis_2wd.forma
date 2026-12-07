@@ -47,7 +47,7 @@ component Chassis2WD(spec: PlatformSpec = chassis2WD, mode: Enum = .visual) {
         if mode == .printable {
             deck
         } else {
-            deck.layer(.reference)
+            deck
         }
     }
 }

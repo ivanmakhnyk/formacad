@@ -46,6 +46,6 @@ component TTWheel65mm(spec: WheelSpec = ttWheel65, mode: Enum = .visual, clearan
                 }
                 Cylinder(d: 5.5mm, h: spec.width + 2mm, center: true)
             }.color("#f5c400")
-        }.layer(.reference)
+        }
     }
 }

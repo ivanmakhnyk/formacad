@@ -64,6 +64,6 @@ component MG996R(spec: MG996RSpec = mg996r, mode: Enum = .visual, clearance: Len
             Cylinder(d: spec.shaftD, h: spec.shaftH)
                 .at(z: topAboveEar)
                 .color("#c89d3c")
-        }.layer(.reference)
+        }
     }
 }

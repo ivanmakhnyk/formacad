@@ -43,6 +43,6 @@ component PCA9685(spec: PCA9685Spec = pca9685, mode: Enum = .visual, clearance: 
             Box(width: 10mm, depth: 7.5mm, height: 10mm).at(x: 12mm, y: 8mm, z: spec.pcbH).color("#2e7d32")
             // Bulk filter capacitor
             Cylinder(d: 8mm, h: 11mm).at(x: -14mm, y: 7mm, z: spec.pcbH).color("#22262a")
-        }.layer(.reference)
+        }
     }
 }

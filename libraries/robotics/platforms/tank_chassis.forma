@@ -52,7 +52,7 @@ component TankChassis(spec: PlatformSpec = tankTS100, hullH: Length = 42mm, mode
         if mode == .printable {
             hull
         } else {
-            hull.layer(.reference)
+            hull
         }
     }
 }

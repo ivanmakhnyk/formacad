@@ -41,6 +41,6 @@ component ULN2003(spec: ULN2003Spec = uln2003, mode: Enum = .visual, clearance: 
             Box(width: 14.5mm, depth: 6.5mm, height: 7.5mm).at(y: 9mm, z: spec.pcbH).color("#f0f0f0")
             // ULN2003 DIP-16 IC
             Box(width: 19mm, depth: 7mm, height: 4mm).at(y: -2mm, z: spec.pcbH).color("#22262a")
-        }.layer(.reference)
+        }
     }
 }

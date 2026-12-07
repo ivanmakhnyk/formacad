@@ -39,6 +39,6 @@ component TCRT5000(spec: TCRT5000Spec = tcrt5000, mode: Enum = .visual, clearanc
             Box(width: 7mm, depth: 7mm, height: 6mm).at(x: 4mm, z: spec.pcbH).color("#1e88e5")
             // Black TCRT5000 IR housing protruding on +X
             Box(width: 10.2mm, depth: 5.8mm, height: 7.0mm).at(x: spec.width / 2 + 3mm, z: spec.pcbH - 1mm).color("#22262a")
-        }.layer(.reference)
+        }
     }
 }

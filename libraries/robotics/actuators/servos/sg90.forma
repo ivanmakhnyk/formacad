@@ -71,6 +71,6 @@ component SG90(spec: SG90Spec = sg90, mode: Enum = .visual, clearance: Length = 
             Cylinder(d: spec.shaftD, h: spec.shaftH)
                 .at(z: topAboveEar + 3.5mm)
                 .color("#f5f5f5")
-        }.layer(.reference)
+        }
     }
 }

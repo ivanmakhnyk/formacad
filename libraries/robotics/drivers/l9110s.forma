@@ -38,6 +38,6 @@ component L9110S(spec: L9110SSpec = l9110s, mode: Enum = .visual, clearance: Len
             Box(width: 7.5mm, depth: 10mm, height: 10mm).at(x: 6mm, y: spec.depth / 2 - 4mm, z: spec.pcbH).color("#1565c0")
             // 6-pin male control header
             Box(width: 15.24mm, depth: 2.54mm, height: 8.5mm).at(y: -spec.depth / 2 + 2.5mm, z: spec.pcbH).color("#262a2e")
-        }.layer(.reference)
+        }
     }
 }

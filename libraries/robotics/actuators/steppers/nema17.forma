@@ -59,6 +59,6 @@ component Nema17(spec: Nema17Spec = nema17_40mm, mode: Enum = .visual, clearance
                 .color("#c0c8d0")
             Cylinder(d: spec.bossD, h: spec.bossH).color("#b0b8c0")
             Cylinder(d: spec.shaftD, h: spec.shaftH).color("#dce2e8")
-        }.layer(.reference)
+        }
     }
 }

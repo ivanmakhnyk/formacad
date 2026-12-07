@@ -55,6 +55,6 @@ component BallCaster(spec: BallCasterSpec = ballCaster16, mode: Enum = .visual, 
                 .color("#909aa4")
             // Low-friction steel ball
             Sphere(d: spec.ballD).at(z: -spec.totalH + spec.ballD / 2).color("#e0e6ec")
-        }.layer(.reference)
+        }
     }
 }

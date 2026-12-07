@@ -32,6 +32,6 @@ component PS2Receiver(spec: PS2ReceiverSpec = ps2Receiver, mode: Enum = .visual,
             // Status LEDs on top
             Cylinder(d: 3mm, h: 1.5mm).at(x: 8mm, y: -4mm, z: spec.height).color("#e53935")
             Cylinder(d: 3mm, h: 1.5mm).at(x: 8mm, y: 4mm, z: spec.height).color("#43a047")
-        }.layer(.reference)
+        }
     }
 }

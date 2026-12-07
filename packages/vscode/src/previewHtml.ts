@@ -808,8 +808,8 @@ document.getElementById('btnParamsReset').onclick = () => {
   vscode.postMessage({ type: 'params', defines: {} });
 };
 
-// ---- .animate() Timeline ----
-let animPlaying = false, animProgress = 0, animDuration = 3, animTimer = null;
+// ---- .animate() Timeline (backpressure-controlled: never queues frames behind slow builds) ----
+let animPlaying = false, animProgress = 0, animDuration = 3, animInFlight = false, animLastTs = 0, animNextTimer = null, pendingScrubU = null;
 
 function syncAnimUi(paramMeta) {
   const animated = Object.values(paramMeta || {}).filter((m) => m && m.animate);
@@ -823,32 +823,63 @@ function syncAnimUi(paramMeta) {
   animDuration = Math.max(0.5, Number(animated[0].animate.duration || 3));
 }
 
-function stopAnim() {
+function requestAnimFrame(u) {
+  animInFlight = true;
+  document.getElementById('animRange').value = String(u);
+  document.getElementById('animReadout').textContent = Math.round(u * 100) + '%';
+  vscode.postMessage({ type: 'animate', u });
+}
+
+function stepAnimLoop() {
+  if (!animPlaying || animInFlight) return;
+  const now = performance.now();
+  const dt = Math.min(0.5, Math.max(0.016, (now - animLastTs) / 1000));
+  animLastTs = now;
+  animProgress = (animProgress + dt / animDuration) % 1;
+  requestAnimFrame(animProgress);
+}
+
+function onFrameFinished() {
+  animInFlight = false;
+  if (pendingScrubU !== null) {
+    const u = pendingScrubU;
+    pendingScrubU = null;
+    requestAnimFrame(u);
+    return;
+  }
+  if (animPlaying) {
+    if (animNextTimer) clearTimeout(animNextTimer);
+    animNextTimer = setTimeout(stepAnimLoop, 16);
+  }
+}
+
+function stopAnim(notifyHost = false) {
   animPlaying = false;
-  if (animTimer) { clearInterval(animTimer); animTimer = null; }
+  pendingScrubU = null;
+  if (animNextTimer) { clearTimeout(animNextTimer); animNextTimer = null; }
   document.getElementById('btnAnimPlay').textContent = '▶ Play';
+  if (notifyHost) vscode.postMessage({ type: 'animateStop' });
 }
 
 document.getElementById('btnAnimPlay').onclick = () => {
-  if (animPlaying) { stopAnim(); return; }
+  if (animPlaying) { stopAnim(true); return; }
   animPlaying = true;
+  animLastTs = performance.now();
   document.getElementById('btnAnimPlay').textContent = '⏸ Pause';
-  const stepMs = 120;
-  animTimer = setInterval(() => {
-    animProgress = (animProgress + (stepMs / 1000) / animDuration) % 1;
-    document.getElementById('animRange').value = String(animProgress);
-    document.getElementById('animReadout').textContent = Math.round(animProgress * 100) + '%';
-    vscode.postMessage({ type: 'animate', u: animProgress });
-  }, stepMs);
+  stepAnimLoop();
 };
 document.getElementById('animRange').oninput = (e) => {
-  stopAnim();
+  stopAnim(false);
   animProgress = parseFloat(e.target.value);
-  document.getElementById('animReadout').textContent = Math.round(animProgress * 100) + '%';
-  vscode.postMessage({ type: 'animate', u: animProgress });
+  if (animInFlight) {
+    pendingScrubU = animProgress;
+    document.getElementById('animReadout').textContent = Math.round(animProgress * 100) + '%';
+  } else {
+    requestAnimFrame(animProgress);
+  }
 };
 document.getElementById('btnAnimReset').onclick = () => {
-  stopAnim();
+  stopAnim(true);
   animProgress = 0;
   document.getElementById('animRange').value = '0';
   document.getElementById('animReadout').textContent = '0%';
@@ -883,6 +914,7 @@ window.addEventListener('message', (ev) => {
   if (msg.type === 'error') {
     errEl.hidden = false;
     errEl.textContent = msg.message;
+    onFrameFinished();
     return;
   }
   if (msg.type === 'model') {
@@ -903,6 +935,7 @@ window.addEventListener('message', (ev) => {
       + \`<span>\${msg.report.triangles.toLocaleString('en')} tris</span>\`
       + \`<span class="\${msg.report.watertight ? 'ok' : 'warn'}" title="\${msg.report.watertight ? 'Closed watertight mesh (0 open edges)' : 'Mesh has open edges'}">\${msg.report.watertight ? '✓ watertight' : '⚠ ' + msg.report.open_edges + ' open edges'}</span>\`
       + \`<span>\${msg.report.seconds.toFixed(2)}s</span>\`;
+    onFrameFinished();
   }
 });
 

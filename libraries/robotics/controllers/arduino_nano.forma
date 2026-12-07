@@ -57,6 +57,6 @@ component ArduinoNano(spec: ArduinoNanoSpec = arduinoNano, mode: Enum = .visual,
                     .at(y: sy * 7.62mm, z: -4mm)
                     .color("#262a2e")
             }
-        }.layer(.reference)
+        }
     }
 }
