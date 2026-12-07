@@ -43,18 +43,25 @@ const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v
 const GH = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>`;
 const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="#e8661c"/><path d="M16 2 29 9.5 16 17 3 9.5z" fill="#fff" opacity=".35"/><path d="M16 17v13L3 22.5v-13z" fill="#000" opacity=".12"/></svg>`;
 
-const NAV = [['play.html', 'Playground'], ['openscad.html', 'OpenSCAD'], ['docs.html', 'Docs'], ['libraries.html', 'Libraries'], ['gallery.html', 'Gallery'], ['cli.html', 'CLI'], ['vscode.html', 'VSCode'], ['ai.html', 'For AI']];
+const NAV = [['play.html', 'Playground'], ['openscad.html', 'OpenSCAD'], ['docs.html', 'Docs'], ['libraries.html', 'Library'], ['gallery.html', 'Gallery'], ['cli.html', 'CLI'], ['vscode.html', 'VSCode'], ['ai.html', 'For AI']];
 
 function header(active) {
+  const isLib = active === 'libraries.html' || active === 'robotics.html';
+  const links = NAV.map(([href, label]) => {
+    if (href === 'libraries.html') {
+      return `<div class="nav-drop"><a href="libraries.html"${isLib ? ' class="active"' : ''}>${label}<span class="nav-caret" aria-hidden="true">▾</span></a><div class="nav-sub"><a href="libraries.html"${active === 'libraries.html' ? ' class="active"' : ''}>General<small>8 built-in std/* libraries</small></a><a href="robotics.html"${active === 'robotics.html' ? ' class="active"' : ''}>Robotics<small>39 DIY modules, wheels &amp; robots</small></a></div></div>`;
+    }
+    return `<a href="${href}"${href === active ? ' class="active"' : ''}>${label}</a>`;
+  }).join('');
   return `<header class="site-header">
   <a class="brand" href="./">${LOGO}<span>Forma</span></a>
   <button class="nav-toggle" aria-label="Menu" onclick="document.querySelector('.site-nav').classList.toggle('open')">☰</button>
-  <nav class="site-nav">${NAV.map(([href, label]) => `<a href="${href}"${href === active ? ' class="active"' : ''}>${label}</a>`).join('')}</nav>
+  <nav class="site-nav">${links}</nav>
   <a class="gh-link" href="${REPO}">${GH}<span>GitHub</span></a>
 </header>`;
 }
 
-const FOOTER = `<footer class="site-footer"><span>Forma ${pkg.version}</span><a href="play.html">Playground</a><a href="openscad.html">OpenSCAD</a><a href="docs.html">Docs</a><a href="libraries.html">Libraries</a><a href="gallery.html">Gallery</a><a href="cli.html">CLI</a><a href="vscode.html">VSCode</a><a href="ai.html">For AI</a><a href="llms.txt">llms.txt</a><a href="${REPO}">GitHub</a></footer>`;
+const FOOTER = `<footer class="site-footer"><span>Forma ${pkg.version}</span><a href="play.html">Playground</a><a href="openscad.html">OpenSCAD</a><a href="docs.html">Docs</a><a href="libraries.html">Library</a><a href="robotics.html">Robotics</a><a href="gallery.html">Gallery</a><a href="cli.html">CLI</a><a href="vscode.html">VSCode</a><a href="ai.html">For AI</a><a href="llms.txt">llms.txt</a><a href="${REPO}">GitHub</a></footer>`;
 
 function page({ file, title, description, body, bodyClass = '', active = file, footer = true, scripts = '' }) {
   write(file, `<!doctype html>
@@ -487,6 +494,7 @@ Difference {
   <p class="muted">You can also omit <code>as alias</code> to bring all symbols into the current scope. Standard libraries work identically in the <code>forma</code> CLI and in the web playground.</p>
 
   <h2>Available libraries</h2>
+  <p class="muted">Looking for motors, servos, motor drivers, wheels, or robot chassis? Browse the <a href="robotics.html">Robotics library (39 modules) →</a></p>
   ${libCards}
 </main>`,
 });
@@ -540,6 +548,263 @@ ${code(lib.demo)}
 </main>`,
   });
 });
+
+// ---- robotics library page (robotics.html) ---------------------------------------------------------
+
+{
+  const ROBO_DIR = path.join(ROOT, 'libraries', 'robotics');
+  const catalog = JSON.parse(read('libraries/robotics/catalog.json'));
+
+  const renderRoboticsPng = (source, absFile, outRel) => {
+    const built = core.build({ host: diskHost, file: absFile.replace(/\\/g, '/'), source, quality: 'draft' });
+    if (!built.report.ok || !built.polys) {
+      throw new Error(`robotics preview failed for ${outRel}: ${built.report.error?.message ?? 'unknown error'}`);
+    }
+    write(outRel, renderPreviewPng(built.polys, 960, 720));
+  };
+
+  const FEATURED_ROBOTS = [
+    {
+      id: 'ghex_v1',
+      title: 'GHex v1 (RHex 6-Legged Robot-Dog)',
+      badge: '.animate()',
+      file: 'examples/ghex_v1.forma',
+      desc: '6 rotating compliant C-legs (tripod / sync / wave gaits), wider middle stance with side motor pods, 6× JGA25 gearmotors, ESP32, 3× TA6586 drivers, 3S 18650 battery bay, and dual 20 mm headlights.',
+    },
+    {
+      id: 'rover_4wd',
+      title: '4WD Terrain Rover',
+      badge: 'SIM_JOINT',
+      file: 'examples/rover_4wd.forma',
+      desc: 'Dual-deck 4WD chassis, 4× TT 1:90 motors, switchable 65 mm TT / 85 mm off-road tires, ESP32, 2× MX1508 drivers, 2S 18650 pack, MPU6050 IMU, and SG90 ultrasonic turret.',
+    },
+  ];
+
+  for (const r of FEATURED_ROBOTS) {
+    const abs = path.join(ROBO_DIR, r.file);
+    renderRoboticsPng(fs.readFileSync(abs, 'utf8'), abs, `images/robotics/${r.id}.png`);
+  }
+
+  const ROBO_CATEGORIES = [
+    {
+      id: 'actuators',
+      title: 'Actuators',
+      prefix: 'actuators/',
+      desc: 'DC gearmotors, micro & metal-gear servos, and stepper motors with torque/RPM specs and shaft anchors.',
+      demo: `import "./actuators/dc_gearmotors/tt_motor.forma" as tt
+import "./actuators/dc_gearmotors/jga25_370.forma" as jga
+import "./actuators/servos/sg90.forma" as sg
+import "./actuators/servos/mg996r.forma" as mg
+import "./actuators/steppers/nema17.forma" as n17
+tt.TTMotor().at(x: -55mm, y: 0mm, z: 0mm)
+jga.JGA25Motor().at(x: 0mm, y: 38mm, z: 13mm)
+sg.SG90().at(x: 0mm, y: -26mm, z: 16mm)
+mg.MG996R().at(x: 38mm, y: -22mm, z: 27mm)
+n17.Nema17().at(x: 55mm, y: 34mm, z: 40mm)`,
+    },
+    {
+      id: 'controllers',
+      title: 'Controllers',
+      prefix: 'controllers',
+      desc: 'Popular DIY microcontrollers with exact mounting holes, USB port cutouts, and PCB mass.',
+      demo: `import "./controllers/esp32_devkit.forma" as esp
+import "./controllers/arduino_nano.forma" as nano
+import "./controllers/arduino_uno.forma" as uno
+import "./controllers/wemos_d1_mini.forma" as d1
+uno.ArduinoUno().at(x: -42mm, y: 0mm, z: 0mm)
+esp.ESP32DevKit().at(x: 30mm, y: 18mm, z: 0mm)
+nano.ArduinoNano().at(x: 30mm, y: -12mm, z: 0mm)
+d1.WemosD1Mini().at(x: 30mm, y: -40mm, z: 0mm)`,
+    },
+    {
+      id: 'drivers',
+      title: 'Motor Drivers',
+      prefix: 'drivers',
+      desc: 'Compact MOSFET H-bridges (MX1508, TA6586, TB6612FNG) plus classic L298N, L9110S, PCA9685, and ULN2003.',
+      demo: `import "./drivers/l298n.forma" as l298
+import "./drivers/ta6586.forma" as ta
+import "./drivers/mx1508.forma" as mx
+import "./drivers/tb6612fng.forma" as tb
+import "./drivers/pca9685.forma" as pca
+l298.L298N().at(x: -36mm, y: 0mm, z: 0mm)
+pca.PCA9685().at(x: 30mm, y: 20mm, z: 0mm)
+ta.TA6586().at(x: 10mm, y: -16mm, z: 0mm)
+mx.MX1508().at(x: 42mm, y: -16mm, z: 0mm)
+tb.TB6612FNG().at(x: 42mm, y: -42mm, z: 0mm)`,
+    },
+    {
+      id: 'locomotion',
+      title: 'Locomotion',
+      prefix: 'locomotion/',
+      desc: 'Wheels, mecanum rollers, knobby terrain tires, crawler tracks, and steel ball casters with smooth physics colliders.',
+      demo: `import "./locomotion/wheels/tt_wheel_65mm.forma" as ttw
+import "./locomotion/wheels/mecanum_wheel.forma" as mec
+import "./locomotion/wheels/offroad_tire.forma" as off
+import "./locomotion/tracks/rubber_track.forma" as trk
+import "./locomotion/casters/ball_caster.forma" as cst
+off.OffroadTire().rotate(x: 90deg).at(x: -60mm, y: 40mm, z: 42.5mm)
+mec.MecanumWheel().rotate(x: 90deg).at(x: 15mm, y: 40mm, z: 30mm)
+ttw.TTWheel65mm().rotate(x: 90deg).at(x: 75mm, y: 40mm, z: 32.5mm)
+trk.RubberTrack().at(x: -10mm, y: -35mm, z: 0mm)
+cst.BallCaster().at(x: 85mm, y: -35mm, z: 21mm)`,
+    },
+    {
+      id: 'platforms',
+      title: 'Platforms',
+      prefix: 'platforms',
+      desc: 'Printable & reference 2WD, dual-deck 4WD, and tracked tank hulls with universal M3 mounting grids.',
+      demo: `import "./platforms/chassis_2wd.forma" as c2
+import "./platforms/chassis_4wd.forma" as c4
+import "./platforms/tank_chassis.forma" as tk
+c4.Chassis4WD(mode: .printable).at(x: -115mm, y: 0mm, z: 0mm)
+tk.TankChassis(mode: .printable).at(x: 115mm, y: 0mm, z: 0mm)
+c2.Chassis2WD(mode: .printable).at(x: 0mm, y: 145mm, z: 0mm)`,
+    },
+    {
+      id: 'sensors',
+      title: 'Sensors',
+      prefix: 'sensors',
+      desc: 'Ultrasonic distance, IR line-following, 6-DOF IMU, and slotted wheel-odometry optocoupler modules.',
+      demo: `import "./sensors/hcsr04.forma" as us
+import "./sensors/tcrt5000.forma" as ir
+import "./sensors/mpu6050.forma" as imu
+import "./sensors/optical_encoder.forma" as enc
+us.HCSR04().at(x: -30mm, y: 12mm, z: 0mm)
+imu.MPU6050().at(x: 24mm, y: 18mm, z: 0mm)
+ir.TCRT5000().at(x: -24mm, y: -22mm, z: 0mm)
+enc.OpticalEncoder().at(x: 24mm, y: -22mm, z: 0mm)
+enc.EncoderDisc20().at(x: 56mm, y: -22mm, z: 2mm)`,
+    },
+    {
+      id: 'power',
+      title: 'Power',
+      prefix: 'power',
+      desc: 'Realistic-mass 18650 battery trays (1S/2S/3S), USB-C Li-ion charger, and step-down DC-DC converters.',
+      demo: `import "./power/battery_18650_box.forma" as bat
+import "./power/lm2596.forma" as lm
+import "./power/tp4056.forma" as tp
+import "./power/mini360.forma" as m360
+bat.Battery18650Box(spec: bat.box18650_3s).at(x: -24mm, y: 0mm, z: 0mm)
+lm.LM2596().at(x: 44mm, y: 18mm, z: 0mm)
+tp.TP4056().at(x: 44mm, y: -8mm, z: 0mm)
+m360.Mini360().at(x: 44mm, y: -28mm, z: 0mm)`,
+    },
+    {
+      id: 'comms_ui',
+      title: 'Comms & UI',
+      prefix: 'comms_ui',
+      desc: 'Wireless PS2 gamepad receiver, Bluetooth SPP transceiver, and 0.96" SSD1306 OLED display.',
+      demo: `import "./comms_ui/ps2_receiver.forma" as ps2
+import "./comms_ui/jdy31_bt.forma" as bt
+import "./comms_ui/oled_096.forma" as oled
+ps2.PS2Receiver().at(x: -30mm, y: 0mm, z: 0mm)
+bt.JDY31().at(x: 22mm, y: 16mm, z: 0mm)
+oled.OLED096().at(x: 22mm, y: -18mm, z: 0mm)`,
+    },
+    {
+      id: 'manipulators',
+      title: 'Manipulators',
+      prefix: 'manipulators',
+      desc: '2-axis camera/sensor pan-tilt turret and parametric 4-DOF hobby servo robotic arm.',
+      demo: `import "./manipulators/arm_4dof.forma" as arm
+import "./manipulators/pan_tilt_sg90.forma" as pt
+arm.Arm4DOF(mode: .printable).at(x: -45mm, y: 0mm, z: 0mm)
+pt.PanTiltSG90(mode: .printable).at(x: 80mm, y: 0mm, z: 0mm)`,
+    },
+  ];
+
+  for (const cat of ROBO_CATEGORIES) {
+    renderRoboticsPng(cat.demo, path.join(ROBO_DIR, `__cat_${cat.id}.forma`), `images/robotics/cat_${cat.id}.png`);
+  }
+
+  const featuredCards = `<div class="robotics-featured">${FEATURED_ROBOTS.map((r) => `<div class="item">
+  <a class="thumb" href="${REPO}/blob/main/libraries/robotics/${r.file}"><img src="images/robotics/${r.id}.png" alt="${escapeHtml(r.title)} preview" loading="lazy"></a>
+  <div class="meta">
+    <h3><a href="${REPO}/blob/main/libraries/robotics/${r.file}">${escapeHtml(r.title)}</a><span class="badge">${escapeHtml(r.badge)}</span></h3>
+    <p>${escapeHtml(r.desc)}</p>
+    <div class="card-actions">
+      <a href="${REPO}/blob/main/libraries/robotics/${r.file}">Source on GitHub →</a>
+    </div>
+  </div>
+</div>`).join('')}</div>`;
+
+  const catCards = `<div class="gallery" id="robotics-grid">${ROBO_CATEGORIES.map((cat) => {
+    const parts = catalog.parts.filter((p) => p.category === cat.prefix || p.category.startsWith(cat.prefix));
+    const searchBlob = [cat.title, cat.desc, ...parts.flatMap((p) => [p.id, p.component, ...(p.tags ?? [])])].join(' ').toLowerCase();
+    return `<div class="item" data-search="${escapeHtml(searchBlob)}">
+  <a class="thumb" href="#cat-${cat.id}"><img src="images/robotics/cat_${cat.id}.png" alt="${escapeHtml(cat.title)} preview" loading="lazy"></a>
+  <div class="meta">
+    <h3><a href="#cat-${cat.id}">${escapeHtml(cat.title)}</a><span class="badge">${parts.length} modules</span></h3>
+    <p>${escapeHtml(cat.desc)}</p>
+    <div class="part-tags">${parts.map((p) => `<span class="part-tag">${escapeHtml(p.component)}</span>`).join('')}</div>
+    <div class="card-actions">
+      <a href="#cat-${cat.id}">Module table →</a>
+      <a href="${REPO}/tree/main/libraries/robotics/${cat.id}">Files on GitHub →</a>
+    </div>
+  </div>
+</div>`;
+  }).join('')}</div>`;
+
+  const catTables = ROBO_CATEGORIES.map((cat) => {
+    const parts = catalog.parts.filter((p) => p.category === cat.prefix || p.category.startsWith(cat.prefix));
+    const rows = parts.map((p) => `<tr>
+      <td><code>${escapeHtml(p.component)}</code></td>
+      <td><a href="${REPO}/blob/main/libraries/robotics/${escapeHtml(p.file)}"><code>${escapeHtml(p.file)}</code></a></td>
+      <td><code>${escapeHtml((p.specs ?? []).join(', '))}</code></td>
+      <td>${escapeHtml(String(p.mass_g))} g</td>
+    </tr>`).join('');
+    return `<h3 id="cat-${cat.id}">${escapeHtml(cat.title)} <span class="badge">${parts.length} modules</span></h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Component</th><th>File</th><th>Default Specs</th><th>Mass</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
+  }).join('\n');
+
+  page({
+    file: 'robotics.html',
+    active: 'robotics.html',
+    title: 'Forma robotics library',
+    description: '39 parametric DIY & Chinese robotics modules for Forma: motors, servos, motor drivers, ESP32/Arduino controllers, wheels, tracks, platforms, sensors, and power modules.',
+    body: `<main class="page">
+  <p class="breadcrumb"><a href="libraries.html">← General libraries</a></p>
+  <h1>Robotics library <span class="badge">${catalog.parts.length} modules</span></h1>
+  <p class="lead">Parametric DIY &amp; Chinese robotics modules across 9 categories — each exposing a unified <code>mode: .visual | .cutout | .collision</code> contract plus real mass, mounting holes, and actuator specs for 3D printing and terrain simulation.</p>
+
+  <h2>How to import</h2>
+  <p>Import any module from <code>libraries/robotics/</code> with a namespace, position it with <code>.rotate()</code> / <code>.at()</code>, and assign hardware to a non-exported layer:</p>
+${code(`import "libraries/robotics/actuators/dc_gearmotors/jga25_370.forma" as motor
+import "libraries/robotics/controllers/esp32_devkit.forma" as esp
+import "libraries/robotics/power/battery_18650_box.forma" as bat
+
+let hw = Layer("Hardware", export: false)
+motor.JGA25Motor().rotate(z: 90deg).at(y: 74mm, z: 32mm).layer(hw)
+bat.Battery18650Box(spec: bat.box18650_3s).at(z: 5mm).layer(hw)
+esp.ESP32DevKit().at(z: 30mm).layer(hw)`)}
+  <p class="muted">AI assistants can search all ${catalog.parts.length} modules in one read via <a href="${REPO}/blob/main/libraries/robotics/catalog.json"><code>libraries/robotics/catalog.json</code></a>.</p>
+
+  <h2>Featured robot assemblies</h2>
+  ${featuredCards}
+
+  <div class="robotics-bar">
+    <h2>Module categories</h2>
+    <input id="robotics-filter" class="robotics-search" type="search" placeholder="Filter parts (e.g. esp32, servo, wheel)..." aria-label="Filter robotics modules">
+  </div>
+  ${catCards}
+
+  <h2>Full catalog reference</h2>
+  ${catTables}
+</main>`,
+    scripts: `<script>
+const f = document.getElementById('robotics-filter');
+if (f) f.addEventListener('input', () => {
+  const q = f.value.trim().toLowerCase();
+  document.querySelectorAll('#robotics-grid .item').forEach((el) => {
+    el.hidden = Boolean(q && !(el.dataset.search || '').includes(q));
+  });
+});
+</script>`,
+  });
+}
 
 // ---- CLI & VSCode screenshots (rendered from real engine output) ------------------------------------
 
