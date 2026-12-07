@@ -289,6 +289,7 @@ window.addEventListener('message', (ev) => {
       + \`<span>\${msg.report.seconds.toFixed(2)}s</span>\`;
   }
 });
+vscode.postMessage({ type: 'ready' });
 </script>
 </body>
 </html>`;

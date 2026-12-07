@@ -3,24 +3,34 @@
 import * as vscode from 'vscode';
 import { getPreviewHtml } from './previewHtml';
 
+declare function require(id: string): any;
 const proc: any = (globalThis as any).process;
-const fs: any = proc.getBuiltinModule('fs');
-const path: any = proc.getBuiltinModule('path');
-const url: any = proc.getBuiltinModule('url');
+const fs: any = typeof proc?.getBuiltinModule === 'function' ? proc.getBuiltinModule('fs') : require('fs');
+const path: any = typeof proc?.getBuiltinModule === 'function' ? proc.getBuiltinModule('path') : require('path');
+const url: any = typeof proc?.getBuiltinModule === 'function' ? proc.getBuiltinModule('url') : require('url');
 const dynamicImport = new Function('p', 'return import(p)') as (p: string) => Promise<any>;
 
 let corePromise: Promise<any> | null = null;
 
-/** Dynamically import the ESM Forma core (from monorepo build/ or installed 'formacad' package). */
+/** Dynamically import the ESM Forma core (bundled in VSIX, monorepo build/, workspace build/, or 'formacad'). */
 function loadCore(extensionPath: string): Promise<any> {
   if (!corePromise) {
     corePromise = (async () => {
-      const localCore = path.resolve(extensionPath, '../../build/core/src/index.js');
-      if (fs.existsSync(localCore)) {
-        return await dynamicImport(url.pathToFileURL(localCore).href);
+      const candidates = [
+        path.resolve(extensionPath, 'core/src/index.js'),
+        path.resolve(extensionPath, '../../build/core/src/index.js'),
+        ...(((vscode.workspace as any).workspaceFolders ?? []) as any[]).map((f: any) => path.resolve(f.uri.fsPath, 'build/core/src/index.js')),
+      ];
+      for (const candidate of candidates) {
+        if (fs.existsSync(candidate)) {
+          return await dynamicImport(url.pathToFileURL(candidate).href);
+        }
       }
       return await dynamicImport('formacad');
-    })();
+    })().catch((err) => {
+      corePromise = null;
+      throw err;
+    });
   }
   return corePromise;
 }
@@ -130,11 +140,28 @@ export function activate(context: vscode.ExtensionContext): void {
   async function rebuild(doc: vscode.TextDocument): Promise<void> {
     if (doc.languageId !== 'forma') return;
     lastDoc = doc;
-    const core = await loadCore(context.extensionPath);
+    let core: any;
+    try {
+      core = await loadCore(context.extensionPath);
+    } catch (e: any) {
+      const msg = `Failed to load Forma engine: ${e?.message ?? String(e)}`;
+      if (panel) {
+        panel.webview.postMessage({ type: 'error', message: msg });
+      }
+      return;
+    }
     const cfg = vscode.workspace.getConfiguration('forma');
     const quality = cfg.get<string>('quality', 'normal');
     const file = doc.isUntitled ? null : toSlash(doc.fileName);
-    const res = core.build({ host: makeHost(doc), file, source: doc.getText(), quality });
+    let res: any;
+    try {
+      res = core.build({ host: makeHost(doc), file, source: doc.getText(), quality });
+    } catch (e: any) {
+      if (panel) {
+        panel.webview.postMessage({ type: 'error', message: `Forma build error: ${e?.message ?? String(e)}` });
+      }
+      return;
+    }
 
     if (res.report.ok) {
       diagnostics.delete(doc.uri);
@@ -219,6 +246,13 @@ export function activate(context: vscode.ExtensionContext): void {
         });
         panel.webview.html = getPreviewHtml();
         panel.webview.onDidReceiveMessage((msg) => {
+          if (msg.type === 'ready') {
+            const active = vscode.window.activeTextEditor?.document.languageId === 'forma'
+              ? vscode.window.activeTextEditor.document
+              : lastDoc;
+            if (active) void rebuild(active);
+            return;
+          }
           if (msg.type === 'export' && ['stl', '3mf', 'glb', 'svg', 'dxf', 'pdf'].includes(msg.kind)) {
             void exportDoc(msg.kind);
           }
