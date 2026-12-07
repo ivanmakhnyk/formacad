@@ -62,6 +62,6 @@ component HCSR04(spec: HCSR04Spec = hcsr04, mode: Enum = .visual, clearance: Len
             Box(width: 10.16mm, depth: 2.54mm, height: 6mm)
                 .at(y: spec.pcbT + 2mm, z: -6mm)
                 .color("#262a2e")
-        }.layer(.reference)
+        }
     }
 }

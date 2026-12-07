@@ -33,6 +33,6 @@ component TP4056(spec: TP4056Spec = tp4056, mode: Enum = .visual, clearance: Len
             Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
             Box(width: 7.5mm, depth: 9.0mm, height: 3.2mm).at(x: -spec.width / 2 + 3.2mm, z: spec.pcbH).color("#c0c8d0")
             Box(width: 5mm, depth: 4mm, height: 1.5mm).at(x: 2mm, z: spec.pcbH).color("#22262a")
-        }.layer(.reference)
+        }
     }
 }

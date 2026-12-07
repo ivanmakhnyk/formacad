@@ -38,6 +38,6 @@ component LM2596(spec: LM2596Spec = lm2596, mode: Enum = .visual, clearance: Len
             Cylinder(d: 8mm, h: 11mm).at(x: 15mm, y: 3mm, z: spec.pcbH).color("#22262a")
             // Blue multi-turn trimmer pot
             Box(width: 9.5mm, depth: 4.8mm, height: 10mm).at(x: -2mm, y: -5mm, z: spec.pcbH).color("#1e88e5")
-        }.layer(.reference)
+        }
     }
 }

@@ -50,7 +50,7 @@ component PanTiltSG90(
         if mode == .printable {
             turret
         } else {
-            turret.layer(.reference)
+            turret
         }
     }
 }

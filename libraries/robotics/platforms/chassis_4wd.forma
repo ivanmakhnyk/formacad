@@ -63,7 +63,7 @@ component Chassis4WD(
         if mode == .printable {
             frame
         } else {
-            frame.layer(.reference)
+            frame
         }
     }
 }

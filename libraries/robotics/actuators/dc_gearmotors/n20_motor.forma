@@ -63,6 +63,6 @@ component N20Motor(spec: N20MotorSpec = n20_300rpm, mode: Enum = .visual, cleara
             // Front boss + 3mm D-shaft
             Cylinder(d: spec.bossD, h: spec.bossL).rotate(y: 90deg).color("#d4a843")
             Cylinder(d: spec.shaftD, h: spec.shaftL).rotate(y: 90deg).color("#dce2e8")
-        }.layer(.reference)
+        }
     }
 }

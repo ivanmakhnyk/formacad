@@ -59,6 +59,6 @@ component Battery18650Box(spec: Battery18650BoxSpec = box18650_2s, mode: Enum = 
                     .at(y: yStart + i * cellPitch, z: 11.5mm)
                     .color("#2e7d32")
             }
-        }.layer(.reference)
+        }
     }
 }

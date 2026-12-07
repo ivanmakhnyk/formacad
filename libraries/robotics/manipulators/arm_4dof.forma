@@ -79,7 +79,7 @@ component Arm4DOF(
         if mode == .printable {
             arm
         } else {
-            arm.layer(.reference)
+            arm
         }
     }
 }

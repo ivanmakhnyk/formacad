@@ -37,7 +37,7 @@ component OpticalEncoder(spec: OpticalEncoderSpec = opticalEncoder, mode: Enum =
                 Box(width: 11mm, depth: 10mm, height: 10mm).at(x: spec.width / 2 - 5.5mm, z: spec.pcbH)
                 Box(width: 12mm, depth: spec.slotW, height: 8mm).at(x: spec.width / 2 - 5.5mm, z: spec.pcbH + 2.5mm)
             }.color("#22262a")
-        }.layer(.reference)
+        }
     }
 }
 

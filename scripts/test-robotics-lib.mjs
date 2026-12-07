@@ -50,7 +50,6 @@ for (const part of catalog.parts) {
       file: toSlash(path.join(LIB_DIR, '__test__.forma')),
       source: src,
       quality: 'draft',
-      layer: mode === 'visual' ? 'reference' : null,
     });
 
     if (!res.report.ok) {
@@ -62,19 +61,21 @@ for (const part of catalog.parts) {
   }
 }
 
-// Validate the full 4WD rover assembly example
-const roverFile = toSlash(path.join(LIB_DIR, 'examples', 'rover_4wd.forma'));
-const roverRes = build({ host: diskHost, file: roverFile, quality: 'draft' });
-if (!roverRes.report.ok) {
-  check('examples/rover_4wd.forma', false, roverRes.report.error?.message || 'build error');
-} else {
-  const logLines = (roverRes.report.log || []).map((e) => e.text);
-  const hasSimLink = logLines.some((l) => l.startsWith('SIM_LINK '));
-  const hasSimJoint = logLines.some((l) => l.startsWith('SIM_JOINT '));
-  check('examples/rover_4wd.forma build', roverRes.report.triangles > 0 && roverRes.report.watertight === true,
-    `triangles=${roverRes.report.triangles} watertight=${roverRes.report.watertight}`);
-  check('examples/rover_4wd.forma SIM_LINK/SIM_JOINT logs', hasSimLink && hasSimJoint,
-    `hasSimLink=${hasSimLink} hasSimJoint=${hasSimJoint}`);
+// Validate full robot assembly examples
+for (const exName of ['rover_4wd.forma', 'ghex_v1.forma']) {
+  const exFile = toSlash(path.join(LIB_DIR, 'examples', exName));
+  const exRes = build({ host: diskHost, file: exFile, quality: 'draft' });
+  if (!exRes.report.ok) {
+    check(`examples/${exName}`, false, exRes.report.error?.message || 'build error');
+  } else {
+    const logLines = (exRes.report.log || []).map((e) => e.text);
+    const hasSimLink = logLines.some((l) => l.startsWith('SIM_LINK '));
+    const hasSimJoint = logLines.some((l) => l.startsWith('SIM_JOINT '));
+    check(`examples/${exName} build`, exRes.report.triangles > 0 && exRes.report.watertight === true,
+      `triangles=${exRes.report.triangles} watertight=${exRes.report.watertight}`);
+    check(`examples/${exName} SIM_LINK/SIM_JOINT logs`, hasSimLink && hasSimJoint,
+      `hasSimLink=${hasSimLink} hasSimJoint=${hasSimJoint}`);
+  }
 }
 
 console.log(`Robotics library check: ${passed} passed, ${failed} failed (${catalog.parts.length} parts).`);

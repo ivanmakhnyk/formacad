@@ -61,6 +61,6 @@ component RubberTrack(spec: RubberTrackSpec = track120, mode: Enum = .visual, cl
                 .rotate(x: 90deg).at(x: spec.wheelSpan / 2, z: axleZ).color("#b0b8c0")
             Cylinder(d: spec.wheelD * 0.72, h: spec.trackW - 8mm, center: true)
                 .rotate(x: 90deg).at(x: 0mm, z: spec.wheelD * 0.36 + spec.beltT).color("#909aa4")
-        }.layer(.reference)
+        }
     }
 }

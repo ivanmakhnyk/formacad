@@ -30,6 +30,6 @@ component Mini360(spec: Mini360Spec = mini360, mode: Enum = .visual, clearance: 
             Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#2e7d32")
             Box(width: 5mm, depth: 5mm, height: 2.5mm).at(x: 2mm, z: spec.pcbH).color("#37474f")
             Cylinder(d: 3.5mm, h: 1.8mm).at(x: -4mm, z: spec.pcbH).color("#cfd8dc")
-        }.layer(.reference)
+        }
     }
 }

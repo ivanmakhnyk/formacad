@@ -35,6 +35,6 @@ component MX1508(spec: MX1508Spec = mx1508, mode: Enum = .visual, clearance: Len
             // Input/output pin pads
             Box(width: 2.5mm, depth: 15mm, height: 2.5mm).at(x: -spec.width / 2 + 2mm, z: spec.pcbH).color("#e0b840")
             Box(width: 2.5mm, depth: 15mm, height: 2.5mm).at(x: spec.width / 2 - 2mm, z: spec.pcbH).color("#e0b840")
-        }.layer(.reference)
+        }
     }
 }

@@ -38,6 +38,6 @@ component TB6612FNG(spec: TB6612FNGSpec = tb6612fng, mode: Enum = .visual, clear
                     .at(y: sy * 7.62mm, z: -3.5mm)
                     .color("#262a2e")
             }
-        }.layer(.reference)
+        }
     }
 }

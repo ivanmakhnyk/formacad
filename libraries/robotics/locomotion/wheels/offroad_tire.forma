@@ -52,6 +52,6 @@ component OffroadTire(spec: WheelSpec = offroad85, lugs: Number = 20, mode: Enum
                 }
                 Cylinder(d: 6mm, h: spec.width + 2mm, center: true)
             }.color("#d84315")
-        }.layer(.reference)
+        }
     }
 }

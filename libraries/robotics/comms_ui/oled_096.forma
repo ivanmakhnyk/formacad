@@ -40,6 +40,6 @@ component OLED096(spec: OLED096Spec = oled096, mode: Enum = .visual, clearance: 
             Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
             Box(width: 26.7mm, depth: 19.2mm, height: 1.8mm).at(y: -1mm, z: spec.pcbH).color("#1a1d20")
             Box(width: spec.screenW, depth: spec.screenH, height: 0.3mm).at(y: -1mm, z: spec.pcbH + 1.8mm).color("#00b0ff")
-        }.layer(.reference)
+        }
     }
 }

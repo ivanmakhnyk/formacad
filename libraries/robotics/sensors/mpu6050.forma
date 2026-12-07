@@ -34,6 +34,6 @@ component MPU6050(spec: MPU6050Spec = mpu6050, mode: Enum = .visual, clearance: 
             Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
             Box(width: 4mm, depth: 4mm, height: 1.0mm).at(z: spec.pcbH).color("#22262a")
             Box(width: 20.32mm, depth: 2.54mm, height: 3mm).at(y: -spec.depth / 2 + 2mm, z: spec.pcbH).color("#e0b840")
-        }.layer(.reference)
+        }
     }
 }

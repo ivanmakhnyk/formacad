@@ -37,6 +37,6 @@ component TA6586(spec: TA6586Spec = ta6586, mode: Enum = .visual, clearance: Len
             Box(width: 7.5mm, depth: 10mm, height: 9.5mm).at(x: spec.width / 2 - 4mm, z: spec.pcbH).color("#2e7d32")
             // TA6586 DIP/SIP power IC
             Box(width: 8mm, depth: 7mm, height: 4.5mm).at(z: spec.pcbH).color("#22262a")
-        }.layer(.reference)
+        }
     }
 }
