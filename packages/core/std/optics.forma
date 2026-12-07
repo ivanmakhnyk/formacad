@@ -1,0 +1,111 @@
+// std/optics.forma — LED matrix baffles, LED strip channels, light pipes, LED bezels, and display bezels.
+// Usage:  import "std/optics.forma" as opt
+
+// Anti-bleed baffle grid for addressable LED matrices (WS2812B 8x8, 16x16, 32x32).
+component LedMatrixHolder(cols: Number = 8, rows: Number = 8, pitch: Length = 10mm, baffleHeight: Length = 8mm) {
+    assert(cols >= 1 && rows >= 1 && pitch >= 4mm && baffleHeight > 1mm, "LedMatrixHolder parameters invalid")
+    let wall = 1.2mm
+    let totalW = cols * pitch + wall
+    let totalD = rows * pitch + wall
+    let cell = pitch - wall
+    Difference {
+        Box(width: totalW, depth: totalD, height: baffleHeight)
+        for ix in 0..<cols {
+            for iy in 0..<rows {
+                let cx = -((cols - 1) * pitch) / 2 + ix * pitch
+                let cy = -((rows - 1) * pitch) / 2 + iy * pitch
+                Box(width: cell, depth: cell, height: baffleHeight + 2mm).at(x: cx, y: cy, z: -1mm)
+            }
+        }
+    }
+}
+
+// Extruded LED strip channel with optional snap-in diffuser retention grooves.
+component LedStripChannel(width: Length = 10mm, length: Length = 80mm, diffuserSnap: Bool = true) {
+    assert(width >= 5mm && length > 0mm, "LedStripChannel dimensions invalid")
+    let wall = 2mm
+    let outerW = width + 2 * wall
+    let outerH = 9mm
+    let profile = Difference {
+        Rect(width: outerW, height: outerH)
+        Rect(width: width, height: outerH - wall + 1mm).at(y: wall / 2 + 0.5mm)
+        if diffuserSnap {
+            Rect(width: width + 1.6mm, height: 1.6mm).at(y: outerH / 2 - 2.2mm)
+        }
+    }
+    profile.extrude(height: length)
+}
+
+// Clear-filament light pipe (straight 0deg or right-angle 90deg bend) from PCB SMD LED to enclosure front panel.
+component LightPipe(diameter: Length = 3mm, length: Length = 18mm, bendAngle: Angle = 0deg) {
+    assert(diameter >= 1.5mm && length >= 5mm, "LightPipe parameters invalid")
+    if bendAngle >= 45deg {
+        let r = max(diameter * 1.5, 5mm)
+        let straight = max(3mm, length - r)
+        let path = Bezier(points: [
+            [0mm, 0mm, 0mm],
+            [0mm, 0mm, straight],
+            [0mm, 0mm, straight + r],
+            [r, 0mm, straight + r]
+        ], segments: 18)
+        Circle(d: diameter).sweep(path: path, smooth: true)
+    } else {
+        Cylinder(d: diameter, h: length).chamfer(0.3mm, edges: .top)
+    }
+}
+
+// Snap-in panel bezel for standard 3mm or 5mm through-hole LEDs.
+component LedBezel(size: Length = 5mm, panelThickness: Length = 2mm) {
+    assert(size >= 3mm && panelThickness > 0.5mm, "LedBezel parameters invalid")
+    let outerD = size + 3.2mm
+    let barrelD = size + 1.4mm
+    let totalH = panelThickness + 5mm
+    Difference {
+        Union {
+            // Front flanged rim
+            Cylinder(d: outerD, h: 1.8mm).chamfer(0.5mm, edges: .bottom)
+            // Rear panel barrel + snap retention lip
+            Cylinder(d: barrelD, h: totalH).at(z: 1.8mm)
+            Cone(d1: barrelD + 0.8mm, d2: barrelD, h: 1.2mm).at(z: 1.8mm + panelThickness)
+        }
+        Cylinder(d: size + 0.2mm, h: totalH + 4mm).at(z: -1mm)
+        // Flex relief slot on rear barrel
+        Box(width: barrelD + 4mm, depth: 1.0mm, height: totalH - 1mm).at(z: 2.5mm)
+    }
+}
+
+// Beveled display bezel frame with mounting standoffs ("OLED_096" | "OLED_13" | "TFT_18" | "EPaper_29" | "LCD_1602").
+component DisplayBezel(type: String = "OLED_096") {
+    let dims = type == "OLED_13" ? [35.5mm, 33.5mm, 29.5mm, 15.0mm, 30.5mm, 28.5mm]
+             : type == "TFT_18" ? [56.0mm, 35.0mm, 35.0mm, 28.0mm, 50.0mm, 29.0mm]
+             : type == "EPaper_29" ? [89.5mm, 38.0mm, 67.0mm, 29.5mm, 83.5mm, 32.0mm]
+             : type == "LCD_1602" ? [80.0mm, 36.0mm, 64.5mm, 16.0mm, 75.0mm, 31.0mm]
+             : [27.8mm, 27.8mm, 24.5mm, 13.5mm, 23.0mm, 23.0mm]
+    let pcbW = dims[0]
+    let pcbH = dims[1]
+    let winW = dims[2]
+    let winH = dims[3]
+    let hx   = dims[4] / 2
+    let hy   = dims[5] / 2
+    let frameW = pcbW + 6mm
+    let frameH = pcbH + 6mm
+    let thick = 3.2mm
+    Union {
+        Difference {
+            Box(width: frameW, depth: frameH, height: thick)
+                .fillet(r: 2.5mm, edges: .vertical)
+                .chamfer(0.8mm, edges: .top)
+            // Beveled display viewing window
+            Box(width: winW, depth: winH, height: thick + 2mm).at(z: -1mm)
+        }
+        // 4 rear PCB mounting standoffs
+        for sx in [-1, 1] {
+            for sy in [-1, 1] {
+                Difference {
+                    Cylinder(d: 5.2mm, h: 4mm)
+                    Cylinder(d: 2.1mm, h: 5mm).at(z: -0.5mm)
+                }.at(x: sx * hx, y: sy * hy, z: thick)
+            }
+        }
+    }
+}

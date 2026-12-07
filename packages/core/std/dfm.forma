@@ -1,0 +1,117 @@
+// std/dfm.forma — Design for Additive Manufacturing (FDM/SLA) primitives and calibration gauges.
+// Usage:  import "std/dfm.forma" as dfm
+
+// Horizontal teardrop hole cutter (along Y, roof pointing +Z) for support-free printing on vertical walls.
+component TeardropHole(diameter: Length = 6mm, depth: Length = 10mm, angle: Angle = 45deg) {
+    assert(diameter > 0mm && depth > 0mm, "TeardropHole diameter and depth must be positive")
+    let r = diameter / 2
+    let apexZ = r / sin(angle)
+    Hull {
+        Circle(r: r)
+        Polygon(points: [[0mm, apexZ], [-r * cos(angle), r * sin(angle)], [r * cos(angle), r * sin(angle)]])
+    }.extrude(height: depth, center: true).rotate(x: 90deg)
+}
+
+// Stepped horizontal counterbore hole cutter with teardrop roofs on both bore and screw-head recess.
+component TeardropCounterbore(
+    diameter: Length = 3.4mm,
+    headDiameter: Length = 6.2mm,
+    depth: Length = 12mm,
+    headDepth: Length = 3.5mm,
+    angle: Angle = 45deg
+) {
+    assert(headDiameter > diameter && depth > headDepth, "TeardropCounterbore requires headDiameter > diameter and depth > headDepth")
+    Union {
+        TeardropHole(diameter: diameter, depth: depth, angle: angle)
+        TeardropHole(diameter: headDiameter, depth: headDepth, angle: angle)
+            .at(y: -depth / 2 + headDepth / 2)
+    }
+}
+
+// Thin single-layer sacrificial bridge membrane for support-free top-down counterbores and pockets.
+component SacrificialBridge(diameter: Length = 6mm, layerHeight: Length = 0.2mm) {
+    assert(diameter > 0mm && layerHeight > 0mm, "SacrificialBridge diameter and layerHeight must be positive")
+    Cylinder(d: diameter, h: layerHeight)
+}
+
+// Thin anti-warping mouse-ear disc placed at sharp bed-contact corners (Z = 0).
+component MouseEar(diameter: Length = 15mm, thickness: Length = 0.2mm) {
+    assert(diameter > 0mm && thickness > 0mm, "MouseEar diameter and thickness must be positive")
+    Cylinder(d: diameter, h: thickness)
+}
+
+// Thin zigzag breakaway support wall under overhanging features with a controlled breakaway Z gap.
+component BreakawaySupport(width: Length = 20mm, height: Length = 10mm, gap: Length = 0.2mm, wall: Length = 0.4mm) {
+    assert(width > 2mm && height > gap && wall > 0mm, "BreakawaySupport dimensions must be positive")
+    let h = height - gap
+    let steps = max(2, floor(width / 4mm))
+    let stepX = width / steps
+    let amp = 1.6mm
+    Union {
+        for i in 0..<steps {
+            let x0 = -width / 2 + i * stepX
+            let x1 = x0 + stepX
+            let y0 = (i % 2 == 0) ? -amp : amp
+            let y1 = (i % 2 == 0) ? amp : -amp
+            Hull {
+                Cylinder(d: wall, h: h).at(x: x0, y: y0)
+                Cylinder(d: wall, h: h).at(x: x1, y: y1)
+            }
+        }
+    }
+}
+
+// Base block with bottom-edge elephant's-foot chamfer for crisp bed adhesion and clean first layers.
+component ChamferedBottom(width: Length = 30mm, depth: Length = 20mm, height: Length = 10mm, chamfer: Length = 0.6mm) {
+    assert(width > 2 * chamfer && depth > 2 * chamfer && height > chamfer, "ChamferedBottom size must exceed chamfer")
+    Box(width: width, depth: depth, height: height).chamfer(chamfer, edges: .bottom)
+}
+
+// Calibration strip for testing filament overhang angles (default 30deg to 80deg in 10deg steps).
+component OverhangTest(startAngle: Angle = 30deg, endAngle: Angle = 80deg, step: Angle = 10deg) {
+    assert(endAngle > startAngle && step > 0deg, "OverhangTest requires endAngle > startAngle and step > 0deg")
+    let count = floor((endAngle - startAngle) / step) + 1
+    let tabW = 10mm
+    let totalW = count * tabW + 4mm
+    Union {
+        Box(width: totalW, depth: 12mm, height: 3mm)
+        for i in 0..<count {
+            let a = startAngle + i * step
+            let xPos = -totalW / 2 + 2mm + (i + 0.5) * tabW
+            let tabH = 14mm
+            let dx = tabH * tan(min(a, 82deg))
+            let thick = 2.4mm
+            Polygon(points: [
+                [0mm, 0mm],
+                [thick, 0mm],
+                [thick + dx, tabH],
+                [dx, tabH]
+            ]).extrude(height: tabW - 1.5mm, center: true)
+                .rotate(x: 90deg)
+                .rotate(z: 90deg)
+                .at(x: xPos, y: 2mm, z: 3mm)
+        }
+    }
+}
+
+// Pin-and-hole tolerance calibration gauge for dialing in printer clearances.
+component ToleranceGauge(baseDiameter: Length = 10mm, clearances: List = [0.1mm, 0.15mm, 0.2mm, 0.25mm, 0.3mm]) {
+    let n = clearances.count
+    assert(n >= 1 && baseDiameter >= 4mm, "ToleranceGauge requires clearances list and baseDiameter >= 4mm")
+    let pitch = baseDiameter + 6mm
+    let plateW = n * pitch + 8mm
+    let plateD = baseDiameter + 10mm
+    Union {
+        // Plate with progressively looser holes
+        Difference {
+            Box(width: plateW, depth: plateD, height: 6mm).fillet(r: 2mm, edges: .vertical)
+            for i in 0..<n {
+                let c = clearances[i]
+                let cx = -((n - 1) * pitch) / 2 + i * pitch
+                Cylinder(d: baseDiameter + 2 * c, h: 8mm).at(x: cx, z: -1mm)
+            }
+        }
+        // Matching reference test pin placed beside the gauge
+        Cylinder(d: baseDiameter, h: 12mm).chamfer(0.5mm, edges: .top).at(y: -plateD / 2 - baseDiameter)
+    }
+}

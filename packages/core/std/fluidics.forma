@@ -1,0 +1,176 @@
+// std/fluidics.forma — Hose barbs, duct adapters, vacuum cuffs, PTFE fittings, O-ring grooves, and manifolds.
+// Usage:  import "std/fluidics.forma" as fl
+
+// Barbed hose fitting for silicone or PVC tubing (innerDiameter = tubing ID).
+component HoseBarb(
+    innerDiameter: Length = 8mm,
+    barbs: Number = 3,
+    wallThickness: Length = 1.5mm,
+    baseThread: Bool = false
+) {
+    assert(innerDiameter >= 3mm && barbs >= 1 && wallThickness >= 0.8mm, "HoseBarb parameters invalid")
+    let boreD = max(1.5mm, innerDiameter - 2 * wallThickness)
+    let barbH = max(3.5mm, innerDiameter * 0.48)
+    let barbOD = innerDiameter + min(2.2mm, innerDiameter * 0.18)
+    let baseH = 5mm
+    let totalH = baseH + barbs * barbH + 2mm
+    Difference {
+        Union {
+            // Hex flange base (or cylindrical threaded collar)
+            if baseThread {
+                Cylinder(d: innerDiameter + 5mm, h: baseH)
+            } else {
+                Polygon(sides: 6, d: innerDiameter + 7mm).extrude(height: baseH)
+            }
+            // Stacked conical hose barbs
+            for i in 0..<barbs {
+                Cone(d1: barbOD, d2: innerDiameter * 0.92, h: barbH)
+                    .at(z: baseH + i * barbH)
+            }
+            // Lead-in tip
+            Cone(d1: innerDiameter * 0.95, d2: innerDiameter * 0.78, h: 2mm)
+                .at(z: baseH + barbs * barbH)
+        }
+        Cylinder(d: boreD, h: totalH + 2mm).at(z: -1mm)
+    }
+}
+
+// Smooth Loft duct adapter transitioning between two circular diameters with optional bolt flange.
+component DuctAdapter(
+    fromDiameter: Length = 50mm,
+    toDiameter: Length = 35mm,
+    length: Length = 45mm,
+    wall: Length = 2mm,
+    flange: Bool = false
+) {
+    assert(fromDiameter > 2 * wall && toDiameter > 2 * wall && length >= 15mm, "DuctAdapter dimensions invalid")
+    let cuffH = min(12mm, length * 0.28)
+    let midH = length - 2 * cuffH
+    Difference {
+        Union {
+            Cylinder(d: fromDiameter, h: cuffH)
+            Loft(height: midH) {
+                Circle(d: fromDiameter)
+                Circle(d: toDiameter)
+            }.at(z: cuffH)
+            Cylinder(d: toDiameter, h: cuffH).at(z: cuffH + midH)
+            if flange {
+                Difference {
+                    Cylinder(d: fromDiameter + 22mm, h: 4mm)
+                    for i in 0..<4 {
+                        let a = i * 90deg + 45deg
+                        let r = fromDiameter / 2 + 6.5mm
+                        Cylinder(d: 4.4mm, h: 6mm).at(x: r * cos(a), y: r * sin(a), z: -1mm)
+                    }
+                }
+            }
+        }
+        Union {
+            Cylinder(d: fromDiameter - 2 * wall, h: cuffH + 1mm).at(z: -1mm)
+            Loft(height: midH + 0.4mm) {
+                Circle(d: fromDiameter - 2 * wall)
+                Circle(d: toDiameter - 2 * wall)
+            }.at(z: cuffH - 0.2mm)
+            Cylinder(d: toDiameter - 2 * wall, h: cuffH + 2mm).at(z: cuffH + midH - 0.1mm)
+        }
+    }
+}
+
+// Tapered friction-fit vacuum hose cuff with external grip ribs.
+component VacuumCuff(hoseDiameter: Length = 35mm, taperRatio: Number = 0.033, ribs: Bool = true) {
+    assert(hoseDiameter >= 15mm && taperRatio > 0, "VacuumCuff parameters invalid")
+    let h = 42mm
+    let wall = 2.6mm
+    let topD = hoseDiameter - h * taperRatio
+    Difference {
+        Union {
+            Cone(d1: hoseDiameter + 2 * wall, d2: topD + 2 * wall, h: h)
+            if ribs {
+                for i in 0..<8 {
+                    let a = i * 45deg
+                    let r = (hoseDiameter + topD) / 4 + wall
+                    Box(width: 2.2mm, depth: 2.2mm, height: h - 6mm)
+                        .rotate(z: a)
+                        .at(x: r * cos(a), y: r * sin(a), z: 3mm)
+                }
+            }
+        }
+        Cone(d1: hoseDiameter, d2: topD, h: h + 2mm).at(z: -1mm)
+    }
+}
+
+// Printable PTFE bowden tube passthrough fitting (4mm OD tube, M6 or M10 body).
+component PtfePassthrough(tubeOD: Length = 4mm, thread: String = "M6") {
+    let bodyD = thread == "M10" ? 9.8mm : 5.8mm
+    let hexD = thread == "M10" ? 15mm : 11mm
+    let boreD = tubeOD + 0.35mm
+    Difference {
+        Union {
+            Polygon(sides: 6, d: hexD).extrude(height: 5mm)
+            Cylinder(d: bodyD, h: 10mm).at(z: 5mm)
+            Cylinder(d: bodyD + 1.4mm, h: 4mm).at(z: -4mm)
+        }
+        Cylinder(d: boreD, h: 22mm).at(z: -5mm)
+    }
+}
+
+// Negative O-ring groove cutter with ~20% compression squeeze (type: "axial" face seal or "radial" piston seal).
+component ORingGroove(innerDiameter: Length = 20mm, cordDiameter: Length = 2mm, type: String = "axial") {
+    assert(innerDiameter > cordDiameter && cordDiameter >= 1mm, "ORingGroove dimensions invalid")
+    let grooveW = cordDiameter * 1.25
+    let grooveD = cordDiameter * 0.80
+    if type == "radial" {
+        let rOut = innerDiameter / 2 + cordDiameter
+        let rIn = rOut - grooveD
+        Difference {
+            Cylinder(r: rOut + 1mm, h: grooveW, center: true)
+            Cylinder(r: rIn, h: grooveW + 2mm, center: true)
+        }
+    } else {
+        // Axial face-seal circular groove cut into Z = 0 face
+        let rMid = (innerDiameter + cordDiameter) / 2
+        Difference {
+            Cylinder(r: rMid + grooveW / 2, h: grooveD)
+            Cylinder(r: rMid - grooveW / 2, h: grooveD + 2mm).at(z: -1mm)
+        }
+    }
+}
+
+// Multi-port pneumatic/liquid distribution manifold block with 1 inlet and N spaced barbed outlets.
+component Manifold(
+    inletDiameter: Length = 12mm,
+    outletDiameter: Length = 6mm,
+    ports: Number = 4,
+    spacing: Length = 15mm
+) {
+    assert(ports >= 2 && spacing > outletDiameter + 2mm, "Manifold requires ports >= 2 and sufficient spacing")
+    let bodyL = (ports - 1) * spacing + 22mm
+    let bodyW = max(inletDiameter + 6mm, 18mm)
+    let bodyH = max(inletDiameter + 6mm, 18mm)
+    let mainBore = max(4mm, inletDiameter - 3mm)
+    let portBore = max(2.5mm, outletDiameter - 2.4mm)
+    Difference {
+        Union {
+            Box(width: bodyL, depth: bodyW, height: bodyH).chamfer(1.5mm)
+            // Inlet barb on -X end
+            HoseBarb(innerDiameter: inletDiameter, barbs: 2, wallThickness: 1.5mm)
+                .rotate(y: -90deg)
+                .at(x: -bodyL / 2, z: bodyH / 2)
+            // N outlet barbs along +Z top face
+            for i in 0..<ports {
+                let px = -((ports - 1) * spacing) / 2 + i * spacing
+                HoseBarb(innerDiameter: outletDiameter, barbs: 2, wallThickness: 1.2mm)
+                    .at(x: px, z: bodyH)
+            }
+        }
+        // Main internal gallery
+        Cylinder(d: mainBore, h: bodyL - 6mm)
+            .rotate(y: 90deg)
+            .at(x: -bodyL / 2 - 4mm, z: bodyH / 2)
+        // Vertical outlet bores into gallery
+        for i in 0..<ports {
+            let px = -((ports - 1) * spacing) / 2 + i * spacing
+            Cylinder(d: portBore, h: bodyH / 2 + 12mm).at(x: px, z: bodyH / 2)
+        }
+    }
+}

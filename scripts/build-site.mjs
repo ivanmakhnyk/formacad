@@ -49,7 +49,7 @@ function header(active) {
   const isLib = active === 'libraries.html' || active === 'robotics.html';
   const links = NAV.map(([href, label]) => {
     if (href === 'libraries.html') {
-      return `<div class="nav-drop"><a href="libraries.html"${isLib ? ' class="active"' : ''}>${label}<span class="nav-caret" aria-hidden="true">▾</span></a><div class="nav-sub"><a href="libraries.html"${active === 'libraries.html' ? ' class="active"' : ''}>General<small>8 built-in std/* libraries</small></a><a href="robotics.html"${active === 'robotics.html' ? ' class="active"' : ''}>Robotics<small>39 DIY modules, wheels &amp; robots</small></a></div></div>`;
+      return `<div class="nav-drop"><a href="libraries.html"${isLib ? ' class="active"' : ''}>${label}<span class="nav-caret" aria-hidden="true">▾</span></a><div class="nav-sub"><a href="libraries.html"${active === 'libraries.html' ? ' class="active"' : ''}>General<small>${STD_DOCS.length} built-in std/* libraries</small></a><a href="robotics.html"${active === 'robotics.html' ? ' class="active"' : ''}>Robotics<small>39 DIY modules, wheels &amp; robots</small></a></div></div>`;
     }
     return `<a href="${href}"${href === active ? ' class="active"' : ''}>${label}</a>`;
   }).join('');
@@ -477,10 +477,10 @@ const libCards = `<div class="gallery">${STD_DOCS.map((lib) => `<div class="item
 page({
   file: 'libraries.html',
   title: 'Forma standard libraries',
-  description: 'Eight built-in parametric libraries for Forma: fasteners, joints, enclosures, electronics, mechanics, threads, Gridfinity and patterns.',
+  description: `${STD_DOCS.length} built-in parametric libraries for Forma: fasteners, joints, enclosures, electronics, mechanics, threads, Gridfinity, patterns, DFM, extrusions, profiles, robotics, optics, fluidics, springs, jigs, rigging, cable management, HSW, and audio.`,
   body: `<main class="page">
   <h1>Standard libraries</h1>
-  <p class="lead">Eight built-in parametric libraries ready to import in both the CLI and the browser playground — nothing to install or download.</p>
+  <p class="lead">${STD_DOCS.length} built-in parametric libraries ready to import in both the CLI and the browser playground — nothing to install or download.</p>
 
   <h2>How to import</h2>
   <p>Import any built-in library from <code>std/</code> with a namespace (recommended) or directly into your file:</p>

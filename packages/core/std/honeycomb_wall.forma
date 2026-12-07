@@ -1,0 +1,101 @@
+// std/honeycomb_wall.forma — Honeycomb Storage Wall (HSW) panels, inserts, connectors, and tool holders.
+// Usage:  import "std/honeycomb_wall.forma" as hsw
+
+// Hexagonal Honeycomb Storage Wall (HSW) panel section (20mm inner flat-to-flat hex pitch).
+component HswPanel(cols: Number = 4, rows: Number = 3, wallThickness: Length = 1.8mm) {
+    assert(cols >= 1 && rows >= 1 && wallThickness >= 1.2mm, "HswPanel parameters invalid")
+    let innerAF = 20mm
+    let outerAF = innerAF + 2 * wallThickness
+    let depth = 8mm
+    let dx = outerAF * 0.866
+    let dy = outerAF
+    Union {
+        for c in 0..<cols {
+            for r in 0..<rows {
+                let cx = c * dx
+                let cy = r * dy + ((c % 2 == 1) ? dy / 2 : 0mm)
+                Difference {
+                    Polygon(sides: 6, d: outerAF / cos(30deg)).extrude(height: depth)
+                    Polygon(sides: 6, d: innerAF / cos(30deg)).extrude(height: depth + 2mm).at(z: -1mm)
+                }.at(x: cx, y: cy)
+            }
+        }
+    }
+}
+
+// Hexagonal HSW snap-in insert plug (type: "empty" | "m3_nut" | "m4_nut" | "m5_nut" | "hook").
+component HswInsert(type: String = "empty") {
+    let outerAF = 19.7mm
+    let depth = 10mm
+    let base = Difference {
+        Union {
+            Polygon(sides: 6, d: outerAF / cos(30deg)).extrude(height: depth)
+            // Front stop lip
+            Polygon(sides: 6, d: (outerAF + 2.2mm) / cos(30deg)).extrude(height: 1.8mm)
+        }
+        if type == "m3_nut" {
+            Cylinder(d: 3.3mm, h: depth + 2mm).at(z: -1mm)
+            Polygon(sides: 6, d: 5.7mm / cos(30deg)).extrude(height: 3.0mm).at(z: depth - 3mm)
+        } else if type == "m4_nut" {
+            Cylinder(d: 4.3mm, h: depth + 2mm).at(z: -1mm)
+            Polygon(sides: 6, d: 7.3mm / cos(30deg)).extrude(height: 3.6mm).at(z: depth - 3.6mm)
+        } else if type == "m5_nut" {
+            Cylinder(d: 5.3mm, h: depth + 2mm).at(z: -1mm)
+            Polygon(sides: 6, d: 8.3mm / cos(30deg)).extrude(height: 4.4mm).at(z: depth - 4.4mm)
+        } else if type == "empty" {
+            Polygon(sides: 6, d: 13.4mm / cos(30deg)).extrude(height: depth + 2mm).at(z: -1mm)
+        }
+    }
+    if type == "hook" {
+        Union {
+            base
+            // Upward J-hook protruding along -Z front face
+            Box(width: 6mm, depth: 6mm, height: 18mm).at(z: -18mm)
+            Box(width: 6mm, depth: 14mm, height: 5mm).at(y: 4mm, z: -18mm)
+        }
+    } else {
+        base
+    }
+}
+
+// HSW multi-panel edge connector pin bridging 2 or 3 adjacent wall panels.
+component HswConnector(plates: Number = 2) {
+    assert(plates == 2 || plates == 3, "HswConnector supports 2 or 3 plates")
+    let depth = 8mm
+    Union {
+        for i in 0..<plates {
+            let a = i * (360deg / plates)
+            Polygon(sides: 6, d: 13.1mm / cos(30deg))
+                .extrude(height: depth)
+                .at(x: 9mm * cos(a), y: 9mm * sin(a))
+        }
+        Cylinder(d: 18mm, h: 2.2mm)
+    }
+}
+
+// Angled HSW tool holder rack (screwdrivers, hex keys, drill bits) with integrated HSW mounting plugs.
+component HswToolHolder(toolDiameter: Length = 8mm, count: Number = 5, angle: Angle = 15deg) {
+    assert(toolDiameter >= 3mm && count >= 1, "HswToolHolder parameters invalid")
+    let pitch = toolDiameter + 6mm
+    let barW = count * pitch + 10mm
+    let barD = toolDiameter + 10mm
+    let barH = 12mm
+    Union {
+        Difference {
+            Box(width: barW, depth: barD, height: barH).fillet(r: 2.5mm, edges: .vertical)
+            for i in 0..<count {
+                let cx = -((count - 1) * pitch) / 2 + i * pitch
+                Cylinder(d: toolDiameter + 0.6mm, h: barH + 8mm, center: true)
+                    .rotate(x: angle)
+                    .at(x: cx, z: barH / 2)
+            }
+        }
+        // Two rear HSW mounting plugs on +Y face
+        for sx in [-1, 1] {
+            Polygon(sides: 6, d: 13.1mm / cos(30deg))
+                .extrude(height: 8mm)
+                .rotate(x: -90deg)
+                .at(x: sx * min(barW / 2 - 10mm, 23.6mm), y: barD / 2, z: barH / 2)
+        }
+    }
+}

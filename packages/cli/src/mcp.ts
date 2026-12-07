@@ -31,7 +31,7 @@ Key rules:
 - Booleans & modifiers: Union, Difference, Intersection, Hull, Minkowski; .fillet(r:, edges:), .chamfer(size:, edges:), .shell(wall:, open: .top|.bottom|.front|.back|.left|.right).
 - Logic & data: let (immutable), param x = 10mm in 5mm...50mm, step: 1mm, .animate(duration:, frames:, loop:, ease:), func, first-class { x in ... } closures, struct (with .with()), component + children, for, if, ? :, lists (.map/.filter/.contains/.firstIndex/.find/.reverse/.sort/.reduce/.join), strings ("\\(expr)", .replace(regex:, with:), chr/ord), typeOf/is*, Random(seed:).
 - Layers & colours: .color(.orange | "#ff8800"), .layer(.default | .debug | .reference | .hidden | Layer("Lid", color: .blue)).
-- Built-in std/* libraries (call forma_reference with topic: "fasteners", "joints", "enclosures", "electronics", "mechanics", "threads", "gridfinity", or "patterns").
+- Built-in std/* libraries (call forma_reference with topic: "std" to list all 20 libraries, or a specific name like "fasteners", "joints", "enclosures", "electronics", "mechanics", "threads", "gridfinity", "patterns", "dfm", "extrusions", "profiles", "robotics", "optics", "fluidics", "springs", "jig_fixtures", "rigging", "cable_management", "honeycomb_wall", "audio").
 `;
 
 const TOOLS = [
@@ -137,13 +137,13 @@ const TOOLS = [
   },
   {
     name: 'forma_reference',
-    description: 'Look up Forma language rules or any of the 8 built-in std/*.forma standard libraries (fasteners, joints, enclosures, electronics, mechanics, threads, gridfinity, patterns).',
+    description: 'Look up Forma language rules or any of the 20 built-in std/*.forma standard libraries (fasteners, joints, enclosures, electronics, mechanics, threads, gridfinity, patterns, dfm, extrusions, profiles, robotics, optics, fluidics, springs, jig_fixtures, rigging, cable_management, honeycomb_wall, audio).',
     inputSchema: {
       type: 'object',
       properties: {
         topic: {
           type: 'string',
-          description: 'Topic: "overview", "std" (list all libraries), or a library name like "fasteners", "mechanics", "enclosures", "electronics", "joints", "threads", "gridfinity", "patterns".',
+          description: 'Topic: "overview", "std" (list all libraries), or a library name like "fasteners", "dfm", "extrusions", "profiles", "robotics", "optics", "fluidics", "springs", "jig_fixtures", "rigging", "cable_management", "honeycomb_wall", "audio".',
         },
       },
       required: ['topic'],

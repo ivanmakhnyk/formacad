@@ -10,6 +10,18 @@ export const STD_MODULES = [
   'threads.forma',
   'gridfinity.forma',
   'patterns.forma',
+  'dfm.forma',
+  'extrusions.forma',
+  'profiles.forma',
+  'robotics.forma',
+  'optics.forma',
+  'fluidics.forma',
+  'springs.forma',
+  'jig_fixtures.forma',
+  'rigging.forma',
+  'cable_management.forma',
+  'honeycomb_wall.forma',
+  'audio.forma',
 ] as const;
 
 const stdCache = new Map<string, string>();

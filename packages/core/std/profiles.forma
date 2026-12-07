@@ -1,0 +1,142 @@
+// std/profiles.forma — Parametric 2D structural cross-sections and aerodynamic profiles for Extrude, Sweep, and Loft.
+// Usage:  import "std/profiles.forma" as prof
+
+// Structural I-beam 2D cross-section centered at origin.
+component IBeamProfile(
+    width: Length = 20mm,
+    height: Length = 30mm,
+    webThickness: Length = 3mm,
+    flangeThickness: Length = 4mm,
+    fillet: Length = 1mm
+) {
+    assert(width > webThickness && height > 2 * flangeThickness, "IBeamProfile dimensions invalid")
+    let raw = Union {
+        Rect(width: width, height: flangeThickness).at(y: (height - flangeThickness) / 2)
+        Rect(width: width, height: flangeThickness).at(y: -(height - flangeThickness) / 2)
+        Rect(width: webThickness, height: height - flangeThickness)
+    }
+    if fillet > 0mm {
+        raw.offset(delta: -fillet * 0.4).offset(r: fillet * 0.4)
+    } else {
+        raw
+    }
+}
+
+// Structural C-channel (U-section) 2D cross-section centered at origin, open toward +X.
+component ChannelProfile(
+    width: Length = 20mm,
+    height: Length = 30mm,
+    thickness: Length = 3mm,
+    fillet: Length = 1mm
+) {
+    assert(width > thickness && height > 2 * thickness, "ChannelProfile dimensions invalid")
+    let raw = Difference {
+        Rect(width: width, height: height)
+        Rect(width: width - thickness + 1mm, height: height - 2 * thickness).at(x: thickness / 2 + 0.5mm)
+    }
+    if fillet > 0mm { raw.fillet(r: fillet) } else { raw }
+}
+
+// Structural L-angle 2D cross-section with legs along +X and +Y from (-legA/2, -legB/2).
+component AngleProfile(
+    legA: Length = 25mm,
+    legB: Length = 25mm,
+    thickness: Length = 3mm,
+    fillet: Length = 1mm
+) {
+    assert(legA > thickness && legB > thickness, "AngleProfile legs must exceed thickness")
+    let raw = Difference {
+        Rect(width: legA, height: legB)
+        Rect(width: legA - thickness + 1mm, height: legB - thickness + 1mm)
+            .at(x: thickness / 2 + 0.5mm, y: thickness / 2 + 0.5mm)
+    }
+    if fillet > 0mm { raw.fillet(r: fillet) } else { raw }
+}
+
+// Hollow rectangular / square structural tube 2D cross-section with rounded corners.
+component HollowRectProfile(
+    width: Length = 30mm,
+    height: Length = 20mm,
+    wall: Length = 2.5mm,
+    outerRadius: Length = 3mm
+) {
+    assert(width > 2 * wall && height > 2 * wall && wall > 0mm, "HollowRectProfile dimensions invalid")
+    let innerR = max(0.2mm, outerRadius - wall)
+    Difference {
+        Rect(width: width, height: height).fillet(r: outerRadius)
+        Rect(width: width - 2 * wall, height: height - 2 * wall).fillet(r: innerR)
+    }
+}
+
+// Regular N-sided 2D polygon with rounded vertices.
+component RoundedPolygon(sides: Number = 6, radius: Length = 15mm, cornerRadius: Length = 2mm) {
+    assert(sides >= 3 && radius > cornerRadius, "RoundedPolygon requires sides >= 3 and radius > cornerRadius")
+    let base = Polygon(sides: sides, r: radius)
+    if cornerRadius > 0mm { base.fillet(r: cornerRadius) } else { base }
+}
+
+// Symmetric N-pointed 2D star / spline-socket profile with optional tip rounding.
+component StarProfile(
+    points: Number = 5,
+    outerRadius: Length = 15mm,
+    innerRadius: Length = 7mm,
+    tipRadius: Length = 0.8mm
+) {
+    assert(points >= 3 && outerRadius > innerRadius && innerRadius > 0mm, "StarProfile parameters invalid")
+    let total = points * 2
+    let pts = stride(from: 0, to: total, by: 1).map { i in
+        let a = i * (360deg / total)
+        let r = (i % 2 == 0) ? outerRadius : innerRadius
+        return [r * cos(a), r * sin(a)]
+    }
+    let poly = Polygon(points: pts)
+    if tipRadius > 0mm { poly.fillet(r: tipRadius) } else { poly }
+}
+
+// Splined shaft 2D profile with N straight-sided teeth.
+component SplineShaftProfile(teeth: Number = 12, outerRadius: Length = 10mm, innerRadius: Length = 8mm) {
+    assert(teeth >= 4 && outerRadius > innerRadius && innerRadius > 0mm, "SplineShaftProfile parameters invalid")
+    let step = 360deg / teeth
+    let pts = stride(from: 0, to: teeth * 4, by: 1).map { k in
+        let i = floor(k / 4)
+        let s = k % 4
+        let frac = s == 0 ? 0.00 : s == 1 ? 0.42 : s == 2 ? 0.50 : 0.92
+        let r = (s == 0 || s == 1) ? outerRadius : innerRadius
+        let a = (i + frac) * step
+        return [r * cos(a), r * sin(a)]
+    }
+    Polygon(points: pts)
+}
+
+// 4-digit NACA airfoil 2D profile (e.g. "0012", "2412", "4415") with leading edge at x = 0 and chord along +X.
+component AirfoilNACA(code: String = "2412", chord: Length = 100mm, points: Number = 40) {
+    assert(chord > 0mm && points >= 16, "AirfoilNACA requires chord > 0 and points >= 16")
+    let chars = code.chars()
+    assert(chars.count == 4, "AirfoilNACA code must be 4 digits like \"2412\"")
+    let m = (ord(chars[0]) - 48) / 100
+    let p = (ord(chars[1]) - 48) / 10
+    let t = ((ord(chars[2]) - 48) * 10 + (ord(chars[3]) - 48)) / 100
+    let half = max(8, floor(points / 2))
+
+    // Upper surface: trailing edge (1) -> leading edge (0) using cosine spacing
+    let upper = stride(from: half, to: -1, by: -1).map { i in
+        let beta = (i / half) * 180deg
+        let x = 0.5 * (1 - cos(beta))
+        let yt = 5 * t * (0.2969 * sqrt(max(0, x)) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x)
+        let yc = (p > 0 && m > 0)
+            ? (x < p ? (m / (p * p)) * (2 * p * x - x * x) : (m / ((1 - p) * (1 - p))) * ((1 - 2 * p) + 2 * p * x - x * x))
+            : 0
+        return [x * chord, (yc + yt) * chord]
+    }
+    // Lower surface: leading edge (1/half) -> trailing edge (1)
+    let lower = stride(from: 1, to: half + 1, by: 1).map { i in
+        let beta = (i / half) * 180deg
+        let x = 0.5 * (1 - cos(beta))
+        let yt = 5 * t * (0.2969 * sqrt(max(0, x)) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x)
+        let yc = (p > 0 && m > 0)
+            ? (x < p ? (m / (p * p)) * (2 * p * x - x * x) : (m / ((1 - p) * (1 - p))) * ((1 - 2 * p) + 2 * p * x - x * x))
+            : 0
+        return [x * chord, (yc - yt) * chord]
+    }
+    Polygon(points: concat(upper, lower))
+}

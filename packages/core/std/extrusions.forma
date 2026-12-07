@@ -1,0 +1,171 @@
+// std/extrusions.forma — Aluminum T-slot / V-slot extrusions, brackets, T-nuts, caps, clips, and linear rail references.
+// Usage:  import "std/extrusions.forma" as ext
+
+func extrusionDims(size: String) -> List {
+    size == "2040" ? [20mm, 40mm, 20mm]
+        : size == "2060" ? [20mm, 60mm, 20mm]
+        : size == "2080" ? [20mm, 80mm, 20mm]
+        : size == "3030" ? [30mm, 30mm, 30mm]
+        : size == "4040" ? [40mm, 40mm, 40mm]
+        : [20mm, 20mm, 20mm]
+}
+
+// Single-cell T-slot 2D cross-section (20mm, 30mm, or 40mm base unit).
+component TSlotUnit2D(unit: Length = 20mm, vChamfer: Bool = false) {
+    let slotW = unit * 0.30
+    let innerW = unit * 0.54
+    let innerD = unit * 0.24
+    let boreD = unit * 0.25
+    Difference {
+        Rect(size: unit).fillet(r: unit * 0.06)
+        Circle(d: boreD)
+        for i in 0..<4 {
+            let a = i * 90deg
+            Union {
+                Rect(width: slotW, height: unit * 0.30).at(y: unit / 2 - unit * 0.14)
+                Rect(width: innerW, height: innerD).at(y: unit / 2 - unit * 0.22)
+                if vChamfer {
+                    Rect(size: slotW * 1.15).rotate(z: 45deg).at(y: unit / 2)
+                }
+            }.rotate(z: a)
+        }
+    }
+}
+
+// 3D aluminum T-slot extrusion profile ("2020", "2040", "3030", "4040") standing along +Z.
+component TSlotProfile(size: String = "2020", length: Length = 100mm) {
+    assert(length > 0mm, "TSlotProfile length must be positive")
+    let d = extrusionDims(size: size)
+    let w = d[0]
+    let h = d[1]
+    let unit = d[2]
+    let ny = max(1, round(h / unit))
+    Union {
+        for iy in 0..<ny {
+            let cy = -((ny - 1) * unit) / 2 + iy * unit
+            TSlotUnit2D(unit: unit, vChamfer: false).at(y: cy)
+        }
+    }.extrude(height: length)
+}
+
+// 3D OpenBuilds-style V-slot extrusion profile ("2020", "2040", "2060", "2080") with V-chamfered tracks.
+component VSlotProfile(size: String = "2020", length: Length = 100mm) {
+    assert(length > 0mm, "VSlotProfile length must be positive")
+    let d = extrusionDims(size: size)
+    let h = d[1]
+    let unit = d[2]
+    let ny = max(1, round(h / unit))
+    Union {
+        for iy in 0..<ny {
+            let cy = -((ny - 1) * unit) / 2 + iy * unit
+            TSlotUnit2D(unit: unit, vChamfer: true).at(y: cy)
+        }
+    }.extrude(height: length)
+}
+
+// Lightweight reference envelope for an extrusion profile (use with .layer(.reference)).
+component ExtrusionRef(size: String = "2020", length: Length = 100mm) {
+    assert(length > 0mm, "ExtrusionRef length must be positive")
+    let d = extrusionDims(size: size)
+    Box(width: d[0], depth: d[1], height: length).chamfer(1mm, edges: .vertical)
+}
+
+// 90-degree extrusion corner bracket with optional reinforcing side gussets and mounting bolt holes.
+component CornerBracket(size: Length = 20mm, gusset: Bool = true) {
+    assert(size >= 15mm, "CornerBracket size must be at least 15mm")
+    let wall = size * 0.22
+    let holeD = size >= 30mm ? 6.4mm : 5.4mm
+    let armL = size
+    Difference {
+        Union {
+            // Horizontal leg (+X) and vertical leg (+Z)
+            Box(width: armL, depth: size - 2mm, height: wall).at(x: armL / 2)
+            Box(width: wall, depth: size - 2mm, height: armL).at(x: wall / 2)
+            if gusset {
+                let gPoly = Polygon(points: [[wall, wall], [armL, wall], [wall, armL]])
+                for sy in [-1, 1] {
+                    gPoly.extrude(height: 2.4mm, center: true)
+                        .rotate(x: 90deg)
+                        .at(y: sy * ((size - 2mm) / 2 - 1.2mm))
+                }
+            }
+        }
+        // Bolt holes on both legs
+        Cylinder(d: holeD, h: wall + 4mm).at(x: armL * 0.62, z: -2mm)
+        Cylinder(d: holeD, h: wall + 4mm).rotate(y: 90deg).at(x: -2mm, z: armL * 0.62)
+    }
+}
+
+// 3D-printable drop-in T-nut with a captured hex nut pocket (profile: 20 or 30, thread: "M3" | "M4" | "M5").
+component DropInTNut(profile: Number = 20, thread: String = "M4") {
+    let is30 = (profile >= 30)
+    let baseW = is30 ? 14mm : 10.2mm
+    let neckW = is30 ? 7.6mm : 5.6mm
+    let len = is30 ? 18mm : 14mm
+    let baseH = is30 ? 4.2mm : 3.2mm
+    let neckH = is30 ? 2.4mm : 1.8mm
+    let boreD = thread == "M3" ? 3.3mm : thread == "M5" ? 5.3mm : 4.3mm
+    let nutAF = thread == "M3" ? 5.7mm : thread == "M5" ? 8.3mm : 7.3mm
+    let nutH = thread == "M3" ? 2.5mm : thread == "M5" ? 4.0mm : 3.2mm
+    Difference {
+        Union {
+            Box(width: len, depth: baseW, height: baseH).chamfer(0.6mm, edges: .bottom)
+            Box(width: len, depth: neckW, height: neckH).at(z: baseH)
+        }
+        Cylinder(d: boreD, h: baseH + neckH + 4mm).at(z: -1mm)
+        Polygon(sides: 6, d: nutAF / cos(30deg)).extrude(height: nutH + 0.5mm).at(z: -0.2mm)
+    }
+}
+
+// Snap-in end cap for aluminum extrusions ("2020", "2040", "3030", "4040").
+component EndCap(size: String = "2020") {
+    let d = extrusionDims(size: size)
+    let w = d[0]
+    let h = d[1]
+    let unit = d[2]
+    let ny = max(1, round(h / unit))
+    let pinD = unit * 0.24
+    Union {
+        Box(width: w, depth: h, height: 3mm).fillet(r: 1.5mm, edges: .vertical).chamfer(0.6mm, edges: .top)
+        for iy in 0..<ny {
+            let cy = -((ny - 1) * unit) / 2 + iy * unit
+            Cylinder(d: pinD, h: 7mm).chamfer(0.6mm, edges: .bottom).at(y: cy, z: -7mm)
+        }
+    }
+}
+
+// Twist-in cable retention clip for routing wires inside a 20mm or 30mm extrusion slot.
+component SlotCableClip(profile: Number = 20) {
+    let is30 = (profile >= 30)
+    let slotW = is30 ? 7.6mm : 5.6mm
+    let tabL = is30 ? 13mm : 9.8mm
+    let capW = is30 ? 18mm : 14mm
+    Union {
+        // Twist-in T-tab
+        Box(width: tabL, depth: slotW, height: 2.2mm).at(z: -4.2mm)
+        Box(width: slotW, depth: slotW, height: 2.2mm).at(z: -2.0mm)
+        // Curved C-clip retainer on top
+        Difference {
+            Box(width: capW, depth: 10mm, height: 9mm).fillet(r: 2mm, edges: .vertical)
+            Cylinder(d: is30 ? 9mm : 6.5mm, h: 12mm, center: true).rotate(x: 90deg).at(z: 5.5mm)
+            Box(width: is30 ? 5mm : 3.5mm, depth: 12mm, height: 5mm).at(z: 7mm)
+        }
+    }
+}
+
+// Linear guide rail + carriage block reference model ("MGN9" | "MGN12" | "MGN15", carriage: "C" | "H").
+component LinearRailRef(type: String = "MGN12", length: Length = 150mm, carriage: String = "H") {
+    assert(length >= 40mm, "LinearRailRef length must be at least 40mm")
+    let railW = type == "MGN9" ? 9mm : type == "MGN15" ? 15mm : 12mm
+    let railH = type == "MGN9" ? 6.5mm : type == "MGN15" ? 10mm : 8mm
+    let carW  = type == "MGN9" ? 20mm : type == "MGN15" ? 32mm : 27mm
+    let carH  = type == "MGN9" ? 8mm : type == "MGN15" ? 12mm : 10mm
+    let carL  = (type == "MGN9" ? (carriage == "H" ? 39.9mm : 28.9mm)
+               : type == "MGN15" ? (carriage == "H" ? 58.8mm : 42.1mm)
+               : (carriage == "H" ? 45.4mm : 34.7mm))
+    let totalH = type == "MGN9" ? 10mm : type == "MGN15" ? 16mm : 13mm
+    Union {
+        Box(width: length, depth: railW, height: railH).color("#b0b8c0")
+        Box(width: carL, depth: carW, height: carH).at(z: totalH - carH).color("#2e7d32")
+    }
+}

@@ -1,0 +1,147 @@
+// std/cable_management.forma — Drag chain links, cable combs, snap clips, desk grommets, and cable spools.
+// Usage:  import "std/cable_management.forma" as cab
+
+// Articulating CNC / 3D-printer drag chain link with side pivot pins and snap crossbar.
+component DragChainLink(
+    innerWidth: Length = 15mm,
+    innerHeight: Length = 10mm,
+    bendRadius: Length = 28mm,
+    pitch: Length = 18mm
+) {
+    assert(innerWidth >= 8mm && innerHeight >= 6mm && pitch >= 10mm && bendRadius >= 15mm, "DragChainLink parameters invalid")
+    let wall = 2.0mm
+    let outerW = innerWidth + 2 * wall
+    let outerH = innerHeight + 2 * wall
+    let linkL = pitch + 8mm
+    Difference {
+        Union {
+            // Left & right side plates
+            for sy in [-1, 1] {
+                Hull {
+                    Cylinder(d: outerH, h: wall, center: true).rotate(x: 90deg).at(x: -pitch / 2, y: sy * (outerW / 2 - wall / 2), z: outerH / 2)
+                    Cylinder(d: outerH, h: wall, center: true).rotate(x: 90deg).at(x: pitch / 2, y: sy * (outerW / 2 - wall / 2), z: outerH / 2)
+                }
+                // Front outward pivot pin at +X
+                Cylinder(d: 3.4mm, h: wall + 1.6mm, center: true)
+                    .rotate(x: 90deg)
+                    .at(x: pitch / 2, y: sy * (outerW / 2 + 0.4mm), z: outerH / 2)
+            }
+            // Bottom & top crossbars
+            Box(width: pitch * 0.55, depth: outerW, height: wall).at(z: 0mm)
+            Box(width: pitch * 0.45, depth: outerW, height: wall).at(z: outerH - wall)
+        }
+        // Rear pivot pin holes at -X
+        Cylinder(d: 3.8mm, h: outerW + 4mm, center: true)
+            .rotate(x: 90deg)
+            .at(x: -pitch / 2, z: outerH / 2)
+    }
+}
+
+// Mounting end-connector block for a drag chain (bolts to frame or moving carriage).
+component DragChainEnd(innerWidth: Length = 15mm, innerHeight: Length = 10mm) {
+    let wall = 2.0mm
+    let outerW = innerWidth + 2 * wall
+    let outerH = innerHeight + 2 * wall
+    Difference {
+        Union {
+            Box(width: 14mm, depth: outerW + 10mm, height: 3.5mm)
+            for sy in [-1, 1] {
+                Box(width: 14mm, depth: wall, height: outerH).at(y: sy * (outerW / 2 - wall / 2))
+            }
+        }
+        Cylinder(d: 3.8mm, h: outerW + 4mm, center: true).rotate(x: 90deg).at(x: 3mm, z: outerH / 2)
+        for sy in [-1, 1] {
+            Cylinder(d: 3.4mm, h: 6mm).at(x: -2mm, y: sy * (outerW / 2 + 2.5mm), z: -1mm)
+        }
+    }
+}
+
+// Parallel wire / harness separator comb (1 or 2 rows of snap-in wire slots).
+component CableComb(wireDiameter: Length = 3mm, count: Number = 6, rows: Number = 1) {
+    assert(wireDiameter >= 1.5mm && count >= 2 && (rows == 1 || rows == 2), "CableComb parameters invalid")
+    let pitch = wireDiameter + 1.8mm
+    let totalW = count * pitch + 4mm
+    let totalH = rows * pitch + 4mm
+    let thick = 4mm
+    Difference {
+        Box(width: totalW, depth: thick, height: totalH).fillet(r: 1.5mm, edges: .y)
+        for r in 0..<rows {
+            let cz = 2mm + (r + 0.5) * pitch
+            for i in 0..<count {
+                let cx = -((count - 1) * pitch) / 2 + i * pitch
+                Cylinder(d: wireDiameter + 0.2mm, h: thick + 2mm, center: true).rotate(x: 90deg).at(x: cx, z: cz)
+                // Snap-in opening slot
+                let openZ = (r == 0 && rows == 2) ? (cz - wireDiameter * 0.7) : (cz + wireDiameter * 0.7)
+                Box(width: wireDiameter * 0.72, depth: thick + 2mm, height: wireDiameter).at(x: cx, z: openZ - wireDiameter / 2)
+            }
+        }
+    }
+}
+
+// Snap-in wall or DIN-rail cable clip (mount: "screw" | "adhesive" | "din").
+component SnapCableClip(cableDiameter: Length = 6mm, mount: String = "screw") {
+    assert(cableDiameter >= 2.5mm, "SnapCableClip cableDiameter must be at least 2.5mm")
+    let wall = 2.2mm
+    let outerD = cableDiameter + 2 * wall
+    let baseW = mount == "screw" ? (outerD + 14mm) : outerD + 6mm
+    Difference {
+        Union {
+            Box(width: baseW, depth: 12mm, height: 3mm).fillet(r: 1.5mm, edges: .vertical)
+            Cylinder(d: outerD, h: 12mm, center: true).rotate(x: 90deg).at(z: 3mm + outerD / 2 - 1mm)
+        }
+        Cylinder(d: cableDiameter + 0.3mm, h: 14mm, center: true).rotate(x: 90deg).at(z: 3mm + outerD / 2 - 1mm)
+        // Top snap-in entry gap
+        Box(width: cableDiameter * 0.72, depth: 14mm, height: outerD).at(z: 3mm + outerD / 2)
+        if mount == "screw" {
+            for sx in [-1, 1] {
+                Cylinder(d: 3.4mm, h: 6mm).at(x: sx * (baseW / 2 - 4mm), z: -1mm)
+            }
+        }
+    }
+}
+
+// Desk cable pass-through grommet sleeve with removable slotted top flange.
+component DeskGrommet(holeDiameter: Length = 60mm, boardThickness: Length = 18mm, brushSlot: Bool = true) {
+    assert(holeDiameter >= 25mm && boardThickness >= 6mm, "DeskGrommet dimensions invalid")
+    let wall = 2.4mm
+    let flangeD = holeDiameter + 14mm
+    Difference {
+        Union {
+            // Top rim flange
+            Cylinder(d: flangeD, h: 3mm).chamfer(0.8mm, edges: .top)
+            // Cylindrical bore sleeve extending down into desk
+            Cylinder(d: holeDiameter - 0.4mm, h: boardThickness).at(z: -boardThickness)
+        }
+        // Main inner cable passage
+        Cylinder(d: holeDiameter - 2 * wall, h: boardThickness + 2mm).at(z: -boardThickness - 1mm)
+        if brushSlot {
+            // D-shaped cable pass-through opening in the top cover
+            Box(width: holeDiameter * 0.65, depth: holeDiameter * 0.36, height: 6mm)
+                .at(y: -holeDiameter * 0.14, z: -1mm)
+        } else {
+            Cylinder(d: holeDiameter - 2 * wall, h: 6mm).at(z: -1mm)
+        }
+    }
+}
+
+// Reusable filament/wire/solder cable spool with flanged sides and weight-saving cutouts.
+component CableSpool(diameter: Length = 60mm, width: Length = 20mm, centerHole: Length = 15mm) {
+    assert(diameter > centerHole + 16mm && width >= 8mm, "CableSpool dimensions invalid")
+    let flangeT = 2.5mm
+    let hubD = centerHole + 8mm
+    Difference {
+        Union {
+            Cylinder(d: diameter, h: flangeT).chamfer(0.5mm, edges: .bottom)
+            Cylinder(d: hubD, h: width)
+            Cylinder(d: diameter, h: flangeT).chamfer(0.5mm, edges: .top).at(z: width - flangeT)
+        }
+        Cylinder(d: centerHole, h: width + 2mm).at(z: -1mm)
+        // 6 lightening / wire-tie holes through both flanges
+        for i in 0..<6 {
+            let a = i * 60deg
+            let r = (diameter / 2 + hubD / 2) / 2
+            Cylinder(d: max(4mm, (diameter - hubD) * 0.22), h: width + 2mm)
+                .at(x: r * cos(a), y: r * sin(a), z: -1mm)
+        }
+    }
+}

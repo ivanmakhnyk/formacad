@@ -1,0 +1,109 @@
+// std/audio.forma — DIY speaker cutouts, protective grilles, flared bass-reflex ports, and acoustic baffles.
+// Usage:  import "std/audio.forma" as aud
+
+// Speaker driver cutout with optional recessed flange ring and mounting screw holes (inchSize: 2 | 2.5 | 3 | 4).
+component SpeakerCutout(inchSize: Number = 3, mountingHoles: Number = 4, recessed: Bool = true) {
+    assert(inchSize >= 1.5 && mountingHoles >= 3, "SpeakerCutout parameters invalid")
+    let nominal = inchSize * 25.4mm
+    let cutD = nominal * 0.90
+    let flangeD = nominal * 1.12
+    let bcd = nominal * 1.02
+    let wall = 12mm
+    Union {
+        Cylinder(d: cutD, h: wall + 2mm, center: true)
+        if recessed {
+            Cylinder(d: flangeD, h: 3.5mm).at(z: wall / 2 - 3.0mm)
+        }
+        for i in 0..<mountingHoles {
+            let a = i * (360deg / mountingHoles) + 45deg
+            Cylinder(d: 3.4mm, h: wall + 2mm, center: true)
+                .at(x: (bcd / 2) * cos(a), y: (bcd / 2) * sin(a))
+        }
+    }
+}
+
+// Protective circular speaker grille (pattern: "hex" | "radial" | "slotted") with perimeter frame.
+component SpeakerGrille(diameter: Length = 80mm, pattern: String = "hex", frameHeight: Length = 5mm) {
+    assert(diameter >= 30mm && frameHeight >= 2mm, "SpeakerGrille dimensions invalid")
+    let rim = 5mm
+    let innerD = diameter - 2 * rim
+    let webH = 2.2mm
+    Difference {
+        Cylinder(d: diameter, h: frameHeight).chamfer(1mm, edges: .top)
+        // Hollow rear recess up to grille face
+        Cylinder(d: innerD, h: frameHeight - webH + 1mm).at(z: -1mm)
+        if pattern == "radial" {
+            for r in stride(from: 10mm, to: innerD / 2 - 3mm, by: 8mm) {
+                for i in 0..<8 {
+                    let a = i * 45deg
+                    Box(width: 4.5mm, depth: r * 0.55, height: frameHeight + 2mm)
+                        .rotate(z: a)
+                        .at(x: r * cos(a), y: r * sin(a), z: -1mm)
+                }
+            }
+        } else if pattern == "slotted" {
+            for y in stride(from: -innerD / 2 + 6mm, to: innerD / 2 - 5mm, by: 7mm) {
+                let halfL = sqrt(max(4mm * 1mm, (innerD / 2 - 3mm) * (innerD / 2 - 3mm) - y * y))
+                Box(width: halfL * 1.9, depth: 3.6mm, height: frameHeight + 2mm).at(y: y, z: -1mm)
+            }
+        } else {
+            // Hexagonal acoustic perforation grid
+            let step = 9mm
+            let lim = floor(innerD / (2 * step))
+            for ix in -lim...lim {
+                for iy in -lim...lim {
+                    let cx = ix * step * 0.866
+                    let cy = iy * step + ((ix % 2 != 0) ? step / 2 : 0mm)
+                    if sqrt(cx * cx + cy * cy) < innerD / 2 - 4mm {
+                        Polygon(sides: 6, d: 6.8mm).extrude(height: frameHeight + 2mm).at(x: cx, y: cy, z: -1mm)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Flared bass-reflex port tube with smooth aerodynamic entrance & exit flares (reduces chuffing noise).
+component BassReflexPort(innerDiameter: Length = 35mm, length: Length = 70mm, flareRadius: Length = 8mm) {
+    assert(innerDiameter >= 15mm && length > 2 * flareRadius + 4mm && flareRadius >= 2mm, "BassReflexPort dimensions invalid")
+    let wall = 2.6mm
+    let rIn = innerDiameter / 2
+    let rOut = rIn + wall
+    let segs = 8
+    // Build smooth 2D revolved wall cross-section (inner flared curve + outer straight/flared contour)
+    let botFlare = stride(from: 0, to: segs + 1, by: 1).map { i in
+        let a = 90deg + (i / segs) * 90deg
+        return [rIn + flareRadius + flareRadius * cos(a), flareRadius - flareRadius * sin(a)]
+    }
+    let topFlare = stride(from: 0, to: segs + 1, by: 1).map { i in
+        let a = 180deg + (i / segs) * 90deg
+        return [rIn + flareRadius + flareRadius * cos(a), length - flareRadius - flareRadius * sin(a)]
+    }
+    let outerWall = [
+        [rIn + flareRadius + wall, length],
+        [rOut, length - flareRadius],
+        [rOut, flareRadius],
+        [rIn + flareRadius + wall, 0mm]
+    ]
+    Polygon(points: concat(concat(botFlare, topFlare), outerWall)).revolve()
+}
+
+// Perforated internal acoustic baffle panel for damping standing waves inside speaker enclosures.
+component AcousticBaffle(width: Length = 120mm, height: Length = 120mm, holeRatio: Number = 0.3) {
+    assert(width >= 40mm && height >= 40mm && holeRatio > 0.05 && holeRatio < 0.75, "AcousticBaffle parameters invalid")
+    let thick = 5mm
+    let pitch = 20mm
+    let holeD = sqrt((4 * holeRatio * pitch * pitch) / pi)
+    let nx = max(1, floor((width - 20mm) / pitch))
+    let ny = max(1, floor((height - 20mm) / pitch))
+    Difference {
+        Box(width: width, depth: height, height: thick)
+        for ix in 0..<nx {
+            for iy in 0..<ny {
+                let cx = -((nx - 1) * pitch) / 2 + ix * pitch
+                let cy = -((ny - 1) * pitch) / 2 + iy * pitch
+                Cylinder(d: holeD, h: thick + 2mm).at(x: cx, y: cy, z: -1mm)
+            }
+        }
+    }
+}

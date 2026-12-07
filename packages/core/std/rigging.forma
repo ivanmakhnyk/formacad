@@ -1,0 +1,166 @@
+// std/rigging.forma — Camera & studio rigging: Arca-Swiss plates/clamps, cold shoes, GoPro mounts, and pipe clamps.
+// Usage:  import "std/rigging.forma" as rig
+
+// Standard 38mm Arca-Swiss quick-release dovetail plate with 45-degree bevels, 1/4"-20 slot, and safety-stop holes.
+component ArcaSwissPlate(length: Length = 50mm, safetyScrews: Bool = true, slot: Bool = true) {
+    assert(length >= 30mm, "ArcaSwissPlate length must be at least 30mm")
+    let topW = 38mm
+    let h = 10mm
+    let dovetailH = 5mm
+    let profile = Polygon(points: [
+        [-topW / 2, 0mm],
+        [topW / 2, 0mm],
+        [topW / 2 - dovetailH, dovetailH],
+        [topW / 2 - dovetailH, h],
+        [-topW / 2 + dovetailH, h],
+        [-topW / 2 + dovetailH, dovetailH]
+    ])
+    Difference {
+        profile.extrude(height: length, center: true).rotate(x: 90deg).rotate(z: 90deg)
+        // Center 1/4"-20 mounting slot (or single hole)
+        if slot {
+            let span = max(8mm, length - 24mm)
+            Hull {
+                Cylinder(d: 6.6mm, h: h + 2mm).at(x: -span / 2, z: -1mm)
+                Cylinder(d: 6.6mm, h: h + 2mm).at(x: span / 2, z: -1mm)
+            }
+            Hull {
+                Cylinder(d: 12mm, h: 4mm).at(x: -span / 2, z: -0.5mm)
+                Cylinder(d: 12mm, h: 4mm).at(x: span / 2, z: -0.5mm)
+            }
+        } else {
+            Cylinder(d: 6.6mm, h: h + 2mm).at(z: -1mm)
+        }
+        // M3 safety-stop screw holes near ends
+        if safetyScrews {
+            for sx in [-1, 1] {
+                Cylinder(d: 2.8mm, h: 6mm).at(x: sx * (length / 2 - 5mm), y: 11mm, z: -0.5mm)
+            }
+        }
+    }
+}
+
+// Arca-Swiss quick-release dovetail clamp body with side clamping knob boss.
+component ArcaSwissClamp(length: Length = 40mm, knobSide: String = "right") {
+    assert(length >= 25mm, "ArcaSwissClamp length must be at least 25mm")
+    let outerW = 52mm
+    let h = 14mm
+    let sideSign = knobSide == "left" ? -1 : 1
+    let jawCut = Polygon(points: [
+        [-19.2mm, 6mm],
+        [19.2mm, 6mm],
+        [14.2mm, 11mm],
+        [14.2mm, 16mm],
+        [-14.2mm, 16mm],
+        [-14.2mm, 11mm]
+    ])
+    Difference {
+        Union {
+            Box(width: length, depth: outerW, height: h).fillet(r: 2.5mm, edges: .vertical)
+            // Side clamping screw boss
+            Cylinder(d: 11mm, h: 10mm)
+                .rotate(x: -90deg * sideSign)
+                .at(y: sideSign * (outerW / 2), z: h / 2)
+        }
+        jawCut.extrude(height: length + 2mm, center: true).rotate(x: 90deg).rotate(z: 90deg)
+        // Center 3/8"-16 tripod mounting bore
+        Cylinder(d: 9.6mm, h: 8mm).at(z: -1mm)
+        // Clamping screw bore
+        Cylinder(d: 5.2mm, h: 24mm, center: true)
+            .rotate(x: 90deg)
+            .at(y: sideSign * (outerW / 2), z: h / 2)
+    }
+}
+
+// ISO 518 camera cold-shoe mount (type: "male" foot or "female" receiver with optional rear lock stop).
+component ColdShoeMount(type: String = "female", lockPin: Bool = true) {
+    if type == "male" {
+        Union {
+            Box(width: 18.2mm, depth: 18.2mm, height: 2.0mm).chamfer(0.3mm, edges: .top)
+            Box(width: 12.0mm, depth: 12.0mm, height: 3.5mm).at(z: 2.0mm)
+        }
+    } else {
+        Difference {
+            Box(width: 24mm, depth: 22mm, height: 7.5mm).fillet(r: 1.5mm, edges: .vertical)
+            // Internal 18.6mm shoe pocket
+            Box(width: 18.6mm, depth: lockPin ? 20mm : 24mm, height: 2.6mm)
+                .at(y: lockPin ? -2mm : 0mm, z: 2.5mm)
+            // Top 12.6mm neck opening
+            Box(width: 12.6mm, depth: lockPin ? 20mm : 24mm, height: 5mm)
+                .at(y: lockPin ? -2mm : 0mm, z: 4.5mm)
+            // Base 1/4"-20 mounting hole
+            Cylinder(d: 6.5mm, h: 4mm).at(z: -0.5mm)
+        }
+    }
+}
+
+// Standard GoPro-compatible action-camera fin mount (fins: 2 or 3) with integrated M5 hex nut trap.
+component ActionCamMount(fins: Number = 3, nutTrap: String = "M5") {
+    assert(fins == 2 || fins == 3, "ActionCamMount supports 2 or 3 fins")
+    let finT = 3.0mm
+    let pitch = 6.2mm
+    let finH = 15mm
+    let totalW = (fins - 1) * pitch + finT
+    let hasNut = (fins == 3 && nutTrap == "M5")
+    Difference {
+        Union {
+            // Base flange
+            Box(width: totalW + (hasNut ? 8mm : 4mm), depth: 18mm, height: 3.5mm)
+                .fillet(r: 2mm, edges: .vertical)
+            // Upright mounting fins
+            for i in 0..<fins {
+                let fx = -((fins - 1) * pitch) / 2 + i * pitch
+                Hull {
+                    Box(width: finT, depth: 15mm, height: 2mm).at(x: fx, z: 3mm)
+                    Cylinder(d: 15mm, h: finT, center: true).rotate(y: 90deg).at(x: fx, z: 3.5mm + finH - 7.5mm)
+                }
+            }
+            if hasNut {
+                Cylinder(d: 13mm, h: 5mm).rotate(y: 90deg).at(x: totalW / 2, z: 3.5mm + finH - 7.5mm)
+            }
+        }
+        // M5 thumbscrew bore
+        Cylinder(d: 5.3mm, h: totalW + 20mm, center: true)
+            .rotate(y: 90deg)
+            .at(z: 3.5mm + finH - 7.5mm)
+        // Captured M5 hex nut pocket
+        if hasNut {
+            Polygon(sides: 6, d: 8.3mm / cos(30deg))
+                .extrude(height: 5mm)
+                .rotate(y: 90deg)
+                .at(x: totalW / 2 + 1.5mm, z: 3.5mm + finH - 7.5mm)
+        }
+    }
+}
+
+// Split tube / light-stand pipe clamp with flat accessory mounting pad.
+component PipeClamp(pipeDiameter: Length = 25mm, width: Length = 20mm, boltSize: Number = 4) {
+    assert(pipeDiameter >= 10mm && width >= 10mm, "PipeClamp dimensions invalid")
+    let wall = 4.5mm
+    let outerD = pipeDiameter + 2 * wall
+    let earSpan = outerD + 16mm
+    let boltD = boltSize * 1mm + 0.4mm
+    Difference {
+        Union {
+            Cylinder(d: outerD, h: width)
+            // Clamping ears along X
+            Box(width: earSpan, depth: 12mm, height: width).fillet(r: 2mm, edges: .vertical)
+            // Top accessory pad on +Y
+            Box(width: 22mm, depth: 8mm, height: width).at(y: outerD / 2 + 2mm)
+        }
+        // Pipe bore
+        Cylinder(d: pipeDiameter + 0.3mm, h: width + 2mm).at(z: -1mm)
+        // Split gap along X
+        Box(width: earSpan + 4mm, depth: 2.5mm, height: width + 2mm).at(z: -1mm)
+        // Clamping bolt holes on both ears
+        for sx in [-1, 1] {
+            Cylinder(d: boltD, h: 16mm, center: true)
+                .rotate(x: 90deg)
+                .at(x: sx * (outerD / 2 + 4.5mm), z: width / 2)
+        }
+        // 1/4"-20 accessory mount bore on +Y pad
+        Cylinder(d: 6.5mm, h: 12mm, center: true)
+            .rotate(x: 90deg)
+            .at(y: outerD / 2 + 3mm, z: width / 2)
+    }
+}
