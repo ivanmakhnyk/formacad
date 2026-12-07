@@ -555,6 +555,23 @@ ${code(lib.demo)}
   const ROBO_DIR = path.join(ROOT, 'libraries', 'robotics');
   const catalog = JSON.parse(read('libraries/robotics/catalog.json'));
 
+  // Copy robotics .forma library files into site-dist/ so Playground (?robotics=...) can import them live
+  const roboFiles = [];
+  (function walkRobo(dir, relBase) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (ent.name === 'examples') continue;
+      const abs = path.join(dir, ent.name);
+      const rel = relBase ? `${relBase}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) walkRobo(abs, rel);
+      else if (ent.name.endsWith('.forma')) {
+        const siteRel = `libraries/robotics/${rel}`;
+        write(siteRel, fs.readFileSync(abs));
+        roboFiles.push(siteRel);
+      }
+    }
+  })(ROBO_DIR, '');
+  write('libraries/robotics/files.json', JSON.stringify(roboFiles));
+
   const renderRoboticsPng = (source, absFile, outRel) => {
     const built = core.build({ host: diskHost, file: absFile.replace(/\\/g, '/'), source, quality: 'draft' });
     if (!built.report.ok || !built.polys) {
@@ -582,7 +599,11 @@ ${code(lib.demo)}
 
   for (const r of FEATURED_ROBOTS) {
     const abs = path.join(ROBO_DIR, r.file);
-    renderRoboticsPng(fs.readFileSync(abs, 'utf8'), abs, `images/robotics/${r.id}.png`);
+    const raw = fs.readFileSync(abs, 'utf8');
+    renderRoboticsPng(raw, abs, `images/robotics/${r.id}.png`);
+    // Rewrite relative "../" imports to "libraries/robotics/" for the root-level Playground project
+    const playSrc = raw.replace(/import "\.\.\//g, 'import "libraries/robotics/');
+    write(`libraries/robotics/demos/${r.id}.forma`, playSrc);
   }
 
   const ROBO_CATEGORIES = [
@@ -715,15 +736,17 @@ pt.PanTiltSG90(mode: .printable).at(x: 80mm, y: 0mm, z: 0mm)`,
 
   for (const cat of ROBO_CATEGORIES) {
     renderRoboticsPng(cat.demo, path.join(ROBO_DIR, `__cat_${cat.id}.forma`), `images/robotics/cat_${cat.id}.png`);
+    const playDemo = cat.demo.replace(/import "\.\//g, 'import "libraries/robotics/');
+    write(`libraries/robotics/demos/${cat.id}.forma`, playDemo + '\n');
   }
 
   const featuredCards = `<div class="robotics-featured">${FEATURED_ROBOTS.map((r) => `<div class="item">
-  <a class="thumb" href="${REPO}/blob/main/libraries/robotics/${r.file}"><img src="images/robotics/${r.id}.png" alt="${escapeHtml(r.title)} preview" loading="lazy"></a>
+  <a class="thumb" href="play.html?robotics=${r.id}"><img src="images/robotics/${r.id}.png" alt="${escapeHtml(r.title)} preview" loading="lazy"></a>
   <div class="meta">
-    <h3><a href="${REPO}/blob/main/libraries/robotics/${r.file}">${escapeHtml(r.title)}</a><span class="badge">${escapeHtml(r.badge)}</span></h3>
+    <h3><a href="play.html?robotics=${r.id}">${escapeHtml(r.title)}</a><span class="badge">${escapeHtml(r.badge)}</span></h3>
     <p>${escapeHtml(r.desc)}</p>
     <div class="card-actions">
-      <a href="${REPO}/blob/main/libraries/robotics/${r.file}">Source on GitHub →</a>
+      <a href="play.html?robotics=${r.id}">Playground →</a>
     </div>
   </div>
 </div>`).join('')}</div>`;
@@ -732,14 +755,14 @@ pt.PanTiltSG90(mode: .printable).at(x: 80mm, y: 0mm, z: 0mm)`,
     const parts = catalog.parts.filter((p) => p.category === cat.prefix || p.category.startsWith(cat.prefix));
     const searchBlob = [cat.title, cat.desc, ...parts.flatMap((p) => [p.id, p.component, ...(p.tags ?? [])])].join(' ').toLowerCase();
     return `<div class="item" data-search="${escapeHtml(searchBlob)}">
-  <a class="thumb" href="#cat-${cat.id}"><img src="images/robotics/cat_${cat.id}.png" alt="${escapeHtml(cat.title)} preview" loading="lazy"></a>
+  <a class="thumb" href="play.html?robotics=${cat.id}"><img src="images/robotics/cat_${cat.id}.png" alt="${escapeHtml(cat.title)} preview" loading="lazy"></a>
   <div class="meta">
     <h3><a href="#cat-${cat.id}">${escapeHtml(cat.title)}</a><span class="badge">${parts.length} modules</span></h3>
     <p>${escapeHtml(cat.desc)}</p>
     <div class="part-tags">${parts.map((p) => `<span class="part-tag">${escapeHtml(p.component)}</span>`).join('')}</div>
     <div class="card-actions">
       <a href="#cat-${cat.id}">Module table →</a>
-      <a href="${REPO}/tree/main/libraries/robotics/${cat.id}">Files on GitHub →</a>
+      <a href="play.html?robotics=${cat.id}">Playground →</a>
     </div>
   </div>
 </div>`;
