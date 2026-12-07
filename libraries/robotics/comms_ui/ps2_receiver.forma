@@ -1,0 +1,37 @@
+// comms_ui/ps2_receiver.forma — Wireless PlayStation 2 (PS2) gamepad receiver + breakout adapter.
+// Origin: centered in X/Y, bottom at Z = 0, connector side on -X.
+import "../_core/types.forma" as T
+
+struct PS2ReceiverSpec {
+    width: Length = 42.0mm
+    depth: Length = 24.0mm
+    height: Length = 12.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 14, com_mm: [0mm, 0mm, 6mm], material: "abs", friction: 0.4)
+
+    func mountHoles() -> List {
+        []
+    }
+}
+
+let ps2Receiver = PS2ReceiverSpec()
+
+component PS2Receiver(spec: PS2ReceiverSpec = ps2Receiver, mode: Enum = .visual, clearance: Length = 0.4mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.height)
+    } else if mode == .cutout {
+        Box(
+            width: spec.width + 2 * clearance,
+            depth: spec.depth + 2 * clearance,
+            height: spec.height + 2 * clearance
+        )
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.height)
+                .fillet(r: 2mm, edges: .vertical)
+                .color("#262a2e")
+            // Status LEDs on top
+            Cylinder(d: 3mm, h: 1.5mm).at(x: 8mm, y: -4mm, z: spec.height).color("#e53935")
+            Cylinder(d: 3mm, h: 1.5mm).at(x: 8mm, y: 4mm, z: spec.height).color("#43a047")
+        }.layer(.reference)
+    }
+}

@@ -1,0 +1,44 @@
+// sensors/tcrt5000.forma — TCRT5000 infrared line-following / reflective obstacle sensor module (32 x 14 mm).
+// Origin: centered in X/Y, bottom of PCB at Z = 0, IR emitter/receiver protrude along +X.
+import "../_core/types.forma" as T
+
+struct TCRT5000Spec {
+    width: Length = 32.0mm
+    depth: Length = 14.0mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 8.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 4, com_mm: [0mm, 0mm, 3mm], material: "pcb", friction: 0.45)
+
+    func senseDir() -> Anchor {
+        T.Anchor(name: "sense_dir", pos: [width / 2 + 7mm, 0mm, pcbH + 2.5mm], dir: [1, 0, 0])
+    }
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [-3mm, 0mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let tcrt5000 = TCRT5000Spec()
+
+component TCRT5000(spec: TCRT5000Spec = tcrt5000, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.width + 7mm, depth: spec.depth, height: spec.totalH).at(x: 3.5mm)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+            Box(width: 12mm, depth: 11mm, height: 8mm).at(x: spec.width / 2 + 3mm)
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
+            // Blue trimpot
+            Box(width: 7mm, depth: 7mm, height: 6mm).at(x: 4mm, z: spec.pcbH).color("#1e88e5")
+            // Black TCRT5000 IR housing protruding on +X
+            Box(width: 10.2mm, depth: 5.8mm, height: 7.0mm).at(x: spec.width / 2 + 3mm, z: spec.pcbH - 1mm).color("#22262a")
+        }.layer(.reference)
+    }
+}

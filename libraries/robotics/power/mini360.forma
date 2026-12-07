@@ -1,0 +1,35 @@
+// power/mini360.forma — Mini360 (MP2307) ultra-compact adjustable buck DC-DC converter (17 x 11 mm, 1.8A).
+// Origin: centered in X/Y, bottom of PCB at Z = 0.
+import "../_core/types.forma" as T
+
+struct Mini360Spec {
+    width: Length = 17.0mm
+    depth: Length = 11.0mm
+    pcbH: Length = 1.2mm
+    totalH: Length = 4.2mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 1.5, com_mm: [0mm, 0mm, 2mm], material: "pcb", friction: 0.45)
+
+    func mountHoles() -> List {
+        []
+    }
+}
+
+let mini360 = Mini360Spec()
+
+component Mini360(spec: Mini360Spec = mini360, mode: Enum = .visual, clearance: Length = 0.3mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Box(
+            width: spec.width + 2 * clearance,
+            depth: spec.depth + 2 * clearance,
+            height: spec.totalH + 2mm
+        )
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#2e7d32")
+            Box(width: 5mm, depth: 5mm, height: 2.5mm).at(x: 2mm, z: spec.pcbH).color("#37474f")
+            Cylinder(d: 3.5mm, h: 1.8mm).at(x: -4mm, z: spec.pcbH).color("#cfd8dc")
+        }.layer(.reference)
+    }
+}

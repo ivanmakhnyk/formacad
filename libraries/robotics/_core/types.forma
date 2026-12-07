@@ -1,0 +1,58 @@
+// _core/types.forma — Shared metadata, anchor, mounting, and physics structs for the Forma Robotics Library.
+// Usage: import "../../_core/types.forma" as T
+
+// Named attachment point or axis in a part's local coordinate frame.
+struct Anchor {
+    name: String = "origin"
+    pos: List = [0mm, 0mm, 0mm]
+    dir: List = [0, 0, 1]
+}
+
+// Standard fastener mounting hole definition in a part's local coordinate frame.
+struct MountHole {
+    pos: List = [0mm, 0mm, 0mm]
+    dir: List = [0, 0, 1]
+    screwD: Length = 3mm
+    clearanceD: Length = 3.4mm
+    tapD: Length = 2.8mm
+}
+
+// Rigid-body physical properties for 3D terrain / physics simulation export (URDF / MJCF).
+struct PhysicsSpec {
+    mass_g: Number = 10
+    com_mm: List = [0mm, 0mm, 0mm]
+    material: String = "abs"       // "pla" | "abs" | "tpu_rubber" | "aluminum" | "pcb" | "steel" | "lipo" | "acrylic"
+    friction: Number = 0.5
+    restitution: Number = 0.1
+}
+
+// Actuator / joint specification for motors and servos.
+struct ActuatorSpec {
+    jointType: String = "continuous"  // "continuous" | "revolute" | "prismatic" | "fixed"
+    minAngleDeg: Number = -90
+    maxAngleDeg: Number = 90
+    stallTorque_kgcm: Number = 0.8
+    noLoadRpm: Number = 200
+    voltage_v: Number = 6.0
+}
+
+// Wheel / ground-contact specification.
+struct WheelSpec {
+    outerD: Length = 65mm
+    width: Length = 26mm
+    hubType: String = "tt_double_flat" // "tt_double_flat" | "d_shaft_3mm" | "hex_12mm" | "flange_4mm"
+    treadType: String = "knobby"       // "slick" | "knobby" | "mecanum_left" | "mecanum_right" | "omni"
+    physics: PhysicsSpec = PhysicsSpec(mass_g: 35, material: "tpu_rubber", friction: 1.15, restitution: 0.15)
+}
+
+// Base mobile platform metadata.
+struct PlatformSpec {
+    length: Length = 160mm
+    width: Length = 110mm
+    thickness: Length = 3mm
+    wheelbase: Length = 100mm
+    trackWidth: Length = 140mm
+    groundClearance: Length = 25mm
+    driveType: String = "diff4wd"      // "diff2wd" | "diff4wd" | "mecanum4wd" | "ackermann" | "tracked"
+    physics: PhysicsSpec = PhysicsSpec(mass_g: 85, material: "acrylic", friction: 0.4)
+}

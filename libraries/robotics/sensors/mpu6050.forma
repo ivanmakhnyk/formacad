@@ -1,0 +1,39 @@
+// sensors/mpu6050.forma — GY-521 MPU6050 6-DOF gyroscope + accelerometer IMU breakout (20.8 x 15.6 mm).
+// Origin: centered in X/Y, bottom of PCB at Z = 0.
+import "../_core/types.forma" as T
+
+struct MPU6050Spec {
+    width: Length = 20.8mm
+    depth: Length = 15.6mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 4.0mm
+    holeSpan: Length = 15.5mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 2, com_mm: [0mm, 0mm, 1.5mm], material: "pcb", friction: 0.45)
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [-holeSpan / 2, 4.8mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.3mm, tapD: 2.8mm),
+            T.MountHole(pos: [holeSpan / 2, 4.8mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.3mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let mpu6050 = MPU6050Spec()
+
+component MPU6050(spec: MPU6050Spec = mpu6050, mode: Enum = .visual, clearance: Length = 0.3mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 10mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
+            Box(width: 4mm, depth: 4mm, height: 1.0mm).at(z: spec.pcbH).color("#22262a")
+            Box(width: 20.32mm, depth: 2.54mm, height: 3mm).at(y: -spec.depth / 2 + 2mm, z: spec.pcbH).color("#e0b840")
+        }.layer(.reference)
+    }
+}

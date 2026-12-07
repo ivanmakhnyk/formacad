@@ -1,0 +1,89 @@
+// examples/rover_4wd.forma — Complete 4WD terrain rover assembled from the Forma Robotics Library.
+// Demonstrates:
+//   - Printable chassis layers + .reference hardware modules
+//   - Per-link layers (`link_chassis`, `link_wheel_*`) ready for `--export-layers`
+//   - Machine-readable `SIM_LINK` / `SIM_JOINT` logs for physics / terrain simulators
+import "../_core/helpers.forma" as H
+import "../platforms/chassis_4wd.forma" as plat
+import "../actuators/dc_gearmotors/tt_motor.forma" as tt
+import "../locomotion/wheels/tt_wheel_65mm.forma" as ttwheel
+import "../locomotion/wheels/offroad_tire.forma" as offroad
+import "../controllers/esp32_devkit.forma" as esp
+import "../drivers/mx1508.forma" as mx
+import "../power/battery_18650_box.forma" as bat
+import "../power/lm2596.forma" as buck
+import "../sensors/hcsr04.forma" as us
+import "../sensors/mpu6050.forma" as imu
+import "../manipulators/pan_tilt_sg90.forma" as pt
+
+param wheelStyle = .offroad in [.tt65, .offroad]
+param turretPan  = 0deg in -60deg...60deg, step: 5deg
+
+let linkChassis = Layer("link_chassis", color: "#37474f")
+let linkWheelFL = Layer("link_wheel_fl", color: "#22262a")
+let linkWheelFR = Layer("link_wheel_fr", color: "#22262a")
+let linkWheelRL = Layer("link_wheel_rl", color: "#22262a")
+let linkWheelRR = Layer("link_wheel_rr", color: "#22262a")
+
+let wheelSpec = (wheelStyle == .offroad) ? offroad.offroad85 : ttwheel.ttWheel65
+let axleZ     = wheelSpec.outerD / 2
+let deckZ     = axleZ + 8mm
+let upperZ    = deckZ + 39.5mm
+let motorX    = 58mm
+let motorY    = 46mm
+let wheelY    = 82mm
+
+// Emit physics manifest lines to report.log (read via `forma --json`)
+let _c = H.logSimLink(name: "link_chassis", mass_g: 390, material: "pla", friction: 0.45, pos: [0mm, 0mm, deckZ + 18mm])
+let _fl = H.logSimJoint(name: "j_wheel_fl", parent: "link_chassis", child: "link_wheel_fl", jointType: "continuous", pos: [motorX, wheelY, axleZ], axis: [0, 1, 0], torque_kgcm: 1.5, rpm: 110)
+let _fr = H.logSimJoint(name: "j_wheel_fr", parent: "link_chassis", child: "link_wheel_fr", jointType: "continuous", pos: [motorX, -wheelY, axleZ], axis: [0, 1, 0], torque_kgcm: 1.5, rpm: 110)
+let _rl = H.logSimJoint(name: "j_wheel_rl", parent: "link_chassis", child: "link_wheel_rl", jointType: "continuous", pos: [-motorX, wheelY, axleZ], axis: [0, 1, 0], torque_kgcm: 1.5, rpm: 110)
+let _rr = H.logSimJoint(name: "j_wheel_rr", parent: "link_chassis", child: "link_wheel_rr", jointType: "continuous", pos: [-motorX, -wheelY, axleZ], axis: [0, 1, 0], torque_kgcm: 1.5, rpm: 110)
+
+// 1. Printable dual-deck 4WD chassis (exported on link_chassis)
+plat.Chassis4WD(mode: .printable).at(z: deckZ).layer(linkChassis)
+
+// 2. Four TT 1:90 gearmotors (reference hardware)
+tt.TTMotor(spec: tt.tt1to90).at(x: motorX + 11.3mm, y: motorY, z: axleZ - 11.25mm)
+tt.TTMotor(spec: tt.tt1to90).at(x: motorX + 11.3mm, y: -motorY, z: axleZ - 11.25mm)
+tt.TTMotor(spec: tt.tt1to90).rotate(z: 180deg).at(x: -motorX - 11.3mm, y: motorY, z: axleZ - 11.25mm)
+tt.TTMotor(spec: tt.tt1to90).rotate(z: 180deg).at(x: -motorX - 11.3mm, y: -motorY, z: axleZ - 11.25mm)
+
+// 3. Four wheels placed on separate rigid-body layers (collision-ready)
+component RoverWheel() {
+    if wheelStyle == .offroad {
+        offroad.OffroadTire(spec: offroad.offroad85, mode: .collision)
+    } else {
+        ttwheel.TTWheel65mm(spec: ttwheel.ttWheel65, mode: .collision)
+    }
+}
+
+RoverWheel().rotate(x: 90deg).at(x: motorX, y: wheelY, z: axleZ).layer(linkWheelFL)
+RoverWheel().rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ).layer(linkWheelFR)
+RoverWheel().rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ).layer(linkWheelRL)
+RoverWheel().rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ).layer(linkWheelRR)
+
+// Visual tread wheels on reference layer
+if wheelStyle == .offroad {
+    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: motorX, y: wheelY, z: axleZ)
+    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ)
+    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ)
+    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ)
+} else {
+    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: motorX, y: wheelY, z: axleZ)
+    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ)
+    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ)
+    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ)
+}
+
+// 4. Lower deck electronics: 2S 18650 battery + 2x MX1508 drivers + LM2596 buck converter
+bat.Battery18650Box(spec: bat.box18650_2s).at(x: -15mm, y: 0mm, z: deckZ + 3.5mm)
+mx.MX1508().at(x: 52mm, y: 20mm, z: deckZ + 3.5mm)
+mx.MX1508().at(x: 52mm, y: -20mm, z: deckZ + 3.5mm)
+buck.LM2596().at(x: -72mm, y: 0mm, z: deckZ + 3.5mm)
+
+// 5. Upper deck electronics: ESP32 DevKit + MPU6050 IMU + Pan-Tilt ultrasonic turret
+esp.ESP32DevKit().at(x: -25mm, y: 0mm, z: upperZ)
+imu.MPU6050().at(x: 18mm, y: 0mm, z: upperZ)
+pt.PanTiltSG90(panAngle: turretPan).at(x: 72mm, y: 0mm, z: upperZ)
+us.HCSR04().rotate(z: -90deg + turretPan).at(x: 84mm, y: 0mm, z: upperZ + 30mm)

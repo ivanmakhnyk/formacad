@@ -1,0 +1,62 @@
+// actuators/dc_gearmotors/jga25_370.forma — 25 mm cylindrical metal gearmotor (with optional rear Hall encoder).
+// Origin: mounting faceplate center at (0, 0, 0), output shaft along +X, body along -X.
+import "../../_core/types.forma" as T
+
+struct JGA25Spec {
+    bodyD: Length = 25mm
+    gearboxL: Length = 21mm
+    motorL: Length = 31mm
+    hasEncoder: Bool = true
+    encoderL: Length = 11mm
+    shaftD: Length = 4mm
+    shaftL: Length = 12mm
+    bossD: Length = 7mm
+    bossL: Length = 2.5mm
+    boltCircleD: Length = 17mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 95, com_mm: [-28mm, 0mm, 0mm], material: "steel", friction: 0.35)
+    actuator: ActuatorSpec = T.ActuatorSpec(jointType: "continuous", stallTorque_kgcm: 4.5, noLoadRpm: 280, voltage_v: 12.0)
+
+    func shaftTip() -> Anchor {
+        T.Anchor(name: "shaft_tip", pos: [shaftL, 0mm, 0mm], dir: [1, 0, 0])
+    }
+
+    func mountHoles() -> List {
+        let r = boltCircleD / 2
+        return [
+            T.MountHole(pos: [0mm, -r, 0mm], dir: [1, 0, 0], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.7mm),
+            T.MountHole(pos: [0mm, r, 0mm], dir: [1, 0, 0], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.7mm)
+        ]
+    }
+}
+
+let jga25_12v = JGA25Spec()
+let jga25_plain = JGA25Spec(hasEncoder: false, physics: T.PhysicsSpec(mass_g: 85, com_mm: [-26mm, 0mm, 0mm], material: "steel", friction: 0.35))
+
+component JGA25Motor(spec: JGA25Spec = jga25_12v, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    let totalL = spec.gearboxL + spec.motorL + (spec.hasEncoder ? spec.encoderL : 0mm)
+    if mode == .collision {
+        Cylinder(d: spec.bodyD, h: totalL).rotate(y: -90deg)
+    } else if mode == .cutout {
+        Union {
+            // Faceplate pilot boss + mounting bolt clearance
+            Cylinder(d: spec.bossD + 2 * clearance, h: 12mm, center: true).rotate(y: 90deg)
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true)
+                    .rotate(y: 90deg)
+                    .at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+            // Body clearance cylinder
+            Cylinder(d: spec.bodyD + 2 * clearance, h: totalL + 2mm).rotate(y: -90deg)
+        }
+    } else {
+        Union {
+            Cylinder(d: spec.bodyD, h: spec.gearboxL).rotate(y: -90deg).color("#b0b8c0")
+            Cylinder(d: 24.4mm, h: spec.motorL).rotate(y: -90deg).at(x: -spec.gearboxL).color("#8c96a0")
+            if spec.hasEncoder {
+                Cylinder(d: 24mm, h: spec.encoderL).rotate(y: -90deg).at(x: -spec.gearboxL - spec.motorL).color("#262b30")
+            }
+            Cylinder(d: spec.bossD, h: spec.bossL).rotate(y: 90deg).color("#c8d0d8")
+            Cylinder(d: spec.shaftD, h: spec.shaftL).rotate(y: 90deg).color("#e0e6ec")
+        }.layer(.reference)
+    }
+}

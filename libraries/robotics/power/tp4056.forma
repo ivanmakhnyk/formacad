@@ -1,0 +1,38 @@
+// power/tp4056.forma — TP4056 USB-C 1A 1S Li-ion battery charger + DW01 protection board (27.5 x 17.2 mm).
+// Origin: centered in X/Y, bottom of PCB at Z = 0, USB-C port on -X edge.
+import "../_core/types.forma" as T
+
+struct TP4056Spec {
+    width: Length = 27.5mm
+    depth: Length = 17.2mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 5.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 2.5, com_mm: [0mm, 0mm, 2mm], material: "pcb", friction: 0.45)
+
+    func usbPort() -> Anchor {
+        T.Anchor(name: "usb_port", pos: [-width / 2, 0mm, pcbH + 1.6mm], dir: [-1, 0, 0])
+    }
+
+    func mountHoles() -> List {
+        []
+    }
+}
+
+let tp4056 = TP4056Spec()
+
+component TP4056(spec: TP4056Spec = tp4056, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            Box(width: spec.width + 2 * clearance, depth: spec.depth + 2 * clearance, height: spec.totalH + 2mm)
+            Box(width: 14mm, depth: 10.5mm, height: 5mm).at(x: -spec.width / 2 - 5mm, z: spec.pcbH - 0.5mm)
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
+            Box(width: 7.5mm, depth: 9.0mm, height: 3.2mm).at(x: -spec.width / 2 + 3.2mm, z: spec.pcbH).color("#c0c8d0")
+            Box(width: 5mm, depth: 4mm, height: 1.5mm).at(x: 2mm, z: spec.pcbH).color("#22262a")
+        }.layer(.reference)
+    }
+}

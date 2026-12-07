@@ -1,0 +1,59 @@
+// actuators/steppers/stepper_28byj48.forma — 28BYJ-48 5V/12V geared stepper motor.
+// Origin: mounting flange face at Z = 0, centered on motor can; shaft is offset by +8mm along Y and points +Z.
+import "../../_core/types.forma" as T
+
+struct Stepper28BYJ48Spec {
+    bodyD: Length = 28mm
+    bodyH: Length = 19mm
+    earSpan: Length = 35mm
+    earW: Length = 7mm
+    earH: Length = 0.8mm
+    shaftOffsetY: Length = 8mm
+    shaftD: Length = 5mm
+    shaftH: Length = 10mm
+    bossD: Length = 9mm
+    bossH: Length = 1.5mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 30, com_mm: [0mm, 0mm, -9.5mm], material: "steel", friction: 0.35)
+    actuator: ActuatorSpec = T.ActuatorSpec(jointType: "continuous", stallTorque_kgcm: 0.35, noLoadRpm: 15, voltage_v: 5.0)
+
+    func shaftTop() -> Anchor {
+        T.Anchor(name: "shaft_top", pos: [0mm, shaftOffsetY, shaftH], dir: [0, 0, 1])
+    }
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [-earSpan / 2, 0mm, 0mm], dir: [0, 0, 1], screwD: 4mm, clearanceD: 4.2mm, tapD: 3.5mm),
+            T.MountHole(pos: [earSpan / 2, 0mm, 0mm], dir: [0, 0, 1], screwD: 4mm, clearanceD: 4.2mm, tapD: 3.5mm)
+        ]
+    }
+}
+
+let stepper28byj48 = Stepper28BYJ48Spec()
+
+component Stepper28BYJ48(spec: Stepper28BYJ48Spec = stepper28byj48, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Cylinder(d: spec.bodyD, h: spec.bodyH).at(z: -spec.bodyH)
+    } else if mode == .cutout {
+        Union {
+            Cylinder(d: spec.bossD + 2 * clearance, h: 12mm, center: true).at(y: spec.shaftOffsetY)
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            // Metal motor can
+            Cylinder(d: spec.bodyD, h: spec.bodyH).at(z: -spec.bodyH).color("#b8c2cc")
+            // Mounting ears
+            Hull {
+                Cylinder(d: spec.earW, h: spec.earH).at(x: -spec.earSpan / 2, z: -spec.earH)
+                Cylinder(d: spec.earW, h: spec.earH).at(x: spec.earSpan / 2, z: -spec.earH)
+            }.color("#a8b2bc")
+            // Blue rear connector housing
+            Box(width: 14.6mm, depth: 17mm, height: spec.bodyH - 2mm).at(y: -11mm, z: -spec.bodyH + 1mm).color("#1e88e5")
+            // Offset boss & 5mm double-flat shaft
+            Cylinder(d: spec.bossD, h: spec.bossH).at(y: spec.shaftOffsetY).color("#b8c2cc")
+            Cylinder(d: spec.shaftD, h: spec.shaftH).at(y: spec.shaftOffsetY).color("#d8a648")
+        }.layer(.reference)
+    }
+}

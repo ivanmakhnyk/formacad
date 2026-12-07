@@ -1,0 +1,43 @@
+// power/lm2596.forma — LM2596 adjustable step-down (buck) DC-DC converter (43 x 21 mm, up to 3A).
+// Origin: centered in X/Y, bottom of PCB at Z = 0.
+import "../_core/types.forma" as T
+
+struct LM2596Spec {
+    width: Length = 43.0mm
+    depth: Length = 21.0mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 13.5mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 11, com_mm: [0mm, 0mm, 6mm], material: "pcb", friction: 0.45)
+
+    func mountHoles() -> List {
+        // Diagonal 3mm mounting holes typical of blue LM2596 modules
+        [
+            T.MountHole(pos: [-15mm, 8mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [15mm, -8mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let lm2596 = LM2596Spec()
+
+component LM2596(spec: LM2596Spec = lm2596, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1565c0")
+            // Inductors & capacitors
+            Box(width: 12mm, depth: 12mm, height: 7mm).at(x: 6mm, y: 2mm, z: spec.pcbH).color("#37474f")
+            Cylinder(d: 8mm, h: 11mm).at(x: -14mm, y: -3mm, z: spec.pcbH).color("#22262a")
+            Cylinder(d: 8mm, h: 11mm).at(x: 15mm, y: 3mm, z: spec.pcbH).color("#22262a")
+            // Blue multi-turn trimmer pot
+            Box(width: 9.5mm, depth: 4.8mm, height: 10mm).at(x: -2mm, y: -5mm, z: spec.pcbH).color("#1e88e5")
+        }.layer(.reference)
+    }
+}

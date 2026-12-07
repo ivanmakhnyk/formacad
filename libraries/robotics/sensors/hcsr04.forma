@@ -1,0 +1,67 @@
+// sensors/hcsr04.forma — HC-SR04 ultrasonic distance sensor (45 x 20 mm, dual 16 mm transducers).
+// Origin: centered on back of PCB at Y = 0, bottom of PCB at Z = 0, transducers face +Y.
+import "../_core/types.forma" as T
+
+struct HCSR04Spec {
+    width: Length = 45.0mm
+    height: Length = 20.0mm
+    pcbT: Length = 1.6mm
+    transducerD: Length = 16.0mm
+    transducerL: Length = 12.0mm
+    transducerSpan: Length = 26.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 9, com_mm: [0mm, 5mm, 10mm], material: "pcb", friction: 0.45)
+
+    func senseDir() -> Anchor {
+        T.Anchor(name: "sense_dir", pos: [0mm, pcbT + transducerL, height / 2], dir: [0, 1, 0])
+    }
+
+    func mountHoles() -> List {
+        let dx = width / 2 - 1.5mm
+        return [
+            T.MountHole(pos: [-dx, 0mm, 1.5mm], dir: [0, 1, 0], screwD: 1.6mm, clearanceD: 1.9mm, tapD: 1.4mm),
+            T.MountHole(pos: [dx, 0mm, 1.5mm], dir: [0, 1, 0], screwD: 1.6mm, clearanceD: 1.9mm, tapD: 1.4mm),
+            T.MountHole(pos: [-dx, 0mm, height - 1.5mm], dir: [0, 1, 0], screwD: 1.6mm, clearanceD: 1.9mm, tapD: 1.4mm),
+            T.MountHole(pos: [dx, 0mm, height - 1.5mm], dir: [0, 1, 0], screwD: 1.6mm, clearanceD: 1.9mm, tapD: 1.4mm)
+        ]
+    }
+}
+
+let hcsr04 = HCSR04Spec()
+
+component HCSR04(spec: HCSR04Spec = hcsr04, mode: Enum = .visual, clearance: Length = 0.4mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.pcbT + spec.transducerL, height: spec.height)
+            .at(y: (spec.pcbT + spec.transducerL) / 2)
+    } else if mode == .cutout {
+        // Dual circular bezel cutouts for front panel mounting
+        Union {
+            for sx in [-1, 1] {
+                Cylinder(d: spec.transducerD + 2 * clearance, h: 16mm, center: true)
+                    .rotate(x: 90deg)
+                    .at(x: sx * spec.transducerSpan / 2, y: 4mm, z: spec.height / 2)
+            }
+        }
+    } else {
+        Union {
+            // Blue vertical PCB
+            Box(width: spec.width, depth: spec.pcbT, height: spec.height)
+                .at(y: spec.pcbT / 2)
+                .color("#1565c0")
+            // Dual silver ultrasonic transducers
+            for sx in [-1, 1] {
+                Cylinder(d: spec.transducerD, h: spec.transducerL)
+                    .rotate(x: -90deg)
+                    .at(x: sx * spec.transducerSpan / 2, y: spec.pcbT, z: spec.height / 2)
+                    .color("#cfd8dc")
+            }
+            // Quartz crystal between transducers
+            Box(width: 4.5mm, depth: 3.5mm, height: 10mm)
+                .at(y: spec.pcbT + 1.8mm, z: spec.height / 2 - 2mm)
+                .color("#b0bec5")
+            // 4-pin bottom header
+            Box(width: 10.16mm, depth: 2.54mm, height: 6mm)
+                .at(y: spec.pcbT + 2mm, z: -6mm)
+                .color("#262a2e")
+        }.layer(.reference)
+    }
+}

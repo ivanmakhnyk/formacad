@@ -1,0 +1,66 @@
+// locomotion/tracks/rubber_track.forma — Parametric rubber crawler track assembly (drive sprocket + idler + belt).
+// Origin: centered in X/Y, bottom ground contact at Z = 0, track runs along X, width along Y.
+import "../../_core/types.forma" as T
+
+struct RubberTrackSpec {
+    wheelSpan: Length = 120mm         // center-to-center distance between front idler and rear sprocket
+    wheelD: Length = 44mm             // sprocket & idler outer diameter
+    trackW: Length = 40mm             // belt width along Y
+    beltT: Length = 4.5mm             // rubber belt thickness
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 145, com_mm: [0mm, 0mm, 26mm], material: "tpu_rubber", friction: 1.25, restitution: 0.05)
+
+    func driveAxle() -> Anchor {
+        T.Anchor(name: "drive_axle", pos: [-wheelSpan / 2, 0mm, wheelD / 2 + beltT], dir: [0, 1, 0])
+    }
+
+    func idlerAxle() -> Anchor {
+        T.Anchor(name: "idler_axle", pos: [wheelSpan / 2, 0mm, wheelD / 2 + beltT], dir: [0, 1, 0])
+    }
+}
+
+let track120 = RubberTrackSpec()
+let track160 = RubberTrackSpec(
+    wheelSpan: 160mm,
+    wheelD: 50mm,
+    trackW: 45mm,
+    physics: T.PhysicsSpec(mass_g: 210, com_mm: [0mm, 0mm, 29.5mm], material: "tpu_rubber", friction: 1.25, restitution: 0.05)
+)
+
+component RubberTrack(spec: RubberTrackSpec = track120, mode: Enum = .visual, clearance: Length = 2mm) {
+    let outerD = spec.wheelD + 2 * spec.beltT
+    let axleZ = outerD / 2
+    if mode == .collision {
+        Hull {
+            Cylinder(d: outerD, h: spec.trackW, center: true).rotate(x: 90deg).at(x: -spec.wheelSpan / 2, z: axleZ)
+            Cylinder(d: outerD, h: spec.trackW, center: true).rotate(x: 90deg).at(x: spec.wheelSpan / 2, z: axleZ)
+        }
+    } else if mode == .cutout {
+        Hull {
+            Cylinder(d: outerD + 2 * clearance, h: spec.trackW + 2 * clearance, center: true)
+                .rotate(x: 90deg).at(x: -spec.wheelSpan / 2, z: axleZ)
+            Cylinder(d: outerD + 2 * clearance, h: spec.trackW + 2 * clearance, center: true)
+                .rotate(x: 90deg).at(x: spec.wheelSpan / 2, z: axleZ)
+        }
+    } else {
+        Union {
+            // Outer rubber track belt
+            Difference {
+                Hull {
+                    Cylinder(d: outerD, h: spec.trackW, center: true).rotate(x: 90deg).at(x: -spec.wheelSpan / 2, z: axleZ)
+                    Cylinder(d: outerD, h: spec.trackW, center: true).rotate(x: 90deg).at(x: spec.wheelSpan / 2, z: axleZ)
+                }
+                Hull {
+                    Cylinder(d: spec.wheelD, h: spec.trackW + 2mm, center: true).rotate(x: 90deg).at(x: -spec.wheelSpan / 2, z: axleZ)
+                    Cylinder(d: spec.wheelD, h: spec.trackW + 2mm, center: true).rotate(x: 90deg).at(x: spec.wheelSpan / 2, z: axleZ)
+                }
+            }.color("#22262a")
+            // Drive sprocket (-X) and front idler (+X) + center road wheel
+            Cylinder(d: spec.wheelD - 1mm, h: spec.trackW - 6mm, center: true)
+                .rotate(x: 90deg).at(x: -spec.wheelSpan / 2, z: axleZ).color("#b0b8c0")
+            Cylinder(d: spec.wheelD - 1mm, h: spec.trackW - 6mm, center: true)
+                .rotate(x: 90deg).at(x: spec.wheelSpan / 2, z: axleZ).color("#b0b8c0")
+            Cylinder(d: spec.wheelD * 0.72, h: spec.trackW - 8mm, center: true)
+                .rotate(x: 90deg).at(x: 0mm, z: spec.wheelD * 0.36 + spec.beltT).color("#909aa4")
+        }.layer(.reference)
+    }
+}

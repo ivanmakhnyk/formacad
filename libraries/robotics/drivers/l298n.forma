@@ -1,0 +1,48 @@
+// drivers/l298n.forma — Classic red L298N dual H-bridge motor driver module (43 x 43 mm with heatsink).
+// Origin: centered in X/Y, bottom of PCB at Z = 0.
+import "../_core/types.forma" as T
+
+struct L298NSpec {
+    width: Length = 43.0mm
+    depth: Length = 43.0mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 27.0mm
+    holeSpan: Length = 37.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 26, com_mm: [0mm, 4mm, 10mm], material: "pcb", friction: 0.45)
+
+    func mountHoles() -> List {
+        let s = holeSpan / 2
+        return [
+            T.MountHole(pos: [-s, -s, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [s, -s, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [-s, s, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [s, s, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let l298n = L298NSpec()
+
+component L298N(spec: L298NSpec = l298n, mode: Enum = .visual, clearance: Length = 0.4mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#c62828")
+            // Black aluminum heatsink
+            Box(width: 22mm, depth: 15mm, height: 25mm).at(y: 6mm, z: spec.pcbH).color("#262a2e")
+            // Left/right motor screw terminals + front power terminal
+            Box(width: 7.5mm, depth: 10mm, height: 10mm).at(x: -spec.width / 2 + 4mm, z: spec.pcbH).color("#1565c0")
+            Box(width: 7.5mm, depth: 10mm, height: 10mm).at(x: spec.width / 2 - 4mm, z: spec.pcbH).color("#1565c0")
+            Box(width: 15mm, depth: 7.5mm, height: 10mm).at(x: -5mm, y: -spec.depth / 2 + 4mm, z: spec.pcbH).color("#1565c0")
+            // Logic header pins
+            Box(width: 15.24mm, depth: 2.54mm, height: 8.5mm).at(x: 11mm, y: -spec.depth / 2 + 3mm, z: spec.pcbH).color("#262a2e")
+        }.layer(.reference)
+    }
+}

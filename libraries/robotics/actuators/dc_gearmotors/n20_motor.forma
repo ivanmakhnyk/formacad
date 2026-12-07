@@ -1,0 +1,68 @@
+// actuators/dc_gearmotors/n20_motor.forma — N20 micro metal gearmotor (10 x 12 mm gearbox, 3 mm D-shaft).
+// Origin: mounting faceplate center at (0, 0, 0), output shaft along +X, body extends along -X.
+import "../../_core/types.forma" as T
+
+struct N20MotorSpec {
+    gearboxL: Length = 9mm
+    motorL: Length = 15mm
+    width: Length = 12mm
+    height: Length = 10mm
+    shaftD: Length = 3mm
+    shaftL: Length = 10mm
+    bossD: Length = 4mm
+    bossL: Length = 1mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 10, com_mm: [-12mm, 0mm, 0mm], material: "steel", friction: 0.35)
+    actuator: ActuatorSpec = T.ActuatorSpec(jointType: "continuous", stallTorque_kgcm: 1.2, noLoadRpm: 300, voltage_v: 6.0)
+
+    func shaftTip() -> Anchor {
+        T.Anchor(name: "shaft_tip", pos: [shaftL, 0mm, 0mm], dir: [1, 0, 0])
+    }
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [0mm, -4.5mm, 0mm], dir: [1, 0, 0], screwD: 1.6mm, clearanceD: 1.9mm, tapD: 1.4mm),
+            T.MountHole(pos: [0mm, 4.5mm, 0mm], dir: [1, 0, 0], screwD: 1.6mm, clearanceD: 1.9mm, tapD: 1.4mm)
+        ]
+    }
+}
+
+let n20_300rpm = N20MotorSpec()
+let n20_100rpm = N20MotorSpec(
+    actuator: T.ActuatorSpec(jointType: "continuous", stallTorque_kgcm: 2.5, noLoadRpm: 100, voltage_v: 6.0)
+)
+
+component N20Motor(spec: N20MotorSpec = n20_300rpm, mode: Enum = .visual, clearance: Length = 0.25mm) {
+    let totalBodyL = spec.gearboxL + spec.motorL
+    if mode == .collision {
+        Box(width: totalBodyL, depth: spec.width, height: spec.height, center: true)
+            .at(x: -totalBodyL / 2)
+    } else if mode == .cutout {
+        Union {
+            Box(
+                width: totalBodyL + 2 * clearance,
+                depth: spec.width + 2 * clearance,
+                height: spec.height + 2 * clearance,
+                center: true
+            ).at(x: -totalBodyL / 2)
+            Cylinder(d: spec.bossD + 1.5mm, h: spec.shaftL + 4mm)
+                .rotate(y: 90deg)
+                .at(x: -1mm)
+        }
+    } else {
+        Union {
+            // Brass gearbox block
+            Box(width: spec.gearboxL, depth: spec.width, height: spec.height, center: true)
+                .at(x: -spec.gearboxL / 2)
+                .color("#d4a843")
+            // Silver motor body (flattened cylinder approximated by intersection)
+            Intersection {
+                Cylinder(d: spec.width, h: spec.motorL).rotate(y: -90deg).at(x: -spec.gearboxL)
+                Box(width: spec.motorL + 1mm, depth: spec.width + 1mm, height: spec.height, center: true)
+                    .at(x: -spec.gearboxL - spec.motorL / 2)
+            }.color("#c0c7ce")
+            // Front boss + 3mm D-shaft
+            Cylinder(d: spec.bossD, h: spec.bossL).rotate(y: 90deg).color("#d4a843")
+            Cylinder(d: spec.shaftD, h: spec.shaftL).rotate(y: 90deg).color("#dce2e8")
+        }.layer(.reference)
+    }
+}

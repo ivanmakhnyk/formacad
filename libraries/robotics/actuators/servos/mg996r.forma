@@ -1,0 +1,69 @@
+// actuators/servos/mg996r.forma — MG996R / MG995 / DS3218 standard 40 x 20 mm metal-gear servo.
+// Origin: output spline axis at X = 0, Y = 0; underside of mounting ears at Z = 0; shaft points +Z.
+import "../../_core/types.forma" as T
+
+struct MG996RSpec {
+    bodyL: Length = 40.7mm
+    bodyW: Length = 19.7mm
+    bodyH: Length = 42.9mm
+    earL: Length = 54.0mm
+    earH: Length = 2.5mm
+    earZ: Length = 26.8mm
+    shaftOffsetX: Length = 10.0mm
+    shaftD: Length = 6.0mm
+    shaftH: Length = 5.0mm
+    holeSpanX: Length = 49.5mm
+    holeSpanY: Length = 10.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 55, com_mm: [10mm, 0mm, -8mm], material: "abs", friction: 0.4)
+    actuator: ActuatorSpec = T.ActuatorSpec(jointType: "revolute", minAngleDeg: -90, maxAngleDeg: 90, stallTorque_kgcm: 11.0, noLoadRpm: 50, voltage_v: 6.0)
+
+    func shaftTop() -> Anchor {
+        T.Anchor(name: "shaft_top", pos: [0mm, 0mm, bodyH - earZ + shaftH], dir: [0, 0, 1])
+    }
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [shaftOffsetX - holeSpanX / 2, -holeSpanY / 2, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [shaftOffsetX - holeSpanX / 2, holeSpanY / 2, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [shaftOffsetX + holeSpanX / 2, -holeSpanY / 2, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [shaftOffsetX + holeSpanX / 2, holeSpanY / 2, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let mg996r = MG996RSpec()
+let ds3218 = MG996RSpec(
+    physics: T.PhysicsSpec(mass_g: 60, com_mm: [10mm, 0mm, -8mm], material: "aluminum", friction: 0.4),
+    actuator: T.ActuatorSpec(jointType: "revolute", minAngleDeg: -90, maxAngleDeg: 90, stallTorque_kgcm: 20.0, noLoadRpm: 60, voltage_v: 6.8)
+)
+
+component MG996R(spec: MG996RSpec = mg996r, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    let topAboveEar = spec.bodyH - spec.earZ
+    if mode == .collision {
+        Box(width: spec.bodyL, depth: spec.bodyW, height: spec.bodyH)
+            .at(x: spec.shaftOffsetX, z: -spec.earZ)
+    } else if mode == .cutout {
+        Union {
+            Box(
+                width: spec.bodyL + 2 * clearance,
+                depth: spec.bodyW + 2 * clearance,
+                height: spec.bodyH + 6mm
+            ).at(x: spec.shaftOffsetX, z: -spec.earZ - 3mm)
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 16mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            Box(width: spec.bodyL, depth: spec.bodyW, height: spec.bodyH)
+                .at(x: spec.shaftOffsetX, z: -spec.earZ)
+                .color("#262a2e")
+            Box(width: spec.earL, depth: spec.bodyW, height: spec.earH)
+                .at(x: spec.shaftOffsetX, z: 0mm)
+                .color("#1e2226")
+            Cylinder(d: spec.shaftD, h: spec.shaftH)
+                .at(z: topAboveEar)
+                .color("#c89d3c")
+        }.layer(.reference)
+    }
+}

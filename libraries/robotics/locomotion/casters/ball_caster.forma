@@ -1,0 +1,60 @@
+// locomotion/casters/ball_caster.forma — Steel ball transfer caster (16 mm / 25 mm) for 2WD robots.
+// Origin: mounting flange top face at Z = 0, ball protrudes downward toward -Z.
+import "../../_core/types.forma" as T
+
+struct BallCasterSpec {
+    ballD: Length = 16mm
+    totalH: Length = 21mm
+    flangeL: Length = 49mm
+    flangeW: Length = 32mm
+    holeSpan: Length = 40mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 28, com_mm: [0mm, 0mm, -10mm], material: "steel", friction: 0.08, restitution: 0.1)
+
+    func groundPoint() -> Anchor {
+        T.Anchor(name: "ground_contact", pos: [0mm, 0mm, -totalH], dir: [0, 0, -1])
+    }
+
+    func mountHoles() -> List {
+        [
+            T.MountHole(pos: [-holeSpan / 2, 0mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm),
+            T.MountHole(pos: [holeSpan / 2, 0mm, 0mm], dir: [0, 0, 1], screwD: 3mm, clearanceD: 3.4mm, tapD: 2.8mm)
+        ]
+    }
+}
+
+let ballCaster16 = BallCasterSpec()
+let ballCaster25 = BallCasterSpec(
+    ballD: 25mm,
+    totalH: 30mm,
+    flangeL: 70mm,
+    flangeW: 50mm,
+    holeSpan: 56mm,
+    physics: T.PhysicsSpec(mass_g: 85, com_mm: [0mm, 0mm, -15mm], material: "steel", friction: 0.08, restitution: 0.1)
+)
+
+component BallCaster(spec: BallCasterSpec = ballCaster16, mode: Enum = .visual, clearance: Length = 0.4mm) {
+    if mode == .collision {
+        Sphere(d: spec.ballD).at(z: -spec.totalH + spec.ballD / 2)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+        }
+    } else {
+        Union {
+            // Mounting flange
+            Hull {
+                Cylinder(d: spec.flangeW, h: 2mm).at(z: -2mm)
+                Cylinder(d: 10mm, h: 2mm).at(x: -spec.holeSpan / 2, z: -2mm)
+                Cylinder(d: 10mm, h: 2mm).at(x: spec.holeSpan / 2, z: -2mm)
+            }.color("#b0b8c0")
+            // Ball housing cup
+            Cylinder(d: spec.ballD + 6mm, h: spec.totalH - spec.ballD * 0.45)
+                .at(z: -(spec.totalH - spec.ballD * 0.45))
+                .color("#909aa4")
+            // Low-friction steel ball
+            Sphere(d: spec.ballD).at(z: -spec.totalH + spec.ballD / 2).color("#e0e6ec")
+        }.layer(.reference)
+    }
+}

@@ -1,0 +1,11 @@
+// _core/layers.forma — Standard layers for hardware reference, physics collision proxies, and keep-out zones.
+// Usage: import "../../_core/layers.forma" as L
+
+// Non-exported translucent visual hardware reference (motors, PCBs, batteries, sensors).
+let hardwareLayer = Layer("Hardware", color: "#6b7a8f", opacity: 0.85, export: false)
+
+// Simplified convex collision proxies for physics engines (MuJoCo / PyBullet / Gazebo).
+let collisionLayer = Layer("Collision", color: "#00c853", opacity: 0.35, export: false, visible: false)
+
+// Keep-out clearance volumes (servo swing arcs, USB plug access, wire bend zones).
+let keepoutLayer = Layer("Keepout", color: "#ff9100", opacity: 0.25, export: false, overlay: true, visible: false)

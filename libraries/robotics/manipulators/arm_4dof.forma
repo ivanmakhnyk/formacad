@@ -1,0 +1,85 @@
+// manipulators/arm_4dof.forma — Parametric 4-DOF hobby servo robotic arm (MeArm / ArmTank style).
+// Origin: centered on base rotation axis, base bottom at Z = 0, neutral reach extends along +X.
+import "../_core/types.forma" as T
+
+struct Arm4DOFSpec {
+    baseD: Length = 68mm
+    baseH: Length = 28mm
+    link1L: Length = 80mm             // shoulder-to-elbow length
+    link2L: Length = 75mm             // elbow-to-wrist length
+    linkW: Length = 16mm
+    linkT: Length = 5mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 165, com_mm: [35mm, 0mm, 75mm], material: "acrylic", friction: 0.4)
+}
+
+let arm4DOF = Arm4DOFSpec()
+
+component Arm4DOF(
+    spec: Arm4DOFSpec = arm4DOF,
+    baseAngle: Angle = 0deg,
+    shoulderAngle: Angle = 35deg,
+    elbowAngle: Angle = -55deg,
+    gripOpen: Length = 18mm,
+    mode: Enum = .visual
+) {
+    let shZ = spec.baseH + 14mm
+    let elX = spec.link1L * cos(shoulderAngle)
+    let elZ = shZ + spec.link1L * sin(shoulderAngle)
+    let wrAngle = shoulderAngle + elbowAngle
+    let wrX = elX + spec.link2L * cos(wrAngle)
+    let wrZ = elZ + spec.link2L * sin(wrAngle)
+
+    if mode == .collision {
+        Union {
+            Cylinder(d: spec.baseD, h: spec.baseH)
+            Box(width: spec.link1L + spec.link2L, depth: 36mm, height: 90mm).at(x: 50mm, z: spec.baseH)
+        }
+    } else if mode == .cutout {
+        // 4 base mounting holes (54mm bolt circle)
+        Union {
+            for i in 0..<4 {
+                let a = i * 90deg + 45deg
+                Cylinder(d: 3.4mm, h: 14mm, center: true).at(x: 27mm * cos(a), y: 27mm * sin(a))
+            }
+        }
+    } else {
+        let arm = Union {
+            // Fixed circular turntable base
+            Cylinder(d: spec.baseD, h: spec.baseH).color("#262a2e")
+            // Rotating turret + links + parallel 2-finger gripper
+            Union {
+                // Shoulder clevis
+                Box(width: 30mm, depth: 34mm, height: 18mm).at(z: spec.baseH).color("#455a64")
+                // Upper arm (Link 1)
+                Hull {
+                    Cylinder(d: spec.linkW, h: spec.linkT, center: true).rotate(x: 90deg).at(x: 0mm, z: shZ)
+                    Cylinder(d: spec.linkW, h: spec.linkT, center: true).rotate(x: 90deg).at(x: elX, z: elZ)
+                }.at(y: -12mm).color("#ff8f00")
+                Hull {
+                    Cylinder(d: spec.linkW, h: spec.linkT, center: true).rotate(x: 90deg).at(x: 0mm, z: shZ)
+                    Cylinder(d: spec.linkW, h: spec.linkT, center: true).rotate(x: 90deg).at(x: elX, z: elZ)
+                }.at(y: 12mm).color("#ff8f00")
+                // Forearm (Link 2)
+                Hull {
+                    Cylinder(d: spec.linkW - 2mm, h: 14mm, center: true).rotate(x: 90deg).at(x: elX, z: elZ)
+                    Cylinder(d: spec.linkW - 2mm, h: 14mm, center: true).rotate(x: 90deg).at(x: wrX, z: wrZ)
+                }.color("#ffa000")
+                // 2-finger parallel gripper at wrist
+                Box(width: 14mm, depth: gripOpen + 14mm, height: 14mm, center: true)
+                    .at(x: wrX + 7mm, z: wrZ)
+                    .color("#262a2e")
+                for sy in [-1, 1] {
+                    Box(width: 28mm, depth: 4mm, height: 10mm, center: true)
+                        .at(x: wrX + 24mm, y: sy * (gripOpen / 2 + 2mm), z: wrZ)
+                        .color("#cfd8dc")
+                }
+            }.rotate(z: baseAngle)
+        }
+
+        if mode == .printable {
+            arm
+        } else {
+            arm.layer(.reference)
+        }
+    }
+}

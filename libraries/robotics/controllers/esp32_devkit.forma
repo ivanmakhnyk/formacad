@@ -1,0 +1,59 @@
+// controllers/esp32_devkit.forma — ESP32 DevKit V1 (30-pin and 38-pin variants).
+// Origin: centered in X/Y, bottom of PCB at Z = 0, USB port on -X edge, Wi-Fi antenna on +X edge.
+import "../_core/types.forma" as T
+
+struct ESP32DevKitSpec {
+    width: Length = 51.5mm
+    depth: Length = 28.0mm
+    pcbH: Length = 1.6mm
+    totalH: Length = 6.5mm
+    holeSpanX: Length = 46.5mm
+    holeSpanY: Length = 23.0mm
+    physics: PhysicsSpec = T.PhysicsSpec(mass_g: 10, com_mm: [2mm, 0mm, 3mm], material: "pcb", friction: 0.45)
+
+    func usbPort() -> Anchor {
+        T.Anchor(name: "usb_port", pos: [-width / 2, 0mm, pcbH + 1.6mm], dir: [-1, 0, 0])
+    }
+
+    func mountHoles() -> List {
+        let dx = holeSpanX / 2
+        let dy = holeSpanY / 2
+        return [
+            T.MountHole(pos: [-dx, -dy, 0mm], dir: [0, 0, 1], screwD: 2.5mm, clearanceD: 2.9mm, tapD: 2.3mm),
+            T.MountHole(pos: [dx, -dy, 0mm], dir: [0, 0, 1], screwD: 2.5mm, clearanceD: 2.9mm, tapD: 2.3mm),
+            T.MountHole(pos: [-dx, dy, 0mm], dir: [0, 0, 1], screwD: 2.5mm, clearanceD: 2.9mm, tapD: 2.3mm),
+            T.MountHole(pos: [dx, dy, 0mm], dir: [0, 0, 1], screwD: 2.5mm, clearanceD: 2.9mm, tapD: 2.3mm)
+        ]
+    }
+}
+
+let esp32_30pin = ESP32DevKitSpec()
+let esp32_38pin = ESP32DevKitSpec(width: 55.0mm, depth: 28.0mm, holeSpanX: 50.0mm)
+
+component ESP32DevKit(spec: ESP32DevKitSpec = esp32_30pin, mode: Enum = .visual, clearance: Length = 0.35mm) {
+    if mode == .collision {
+        Box(width: spec.width, depth: spec.depth, height: spec.totalH)
+    } else if mode == .cutout {
+        Union {
+            for h in spec.mountHoles() {
+                Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            }
+            // USB access slot on -X side
+            Box(width: 14mm, depth: 11mm, height: 5.5mm).at(x: -spec.width / 2 - 5mm, z: spec.pcbH - 0.5mm)
+        }
+    } else {
+        Union {
+            Box(width: spec.width, depth: spec.depth, height: spec.pcbH).color("#1e242b")
+            // ESP-WROOM-32 metal shield
+            Box(width: 18mm, depth: 18mm, height: 3.2mm).at(x: spec.width / 2 - 14mm, z: spec.pcbH).color("#c8d0d8")
+            // USB-C / Micro-USB connector
+            Box(width: 7.5mm, depth: 9.0mm, height: 3.2mm).at(x: -spec.width / 2 + 3.2mm, z: spec.pcbH).color("#b8c0c8")
+            // Side pin headers
+            for sy in [-1, 1] {
+                Box(width: spec.width - 12mm, depth: 2.54mm, height: 6mm)
+                    .at(x: -2mm, y: sy * (spec.depth / 2 - 1.5mm), z: -4mm)
+                    .color("#262a2e")
+            }
+        }.layer(.reference)
+    }
+}
