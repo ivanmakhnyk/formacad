@@ -1,0 +1,107 @@
+// std/jig_fixtures.forma — Workshop jigs, V-blocks, drill guides, corner clamps, soldering holders, and radius gauges.
+// Usage:  import "std/jig_fixtures.forma" as jig
+
+// 90-degree prismatic V-block for clamping pipes, shafts, and round stock during drilling or marking.
+component VBlock(width: Length = 40mm, length: Length = 50mm, maxPipeDiameter: Length = 28mm, clampSlot: Bool = true) {
+    assert(width > maxPipeDiameter * 0.8 && length >= 15mm, "VBlock dimensions invalid")
+    let h = max(20mm, maxPipeDiameter * 0.85)
+    let vDepth = maxPipeDiameter * 0.52
+    Difference {
+        Box(width: width, depth: length, height: h).chamfer(1mm, edges: .bottom)
+        // 90-degree V-groove along Y
+        Box(width: vDepth * 1.42, depth: length + 2mm, height: vDepth * 1.42, center: true)
+            .rotate(y: 45deg)
+            .at(z: h)
+        // Bottom relief kerf at V apex
+        Box(width: 2.4mm, depth: length + 2mm, height: 3mm).at(z: h - vDepth - 1mm)
+        // Side clamping slots
+        if clampSlot {
+            for sx in [-1, 1] {
+                Box(width: 6mm, depth: length + 2mm, height: 6mm)
+                    .at(x: sx * (width / 2 - 2mm), z: h * 0.35)
+            }
+        }
+    }
+}
+
+// Perpendicular drill guide block with a row of stepped drill bushings and an edge-reference lip.
+component DrillGuide(holeDiameters: List = [3mm, 4mm, 5mm, 6mm, 8mm], height: Length = 20mm, edgeOffset: Length = 10mm) {
+    let n = holeDiameters.count
+    assert(n >= 1 && height >= 8mm, "DrillGuide requires holeDiameters and height >= 8mm")
+    let pitch = 14mm
+    let totalW = n * pitch + 10mm
+    let depth = edgeOffset * 2
+    Union {
+        Difference {
+            Box(width: totalW, depth: depth, height: height).fillet(r: 2mm, edges: .vertical)
+            for i in 0..<n {
+                let d = holeDiameters[i]
+                let cx = -((n - 1) * pitch) / 2 + i * pitch
+                Cylinder(d: d + 0.25mm, h: height + 2mm).at(x: cx, z: -1mm)
+            }
+        }
+        // Edge-alignment lip along -Y
+        Box(width: totalW, depth: 4mm, height: 8mm).at(y: -depth / 2 - 2mm, z: -8mm)
+    }
+}
+
+// 90-degree workshop corner gluing / clamping square with corner relief and clamp cutouts.
+component CornerClamp(maxBoardThickness: Length = 25mm, armLength: Length = 80mm) {
+    assert(maxBoardThickness >= 8mm && armLength >= 40mm, "CornerClamp dimensions invalid")
+    let h = max(16mm, maxBoardThickness * 0.75)
+    let armW = 22mm
+    Difference {
+        Union {
+            Box(width: armLength, depth: armW, height: h).at(x: armLength / 2 - armW / 2)
+            Box(width: armW, depth: armLength, height: h).at(y: armLength / 2 - armW / 2)
+        }
+        // Inside corner glue-squeezeout relief
+        Cylinder(d: 10mm, h: h + 2mm).at(x: armW / 2, y: armW / 2, z: -1mm)
+        // Clamp-jaw lightening slots along both arms
+        Box(width: armLength * 0.45, depth: 9mm, height: h + 2mm).at(x: armLength * 0.52, z: -1mm)
+        Box(width: 9mm, depth: armLength * 0.45, height: h + 2mm).at(y: armLength * 0.52, z: -1mm)
+    }
+}
+
+// V-grooved PCB soldering vise / holder sized for a target board width.
+component SolderingHolder(boardWidth: Length = 50mm, jawHeight: Length = 15mm) {
+    assert(boardWidth >= 15mm && jawHeight >= 8mm, "SolderingHolder dimensions invalid")
+    let totalW = boardWidth + 24mm
+    let depth = 24mm
+    let baseH = 6mm
+    Union {
+        Box(width: totalW, depth: depth, height: baseH).chamfer(1mm, edges: .bottom)
+        for sx in [-1, 1] {
+            Difference {
+                Box(width: 12mm, depth: depth, height: jawHeight)
+                    .at(x: sx * (boardWidth / 2 + 6mm), z: baseH)
+                // PCB edge groove (2mm wide)
+                Box(width: 4mm, depth: depth + 2mm, height: 2.2mm)
+                    .at(x: sx * (boardWidth / 2 + 1mm), z: baseH + jawHeight - 5mm)
+            }
+        }
+    }
+}
+
+// Fan/strip of convex & concave radius gauge leaves for measuring fillets on real parts.
+component RadiusGauge(radii: List = [1mm, 2mm, 3mm, 4mm, 5mm, 8mm, 10mm]) {
+    let n = radii.count
+    assert(n >= 1, "RadiusGauge requires at least one radius")
+    let leafW = 24mm
+    let leafD = 18mm
+    let thick = 2.4mm
+    Union {
+        for i in 0..<n {
+            let r = radii[i]
+            let cx = i * (leafW + 4mm)
+            let cr = min(r, leafD * 0.48)
+            Difference {
+                Rect(width: leafW, height: leafD).fillet(r: cr).extrude(height: thick)
+                // Concave inner test cutout on +X edge
+                Cylinder(r: cr, h: thick + 2mm).at(x: leafW / 2, z: -1mm)
+                // Keyring hole on -X side
+                Cylinder(d: 4mm, h: thick + 2mm).at(x: -leafW / 2 + 5mm, z: -1mm)
+            }.at(x: cx)
+        }
+    }
+}

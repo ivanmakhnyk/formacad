@@ -1,0 +1,213 @@
+// std/robotics.forma — Servos, stepper mounts, sensor brackets, and omni-wheel hubs for DIY robotics.
+// Usage:  import "std/robotics.forma" as robo
+
+// Servo dimensions helper: [bodyL, bodyW, bodyH, earL, earH, earZ, shaftOffX, holeSpan]
+func servoDims(model: String) -> List {
+    (model == "MG996R" || model == "DS3218")
+        ? [40.7mm, 19.7mm, 42.9mm, 54.0mm, 2.5mm, 26.8mm, 10.0mm, 49.5mm]
+        : [22.8mm, 12.2mm, 22.5mm, 32.2mm, 2.5mm, 15.9mm, 5.4mm, 27.6mm]
+}
+
+// Reference hobby servo model ("SG90" | "MG90S" | "MG996R" | "DS3218"; use with .layer(.reference)).
+// Origin: output shaft axis at X = 0, Y = 0; underside of mounting ears at Z = 0.
+component ServoRef(model: String = "SG90") {
+    let d = servoDims(model: model)
+    let bL = d[0]
+    let bW = d[1]
+    let bH = d[2]
+    let eL = d[3]
+    let eH = d[4]
+    let eZ = d[5]
+    let sx = d[6]
+    let isBig = (model == "MG996R" || model == "DS3218")
+    Union {
+        Box(width: bL, depth: bW, height: bH).at(x: sx, z: -eZ).color(isBig ? "#262a2e" : "#1e88e5")
+        Box(width: eL, depth: bW, height: eH).at(x: sx, z: 0mm).color(isBig ? "#1e2226" : "#1976d2")
+        Cylinder(d: isBig ? 6mm : 4.8mm, h: isBig ? 5mm : 4mm).at(z: bH - eZ).color(isBig ? "#c89d3c" : "#f5f5f5")
+    }
+}
+
+// Ready-to-print servo mounting bracket (style: "flat" flange or "upright" L-bracket).
+component ServoMount(model: String = "SG90", wallThickness: Length = 3mm, style: String = "flat") {
+    assert(wallThickness >= 1.5mm, "ServoMount wallThickness must be at least 1.5mm")
+    let d = servoDims(model: model)
+    let bL = d[0]
+    let bW = d[1]
+    let eL = d[3]
+    let sx = d[6]
+    let span = d[7]
+    let holeD = (model == "MG996R" || model == "DS3218") ? 3.2mm : 2.0mm
+    let plateL = eL + 2 * wallThickness
+    let plateW = bW + 2 * wallThickness + 4mm
+
+    let flange = Difference {
+        Box(width: plateL, depth: plateW, height: wallThickness)
+            .fillet(r: 2mm, edges: .vertical)
+            .at(x: sx)
+        Box(width: bL + 0.8mm, depth: bW + 0.8mm, height: wallThickness + 2mm).at(x: sx, z: -1mm)
+        for sign in [-1, 1] {
+            Cylinder(d: holeD, h: wallThickness + 2mm).at(x: sx + sign * span / 2, z: -1mm)
+        }
+    }
+    if style == "upright" {
+        Union {
+            flange.rotate(x: 90deg).at(y: wallThickness / 2, z: plateW / 2)
+            Difference {
+                Box(width: plateL, depth: 16mm, height: wallThickness).at(x: sx, y: -8mm + wallThickness / 2)
+                for sign in [-1, 1] {
+                    Cylinder(d: 3.4mm, h: wallThickness + 2mm).at(x: sx + sign * (plateL / 2 - 6mm), y: -8mm, z: -1mm)
+                }
+            }
+        }
+    } else {
+        flange
+    }
+}
+
+// Negative cutout for embedding a servo horn flush into a lever or link (type: "single" | "cross" | "disc").
+component ServoHornCutout(type: String = "single", teeth: Number = 25, depth: Length = 2.5mm) {
+    assert(depth > 0mm, "ServoHornCutout depth must be positive")
+    let isStd = (teeth >= 24)
+    let hubD = isStd ? 8.2mm : 6.4mm
+    let armL = isStd ? 18mm : 14mm
+    let tipD = isStd ? 4.4mm : 3.4mm
+    if type == "disc" {
+        Cylinder(d: isStd ? 21mm : 16mm, h: depth)
+    } else if type == "cross" {
+        Union {
+            for i in 0..<4 {
+                Hull {
+                    Cylinder(d: hubD, h: depth)
+                    Cylinder(d: tipD, h: depth).at(x: armL * 0.75)
+                }.rotate(z: i * 90deg)
+            }
+        }
+    } else {
+        Hull {
+            Cylinder(d: hubD, h: depth)
+            Cylinder(d: tipD, h: depth).at(x: armL)
+        }
+    }
+}
+
+// 28BYJ-48 5V/12V geared stepper motor reference model (use with .layer(.reference)).
+component Stepper28BYJ48Ref() {
+    Union {
+        Cylinder(d: 28mm, h: 19mm).at(z: -19mm).color("#b8c2cc")
+        Hull {
+            Cylinder(d: 7mm, h: 1mm).at(x: -17.5mm, z: -1mm)
+            Cylinder(d: 7mm, h: 1mm).at(x: 17.5mm, z: -1mm)
+        }.color("#a8b2bc")
+        Box(width: 14.6mm, depth: 17mm, height: 17mm).at(y: -11mm, z: -18mm).color("#1e88e5")
+        Cylinder(d: 9mm, h: 1.5mm).at(y: 8mm).color("#b8c2cc")
+        Cylinder(d: 5mm, h: 10mm).at(y: 8mm).color("#d8a648")
+    }
+}
+
+// Printable mounting flange for the 28BYJ-48 geared stepper motor.
+component Stepper28BYJ48Mount(wall: Length = 4mm) {
+    assert(wall >= 2mm, "Stepper28BYJ48Mount wall must be at least 2mm")
+    Difference {
+        Box(width: 44mm, depth: 34mm, height: wall).fillet(r: 4mm, edges: .vertical)
+        Cylinder(d: 9.6mm, h: wall + 2mm).at(y: 8mm, z: -1mm)
+        for sx in [-1, 1] {
+            Cylinder(d: 4.2mm, h: wall + 2mm).at(x: sx * 17.5mm, z: -1mm)
+        }
+    }
+}
+
+// L-shaped NEMA 14 / 17 / 23 stepper motor bracket with optional belt-tensioning base slots.
+component NemaMount(size: Number = 17, length: Length = 46mm, slots: Bool = true) {
+    let faceW = size == 14 ? 36mm : size == 23 ? 58mm : 44mm
+    let boltSpan = size == 14 ? 26mm : size == 23 ? 47.14mm : 31mm
+    let pilotD = size == 14 ? 22.6mm : size == 23 ? 38.6mm : 22.6mm
+    let screwD = size == 23 ? 5.3mm : 3.4mm
+    let wall = 4mm
+    Difference {
+        Union {
+            // Vertical motor faceplate at y = 0
+            Box(width: faceW, depth: wall, height: faceW).at(y: wall / 2)
+            // Horizontal baseplate extending along -Y
+            Box(width: faceW, depth: length, height: wall).at(y: -length / 2 + wall)
+            // Side stiffening gussets
+            let gusset = Polygon(points: [[0mm, 0mm], [length * 0.65, 0mm], [0mm, faceW * 0.65]])
+            for sx in [-1, 1] {
+                gusset.extrude(height: 3mm, center: true)
+                    .rotate(x: 90deg)
+                    .rotate(z: 180deg)
+                    .at(x: sx * (faceW / 2 - 1.5mm), y: 0mm, z: wall)
+            }
+        }
+        // Pilot boss + 4 NEMA bolt holes
+        Cylinder(d: pilotD, h: wall + 4mm, center: true).rotate(x: 90deg).at(y: wall / 2, z: faceW / 2)
+        for ix in [-1, 1] {
+            for iz in [-1, 1] {
+                Cylinder(d: screwD, h: wall + 4mm, center: true)
+                    .rotate(x: 90deg)
+                    .at(x: ix * boltSpan / 2, y: wall / 2, z: faceW / 2 + iz * boltSpan / 2)
+            }
+        }
+        // Base mounting slots or round holes
+        for sx in [-1, 1] {
+            if slots {
+                Hull {
+                    Cylinder(d: 4.4mm, h: wall + 2mm).at(x: sx * (faceW * 0.34), y: -length * 0.28, z: -1mm)
+                    Cylinder(d: 4.4mm, h: wall + 2mm).at(x: sx * (faceW * 0.34), y: -length * 0.68, z: -1mm)
+                }
+            } else {
+                Cylinder(d: 4.4mm, h: wall + 2mm).at(x: sx * (faceW * 0.34), y: -length * 0.5, z: -1mm)
+            }
+        }
+    }
+}
+
+// Mounting faceplate / bracket for popular robotics sensors ("HCSR04" | "VL53L0X" | "MPU6050" | "IR_Obstacle").
+component SensorMount(type: String = "HCSR04", wall: Length = 3mm) {
+    assert(wall >= 1.5mm, "SensorMount wall must be at least 1.5mm")
+    if type == "VL53L0X" {
+        Difference {
+            Box(width: 28mm, depth: 18mm, height: wall).fillet(r: 2mm, edges: .vertical)
+            Box(width: 7mm, depth: 5mm, height: wall + 2mm).at(z: -1mm)
+            for sx in [-1, 1] { Cylinder(d: 2.9mm, h: wall + 2mm).at(x: sx * 10mm, z: -1mm) }
+        }
+    } else if type == "MPU6050" {
+        Difference {
+            Box(width: 26mm, depth: 20mm, height: wall).fillet(r: 2mm, edges: .vertical)
+            for sx in [-1, 1] { Cylinder(d: 3.2mm, h: wall + 2mm).at(x: sx * 7.75mm, y: 4.8mm, z: -1mm) }
+        }
+    } else if type == "IR_Obstacle" {
+        Difference {
+            Box(width: 36mm, depth: 18mm, height: wall).fillet(r: 2mm, edges: .vertical)
+            Cylinder(d: 3.3mm, h: wall + 2mm).at(x: -3mm, z: -1mm)
+            Box(width: 11mm, depth: 7mm, height: wall + 2mm).at(x: 13mm, z: -1mm)
+        }
+    } else {
+        // Default: HC-SR04 ultrasonic front faceplate with dual 16.5mm transducer bezels
+        Difference {
+            Box(width: 52mm, depth: 26mm, height: wall).fillet(r: 3mm, edges: .vertical)
+            for sx in [-1, 1] {
+                Cylinder(d: 16.6mm, h: wall + 2mm).at(x: sx * 13mm, z: -1mm)
+                Cylinder(d: 3.3mm, h: wall + 2mm).at(x: sx * 22.5mm, y: 9.5mm, z: -1mm)
+            }
+        }
+    }
+}
+
+// Printable omni-wheel central hub with radial roller pockets and axle pin bores.
+component OmniWheelHub(rollerCount: Number = 8, diameter: Length = 48mm, shaftDiameter: Length = 5mm) {
+    assert(rollerCount >= 4 && diameter >= 24mm && shaftDiameter > 0mm, "OmniWheelHub parameters invalid")
+    let hubH = 12mm
+    let pocketW = (pi * diameter / rollerCount) * 0.62
+    let pocketD = diameter * 0.22
+    Difference {
+        Cylinder(d: diameter, h: hubH).chamfer(0.8mm, edges: .horizontal)
+        Cylinder(d: shaftDiameter + 0.2mm, h: hubH + 2mm).at(z: -1mm)
+        for i in 0..<rollerCount {
+            let a = i * (360deg / rollerCount)
+            // Radial cutout pocket for each passive roller
+            Box(width: pocketD + 2mm, depth: pocketW, height: hubH + 2mm)
+                .rotate(z: a)
+                .at(x: (diameter / 2 - pocketD / 2 + 1mm) * cos(a), y: (diameter / 2 - pocketD / 2 + 1mm) * sin(a), z: -1mm)
+        }
+    }
+}

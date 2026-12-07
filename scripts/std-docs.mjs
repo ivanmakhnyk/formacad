@@ -353,4 +353,331 @@ let clip = p.CableClip(cableD: 5mm, count: 3).at(x: -14mm, y: -30mm).color(.blue
 
 Union { panel; flange; knob; clip }`,
   },
+  {
+    id: 'dfm',
+    title: 'Design for Manufacturing (DFM)',
+    file: 'std/dfm.forma',
+    alias: 'dfm',
+    tagline: 'Support-free FDM/SLA printing primitives: teardrop holes & counterbores, sacrificial bridges, mouse ears, breakaway supports, elephant\'s-foot chamfers, and calibration gauges.',
+    items: [
+      ['TeardropHole(diameter:, depth:, angle:)', 'Component', 'Horizontal teardrop hole cutter for vertical walls without drooping bridges.'],
+      ['TeardropCounterbore(diameter:, headDiameter:, depth:, headDepth:, angle:)', 'Component', 'Stepped horizontal counterbore cutter with teardrop roofs.'],
+      ['SacrificialBridge(diameter:, layerHeight:)', 'Component', 'Single-layer sacrificial membrane for support-free top-down counterbores.'],
+      ['MouseEar(diameter:, thickness:)', 'Component', 'Thin anti-warping corner adhesion disc on the build plate.'],
+      ['BreakawaySupport(width:, height:, gap:, wall:)', 'Component', 'Thin zigzag breakaway support wall with a controlled breakaway Z gap.'],
+      ['ChamferedBottom(width:, depth:, height:, chamfer:)', 'Component', 'Base block with first-layer elephant\'s-foot compensation chamfer.'],
+      ['OverhangTest(startAngle:, endAngle:, step:)', 'Component', 'Calibration strip for testing filament overhang angles (30°..80°).'],
+      ['ToleranceGauge(baseDiameter:, clearances:)', 'Component', 'Pin-and-hole clearance calibration gauge for dialing in tolerances.'],
+    ],
+    demo: `// std/dfm.forma — showcases every DFM primitive & calibration gauge.
+import "std/dfm.forma" as dfm
+
+let block = Difference {
+    dfm.ChamferedBottom(width: 44mm, depth: 18mm, height: 18mm, chamfer: 0.6mm)
+    dfm.TeardropHole(diameter: 6mm, depth: 20mm, angle: 45deg).at(x: -10mm, z: 9mm)
+    dfm.TeardropCounterbore(diameter: 3.4mm, headDiameter: 6.4mm, depth: 20mm, headDepth: 4mm).at(x: 10mm, z: 9mm)
+}.at(x: -36mm, y: 20mm).color(.blue)
+
+let bridge = dfm.SacrificialBridge(diameter: 8mm, layerHeight: 0.4mm).at(x: -36mm, y: 0mm).color(.orange)
+let ear = dfm.MouseEar(diameter: 15mm, thickness: 0.4mm).at(x: -58mm, y: 29mm).color(.orange)
+let sup = dfm.BreakawaySupport(width: 22mm, height: 10mm, gap: 0.2mm, wall: 0.8mm).at(x: -36mm, y: -16mm).color(.gray)
+let overhang = dfm.OverhangTest(startAngle: 30deg, endAngle: 70deg, step: 10deg).at(x: 30mm, y: 22mm).color(.green)
+let gauge = dfm.ToleranceGauge(baseDiameter: 8mm, clearances: [0.1mm, 0.2mm, 0.3mm]).at(x: 30mm, y: -16mm).color(.purple)
+
+Union { block; bridge; ear; sup; overhang; gauge }`,
+  },
+  {
+    id: 'extrusions',
+    title: 'Extrusions & Rails',
+    file: 'std/extrusions.forma',
+    alias: 'ext',
+    tagline: 'Aluminum T-slot & V-slot profiles (2020–4040), lightweight references, gusseted corner brackets, printable drop-in T-nuts, end caps, slot clips, and MGN linear rails.',
+    items: [
+      ['TSlotProfile(size:, length:)', 'Component', '3D aluminum T-slot profile (`"2020"`, `"2040"`, `"3030"`, `"4040"`).'],
+      ['VSlotProfile(size:, length:)', 'Component', '3D OpenBuilds-style V-slot profile with V-chamfered roller tracks.'],
+      ['ExtrusionRef(size:, length:)', 'Component', 'Lightweight reference envelope for fast assembly layouts (use with `.layer(.reference)`).'],
+      ['CornerBracket(size:, gusset:)', 'Component', '90° extrusion corner bracket with reinforcing side gussets and bolt holes.'],
+      ['DropInTNut(profile:, thread:)', 'Component', '3D-printable drop-in T-nut with captured DIN 934 hex nut pocket (`"M3"`..`"M5"`).'],
+      ['EndCap(size:)', 'Component', 'Snap-in end cap with central bore alignment pins.'],
+      ['SlotCableClip(profile:)', 'Component', 'Twist-in cable clip for routing wires inside 20mm or 30mm slots.'],
+      ['LinearRailRef(type:, length:, carriage:)', 'Component', 'Reference MGN9 / MGN12 / MGN15 linear rail and C/H carriage block.'],
+    ],
+    demo: `// std/extrusions.forma — showcases every extrusion, bracket, nut, clip, and rail.
+import "std/extrusions.forma" as ext
+
+let tslot = ext.TSlotProfile(size: "2020", length: 50mm).at(x: -45mm).color(.gray)
+let vslot = ext.VSlotProfile(size: "2040", length: 50mm).at(x: -10mm).color("#8c96a0")
+let ref = ext.ExtrusionRef(size: "2020", length: 50mm).at(x: 24mm).layer(.reference)
+let bracket = ext.CornerBracket(size: 20mm, gusset: true).at(x: 42mm, y: -10mm).color(.orange)
+let tnut = ext.DropInTNut(profile: 20, thread: "M4").at(x: 42mm, y: 20mm).color(.blue)
+let cap = ext.EndCap(size: "2020").at(x: -45mm, y: 34mm, z: 7mm).color("#37474f")
+let clip = ext.SlotCableClip(profile: 20).at(x: -10mm, y: 38mm, z: 4.5mm).color(.green)
+let rail = ext.LinearRailRef(type: "MGN12", length: 90mm, carriage: "H").at(x: 0mm, y: -38mm)
+
+Union { tslot; vslot; ref; bracket; tnut; cap; clip; rail }`,
+  },
+  {
+    id: 'profiles',
+    title: '2D Profiles & Airfoils',
+    file: 'std/profiles.forma',
+    alias: 'prof',
+    tagline: 'Parametric 2D structural cross-sections (I-beam, C-channel, L-angle, hollow tube), rounded polygons, stars, splined shafts, and NACA 4-digit airfoils.',
+    items: [
+      ['IBeamProfile(width:, height:, webThickness:, flangeThickness:, fillet:)', 'Component', 'Structural I-beam 2D cross-section.'],
+      ['ChannelProfile(width:, height:, thickness:, fillet:)', 'Component', 'Structural C-channel (U-section) 2D cross-section.'],
+      ['AngleProfile(legA:, legB:, thickness:, fillet:)', 'Component', 'Equal or unequal L-angle 2D cross-section.'],
+      ['HollowRectProfile(width:, height:, wall:, outerRadius:)', 'Component', 'Rounded rectangular / square hollow structural tube 2D profile.'],
+      ['RoundedPolygon(sides:, radius:, cornerRadius:)', 'Component', 'Regular N-sided 2D polygon with filleted corners.'],
+      ['StarProfile(points:, outerRadius:, innerRadius:, tipRadius:)', 'Component', 'Symmetric N-pointed star / spline-socket 2D profile.'],
+      ['SplineShaftProfile(teeth:, outerRadius:, innerRadius:)', 'Component', 'Splined shaft 2D profile with straight-sided teeth.'],
+      ['AirfoilNACA(code:, chord:, points:)', 'Component', 'NACA 4-digit aerodynamic airfoil 2D profile (e.g. `"2412"`, `"0012"`).'],
+    ],
+    demo: `// std/profiles.forma — extrudes all 8 parametric 2D profiles.
+import "std/profiles.forma" as p
+
+let ibeam = p.IBeamProfile(width: 18mm, height: 24mm).extrude(height: 12mm).at(x: -45mm, y: 20mm).color(.blue)
+let chan  = p.ChannelProfile(width: 16mm, height: 24mm).extrude(height: 12mm).at(x: -18mm, y: 20mm).color(.orange)
+let ang   = p.AngleProfile(legA: 20mm, legB: 20mm).extrude(height: 12mm).at(x: 10mm, y: 20mm).color(.green)
+let tube  = p.HollowRectProfile(width: 24mm, height: 16mm).extrude(height: 12mm).at(x: 42mm, y: 20mm).color(.purple)
+let poly  = p.RoundedPolygon(sides: 6, radius: 12mm, cornerRadius: 2mm).extrude(height: 10mm).at(x: -45mm, y: -18mm).color(.red)
+let star  = p.StarProfile(points: 5, outerRadius: 13mm, innerRadius: 6mm).extrude(height: 10mm).at(x: -16mm, y: -18mm).color(.orange)
+let spl   = p.SplineShaftProfile(teeth: 10, outerRadius: 10mm, innerRadius: 8mm).extrude(height: 14mm).at(x: 14mm, y: -18mm).color(.gray)
+let wing  = p.AirfoilNACA(code: "2412", chord: 55mm, points: 36).extrude(height: 10mm).at(x: 28mm, y: -20mm).color(.blue)
+
+Union { ibeam; chan; ang; tube; poly; star; spl; wing }`,
+  },
+  {
+    id: 'robotics',
+    title: 'Robotics Actuators & Mounts',
+    file: 'std/robotics.forma',
+    alias: 'robo',
+    tagline: 'Hobby servo references & brackets (SG90/MG996R), flush servo horn cutouts, 28BYJ-48 & NEMA 14/17/23 brackets, sensor mounts, and omni-wheel hubs.',
+    items: [
+      ['ServoRef(model:)', 'Component', 'Reference servo model (`"SG90"`, `"MG90S"`, `"MG996R"`, `"DS3218"`).'],
+      ['ServoMount(model:, wallThickness:, style:)', 'Component', 'Printable `"flat"` or `"upright"` servo mounting bracket.'],
+      ['ServoHornCutout(type:, teeth:, depth:)', 'Component', 'Negative cutout (`"single"`, `"cross"`, `"disc"`) for embedding a servo horn flush.'],
+      ['Stepper28BYJ48Ref()', 'Component', 'Reference 28BYJ-48 geared stepper motor model.'],
+      ['Stepper28BYJ48Mount(wall:)', 'Component', 'Printable mounting flange for the 28BYJ-48 stepper.'],
+      ['NemaMount(size:, length:, slots:)', 'Component', 'L-shaped NEMA 14 / 17 / 23 bracket with belt-tensioning slots.'],
+      ['SensorMount(type:, wall:)', 'Component', 'Faceplate/mount for `"HCSR04"`, `"VL53L0X"`, `"MPU6050"`, or `"IR_Obstacle"`.'],
+      ['OmniWheelHub(rollerCount:, diameter:, shaftDiameter:)', 'Component', 'Printable omni-wheel central hub with radial roller pockets.'],
+    ],
+    demo: `// std/robotics.forma — showcases every servo, stepper, sensor mount, and omni hub.
+import "std/robotics.forma" as r
+
+let servo = r.ServoRef(model: "SG90").at(x: -55mm, y: 24mm, z: 16mm).layer(.reference)
+let smount = r.ServoMount(model: "SG90", style: "upright").at(x: -55mm, y: -15mm).color(.orange)
+let lever = Difference {
+    Box(width: 30mm, depth: 12mm, height: 5mm).at(x: -10mm, y: -15mm)
+    r.ServoHornCutout(type: "single", teeth: 25, depth: 3mm).at(x: -18mm, y: -15mm, z: 2.5mm)
+}.color(.blue)
+let stepRef = r.Stepper28BYJ48Ref().at(x: -12mm, y: 24mm, z: 20mm).layer(.reference)
+let stepMnt = r.Stepper28BYJ48Mount().at(x: -12mm, y: 24mm, z: 0mm).color(.green)
+let nema = r.NemaMount(size: 17, length: 44mm, slots: true).at(x: 42mm, y: 28mm).color("#37474f")
+let sensor = r.SensorMount(type: "HCSR04").at(x: 42mm, y: -22mm).color(.purple)
+let omni = r.OmniWheelHub(rollerCount: 8, diameter: 44mm, shaftDiameter: 5mm).at(x: 92mm, y: 0mm).color(.orange)
+
+Union { servo; smount; lever; stepRef; stepMnt; nema; sensor; omni }`,
+  },
+  {
+    id: 'optics',
+    title: 'Optics, LEDs & Displays',
+    file: 'std/optics.forma',
+    alias: 'opt',
+    tagline: 'Anti-bleed WS2812B LED matrix baffles, LED strip diffuser channels, straight & 90° light pipes, snap-in LED bezels, and beveled OLED/TFT/LCD display frames.',
+    items: [
+      ['LedMatrixHolder(cols:, rows:, pitch:, baffleHeight:)', 'Component', 'Grid baffle for addressable LED matrices to prevent pixel bleed.'],
+      ['LedStripChannel(width:, length:, diffuserSnap:)', 'Component', 'Extruded LED strip channel with snap-in diffuser grooves.'],
+      ['LightPipe(diameter:, length:, bendAngle:)', 'Component', 'Clear-filament light pipe (`0deg` straight or `90deg` bent).'],
+      ['LedBezel(size:, panelThickness:)', 'Component', 'Snap-in panel bezel for standard 3mm or 5mm LEDs.'],
+      ['DisplayBezel(type:)', 'Component', 'Beveled display frame with standoffs (`"OLED_096"`, `"OLED_13"`, `"TFT_18"`, `"EPaper_29"`, `"LCD_1602"`).'],
+    ],
+    demo: `// std/optics.forma — showcases every LED & display component.
+import "std/optics.forma" as o
+
+let mat = o.LedMatrixHolder(cols: 4, rows: 4, pitch: 9mm, baffleHeight: 7mm).at(x: -42mm, y: 12mm).color("#37474f")
+let chan = o.LedStripChannel(width: 10mm, length: 55mm, diffuserSnap: true).rotate(y: 90deg).at(x: -10mm, y: -26mm, z: 7mm).color(.gray)
+let pipe = o.LightPipe(diameter: 3.5mm, length: 18mm, bendAngle: 90deg).at(x: 6mm, y: 12mm).color("#80d8ff")
+let bezel = o.LedBezel(size: 5mm, panelThickness: 2mm).at(x: 24mm, y: 12mm).color(.orange)
+let disp = o.DisplayBezel(type: "OLED_096").at(x: 52mm, y: 12mm).color(.blue)
+
+Union { mat; chan; pipe; bezel; disp }`,
+  },
+  {
+    id: 'fluidics',
+    title: 'Fluidics & Pneumatics',
+    file: 'std/fluidics.forma',
+    alias: 'fl',
+    tagline: 'Barbed hose fittings, smooth Loft duct adapters, tapered vacuum cuffs, PTFE bowden passthroughs, O-ring seal grooves, and multi-port manifolds.',
+    items: [
+      ['HoseBarb(innerDiameter:, barbs:, wallThickness:, baseThread:)', 'Component', 'Barbed fitting for silicone/PVC tubing.'],
+      ['DuctAdapter(fromDiameter:, toDiameter:, length:, wall:, flange:)', 'Component', 'Smooth Loft circular duct adapter with optional bolt flange.'],
+      ['VacuumCuff(hoseDiameter:, taperRatio:, ribs:)', 'Component', 'Tapered friction-fit vacuum cuff with external grip ribs.'],
+      ['PtfePassthrough(tubeOD:, thread:)', 'Component', 'Printable PTFE bowden tube passthrough fitting (`"M6"` / `"M10"`).'],
+      ['ORingGroove(innerDiameter:, cordDiameter:, type:)', 'Component', 'Negative O-ring groove cutter (`"axial"` or `"radial"`) with 20% squeeze.'],
+      ['Manifold(inletDiameter:, outletDiameter:, ports:, spacing:)', 'Component', 'Multi-port distribution manifold block with barbed inlet & outlets.'],
+    ],
+    demo: `// std/fluidics.forma — showcases every fluidic/pneumatic component.
+import "std/fluidics.forma" as fl
+
+let barb = fl.HoseBarb(innerDiameter: 8mm, barbs: 3).at(x: -55mm, y: 24mm).color(.orange)
+let duct = fl.DuctAdapter(fromDiameter: 40mm, toDiameter: 28mm, length: 36mm, flange: true).at(x: -10mm, y: 24mm).color(.blue)
+let cuff = fl.VacuumCuff(hoseDiameter: 30mm, ribs: true).at(x: 45mm, y: 24mm).color("#37474f")
+let ptfe = fl.PtfePassthrough(tubeOD: 4mm, thread: "M6").at(x: -55mm, y: -22mm, z: 4mm).color(.green)
+let sealBlock = Difference {
+    Cylinder(d: 32mm, h: 6mm)
+    fl.ORingGroove(innerDiameter: 18mm, cordDiameter: 2mm, type: "axial").at(z: 4.4mm)
+}.at(x: -22mm, y: -22mm).color(.purple)
+let man = fl.Manifold(inletDiameter: 10mm, outletDiameter: 6mm, ports: 3, spacing: 14mm).at(x: 34mm, y: -22mm).color(.orange)
+
+Union { barb; duct; cuff; ptfe; sealBlock; man }`,
+  },
+  {
+    id: 'springs',
+    title: 'Springs & Flexures',
+    file: 'std/springs.forma',
+    alias: 'spr',
+    tagline: 'Compliant plastic mechanisms: axial wave springs, flat spiral clock springs, print-in-place living hinges, parallelogram flexure stages, and tapered cantilever snap beams.',
+    items: [
+      ['WaveSpring(outerDiameter:, innerDiameter:, height:, waves:, turns:, thickness:)', 'Component', 'Compact axial sinusoidal wave spring.'],
+      ['ClockSpring(outerRadius:, innerRadius:, turns:, stripThickness:, height:)', 'Component', 'Flat Archimedean spiral torsion spring with center hub.'],
+      ['LivingHinge(length:, width:, webThickness:, radius:)', 'Component', 'Print-in-place thin-web living hinge connecting two rigid leaves.'],
+      ['FlexureStage(travel:, width:, length:, bladeThickness:)', 'Component', 'Frictionless parallelogram compliant linear flexure stage.'],
+      ['CantileverSnapBeam(length:, width:, thickness:, deflection:)', 'Component', 'Tapered constant-stress cantilever snap beam with catch hook.'],
+    ],
+    demo: `// std/springs.forma — showcases every compliant spring & flexure mechanism.
+import "std/springs.forma" as s
+
+let wave = s.WaveSpring(outerDiameter: 26mm, innerDiameter: 18mm, height: 12mm, waves: 3, turns: 3).at(x: -45mm, y: 18mm).color(.orange)
+let clock = s.ClockSpring(outerRadius: 18mm, innerRadius: 5mm, turns: 3, height: 5mm).at(x: 0mm, y: 18mm).color(.blue)
+let hinge = s.LivingHinge(length: 28mm, width: 16mm, webThickness: 0.5mm).at(x: 42mm, y: 18mm).color(.green)
+let stage = s.FlexureStage(travel: 2mm, width: 38mm, length: 42mm, bladeThickness: 0.8mm).at(x: -24mm, y: -28mm).color(.purple)
+let beam = s.CantileverSnapBeam(length: 18mm, width: 6mm, thickness: 2.2mm, deflection: 1.5mm).at(x: 24mm, y: -28mm).color(.red)
+
+Union { wave; clock; hinge; stage; beam }`,
+  },
+  {
+    id: 'jig_fixtures',
+    title: 'Jigs & Workshop Fixtures',
+    file: 'std/jig_fixtures.forma',
+    alias: 'jig',
+    tagline: '3D-printable workshop tools: 90° V-blocks, perpendicular drill guides, corner gluing clamps, PCB soldering holders, and convex/concave radius gauges.',
+    items: [
+      ['VBlock(width:, length:, maxPipeDiameter:, clampSlot:)', 'Component', '90° prismatic V-block with clamping slots for round stock.'],
+      ['DrillGuide(holeDiameters:, height:, edgeOffset:)', 'Component', 'Perpendicular drill bushing block with edge-alignment lip.'],
+      ['CornerClamp(maxBoardThickness:, armLength:)', 'Component', '90° workshop corner gluing square with clamp cutouts.'],
+      ['SolderingHolder(boardWidth:, jawHeight:)', 'Component', 'V-grooved PCB soldering vise sized for a target board width.'],
+      ['RadiusGauge(radii:)', 'Component', 'Convex and concave radius measurement gauge set.'],
+    ],
+    demo: `// std/jig_fixtures.forma — showcases every workshop jig & gauge.
+import "std/jig_fixtures.forma" as j
+
+let vblk = j.VBlock(width: 36mm, length: 42mm, maxPipeDiameter: 24mm).at(x: -55mm, y: 24mm).color(.blue)
+let drill = j.DrillGuide(holeDiameters: [3mm, 5mm, 8mm], height: 18mm).at(x: 5mm, y: 24mm, z: 8mm).color(.orange)
+let clamp = j.CornerClamp(maxBoardThickness: 20mm, armLength: 60mm).at(x: 48mm, y: 8mm).color(.red)
+let vise = j.SolderingHolder(boardWidth: 42mm, jawHeight: 14mm).at(x: -45mm, y: -28mm).color(.green)
+let gauge = j.RadiusGauge(radii: [2mm, 5mm, 8mm]).at(x: 15mm, y: -28mm).color(.purple)
+
+Union { vblk; drill; clamp; vise; gauge }`,
+  },
+  {
+    id: 'rigging',
+    title: 'Camera & Studio Rigging',
+    file: 'std/rigging.forma',
+    alias: 'rig',
+    tagline: 'Photo, video, and studio hardware: 38mm Arca-Swiss plates & clamps, ISO 518 male/female cold shoes, GoPro action-cam mounts with M5 nut trap, and split pipe clamps.',
+    items: [
+      ['ArcaSwissPlate(length:, safetyScrews:, slot:)', 'Component', '38mm Arca-Swiss quick-release dovetail plate with 1/4"-20 slot.'],
+      ['ArcaSwissClamp(length:, knobSide:)', 'Component', 'Arca-Swiss dovetail clamp body with side clamping boss.'],
+      ['ColdShoeMount(type:, lockPin:)', 'Component', 'ISO 518 `"male"` foot or `"female"` cold-shoe receiver.'],
+      ['ActionCamMount(fins:, nutTrap:)', 'Component', 'GoPro-compatible 2- or 3-fin mount with captured M5 nut trap.'],
+      ['PipeClamp(pipeDiameter:, width:, boltSize:)', 'Component', 'Split tube/light-stand clamp with flat 1/4"-20 accessory pad.'],
+    ],
+    demo: `// std/rigging.forma — showcases every camera & studio rigging mount.
+import "std/rigging.forma" as rig
+
+let plate = rig.ArcaSwissPlate(length: 48mm, safetyScrews: true, slot: true).at(x: -45mm, y: 22mm).color("#37474f")
+let clamp = rig.ArcaSwissClamp(length: 38mm, knobSide: "right").at(x: 15mm, y: 22mm).color(.blue)
+let shoe  = rig.ColdShoeMount(type: "female", lockPin: true).at(x: 62mm, y: 22mm).color(.orange)
+let gopro = rig.ActionCamMount(fins: 3, nutTrap: "M5").at(x: -30mm, y: -24mm).color(.red)
+let pipe  = rig.PipeClamp(pipeDiameter: 25mm, width: 18mm, boltSize: 4).at(x: 30mm, y: -24mm).color(.green)
+
+Union { plate; clamp; shoe; gopro; pipe }`,
+  },
+  {
+    id: 'cable_management',
+    title: 'Cable Management',
+    file: 'std/cable_management.forma',
+    alias: 'cab',
+    tagline: 'CNC/3D-printer drag chain links & end mounts, 1- and 2-row wire combs, snap cable clips, slotted desk grommets, and reusable cable spools.',
+    items: [
+      ['DragChainLink(innerWidth:, innerHeight:, bendRadius:, pitch:)', 'Component', 'Articulating drag chain link with side pivot pins and crossbars.'],
+      ['DragChainEnd(innerWidth:, innerHeight:)', 'Component', 'Bolt-on drag chain end-connector block.'],
+      ['CableComb(wireDiameter:, count:, rows:)', 'Component', 'Parallel 1- or 2-row snap-in wire separator comb.'],
+      ['SnapCableClip(cableDiameter:, mount:)', 'Component', 'Snap-in cable clip (`"screw"`, `"adhesive"`, or `"din"`).'],
+      ['DeskGrommet(holeDiameter:, boardThickness:, brushSlot:)', 'Component', 'Desk cable pass-through sleeve with slotted top cover.'],
+      ['CableSpool(diameter:, width:, centerHole:)', 'Component', 'Flanged wire/solder/cord spool with lightening cutouts.'],
+    ],
+    demo: `// std/cable_management.forma — showcases every cable management component.
+import "std/cable_management.forma" as c
+
+let link1 = c.DragChainLink(innerWidth: 15mm, innerHeight: 10mm, pitch: 18mm).at(x: -48mm, y: 24mm).color("#37474f")
+let link2 = c.DragChainLink(innerWidth: 15mm, innerHeight: 10mm, pitch: 18mm).at(x: -30mm, y: 24mm).color(.gray)
+let end   = c.DragChainEnd(innerWidth: 15mm, innerHeight: 10mm).at(x: -66mm, y: 24mm).color(.orange)
+let comb  = c.CableComb(wireDiameter: 3.5mm, count: 6, rows: 2).at(x: 12mm, y: 24mm).color(.blue)
+let clip  = c.SnapCableClip(cableDiameter: 7mm, mount: "screw").at(x: 52mm, y: 24mm).color(.green)
+let grom  = c.DeskGrommet(holeDiameter: 44mm, boardThickness: 14mm, brushSlot: true).at(x: -30mm, y: -26mm, z: 14mm).color(.purple)
+let spool = c.CableSpool(diameter: 48mm, width: 16mm, centerHole: 14mm).at(x: 34mm, y: -26mm).color(.orange)
+
+Union { link1; link2; end; comb; clip; grom; spool }`,
+  },
+  {
+    id: 'honeycomb_wall',
+    title: 'Honeycomb Storage Wall (HSW)',
+    file: 'std/honeycomb_wall.forma',
+    alias: 'hsw',
+    tagline: 'Modular 20mm Honeycomb Storage Wall (HSW) panels, snap-in hex inserts (empty, M3–M5 nut, hook), multi-panel edge connectors, and angled tool holders.',
+    items: [
+      ['HswPanel(cols:, rows:, wallThickness:)', 'Component', 'Hexagonal HSW wall panel section (20mm inner flat-to-flat hex grid).'],
+      ['HswInsert(type:)', 'Component', 'Snap-in HSW insert (`"empty"`, `"m3_nut"`, `"m4_nut"`, `"m5_nut"`, `"hook"`).'],
+      ['HswConnector(plates:)', 'Component', '2- or 3-plate HSW edge connector pin.'],
+      ['HswToolHolder(toolDiameter:, count:, angle:)', 'Component', 'Angled HSW screwdriver/hex-key holder rack with rear hex plugs.'],
+    ],
+    demo: `// std/honeycomb_wall.forma — showcases every HSW panel, insert, connector, and rack.
+import "std/honeycomb_wall.forma" as hsw
+
+let panel = hsw.HswPanel(cols: 4, rows: 3, wallThickness: 1.8mm).at(x: -55mm, y: -25mm).color("#37474f")
+let ins1  = hsw.HswInsert(type: "m4_nut").at(x: 38mm, y: 24mm).color(.orange)
+let ins2  = hsw.HswInsert(type: "hook").at(x: 38mm, y: -4mm, z: 18mm).color(.blue)
+let conn  = hsw.HswConnector(plates: 3).at(x: 68mm, y: 24mm).color(.green)
+let rack  = hsw.HswToolHolder(toolDiameter: 8mm, count: 4, angle: 15deg).at(x: 52mm, y: -32mm).color(.purple)
+
+Union { panel; ins1; ins2; conn; rack }`,
+  },
+  {
+    id: 'audio',
+    title: 'Audio & Speaker Enclosures',
+    file: 'std/audio.forma',
+    alias: 'aud',
+    tagline: 'DIY speaker building blocks: recessed driver cutouts (2"–4"), hex/radial/slotted protective grilles, aerodynamically flared bass-reflex ports, and perforated acoustic baffles.',
+    items: [
+      ['SpeakerCutout(inchSize:, mountingHoles:, recessed:)', 'Component', 'Recessed speaker driver flange & bolt-circle cutout (`2`, `2.5`, `3`, `4` inch).'],
+      ['SpeakerGrille(diameter:, pattern:, frameHeight:)', 'Component', 'Protective speaker grille (`"hex"`, `"radial"`, or `"slotted"`).'],
+      ['BassReflexPort(innerDiameter:, length:, flareRadius:)', 'Component', 'Flared bass-reflex port tube with smooth entrance & exit flares.'],
+      ['AcousticBaffle(width:, height:, holeRatio:)', 'Component', 'Perforated internal acoustic damping baffle panel.'],
+    ],
+    demo: `// std/audio.forma — showcases every audio & speaker enclosure component.
+import "std/audio.forma" as a
+
+let face = Difference {
+    Box(width: 96mm, depth: 96mm, height: 8mm).fillet(r: 6mm, edges: .vertical)
+    a.SpeakerCutout(inchSize: 3, mountingHoles: 4, recessed: true).at(z: 4mm)
+}.at(x: -55mm, y: 22mm).color("#37474f")
+
+let grille = a.SpeakerGrille(diameter: 76mm, pattern: "hex", frameHeight: 5mm).at(x: 42mm, y: 22mm).color(.orange)
+let port   = a.BassReflexPort(innerDiameter: 30mm, length: 55mm, flareRadius: 7mm).at(x: -55mm, y: -56mm).color(.blue)
+let baffle = a.AcousticBaffle(width: 84mm, height: 84mm, holeRatio: 0.3).at(x: 42mm, y: -56mm).color(.green)
+
+Union { face; grille; port; baffle }`,
+  },
 ];

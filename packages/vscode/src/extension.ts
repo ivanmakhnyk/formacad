@@ -122,6 +122,9 @@ const METHOD_SNIPPETS: [string, string, string][] = [
 const STD_LIBS = [
   'std/fasteners.forma', 'std/joints.forma', 'std/enclosures.forma', 'std/electronics.forma',
   'std/mechanics.forma', 'std/threads.forma', 'std/gridfinity.forma', 'std/patterns.forma',
+  'std/dfm.forma', 'std/extrusions.forma', 'std/profiles.forma', 'std/robotics.forma',
+  'std/optics.forma', 'std/fluidics.forma', 'std/springs.forma', 'std/jig_fixtures.forma',
+  'std/rigging.forma', 'std/cable_management.forma', 'std/honeycomb_wall.forma', 'std/audio.forma',
 ];
 
 export function activate(context: vscode.ExtensionContext): void {

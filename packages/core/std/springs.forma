@@ -1,0 +1,118 @@
+// std/springs.forma — Compliant plastic springs, living hinges, flexure stages, and cantilever snap beams.
+// Usage:  import "std/springs.forma" as spr
+
+// Compact axial wave spring swept along a multi-turn sinusoidal circular wave path.
+component WaveSpring(
+    outerDiameter: Length = 26mm,
+    innerDiameter: Length = 18mm,
+    height: Length = 12mm,
+    waves: Number = 3,
+    turns: Number = 3,
+    thickness: Length = 0.8mm
+) {
+    assert(outerDiameter > innerDiameter && height > 2mm && waves >= 2 && turns >= 1, "WaveSpring parameters invalid")
+    let rMid = (outerDiameter + innerDiameter) / 4
+    let radW = (outerDiameter - innerDiameter) / 2
+    let pitchZ = height / turns
+    let amp = pitchZ * 0.36
+    let segs = turns * waves * 12
+    let path = stride(from: 0, to: segs + 1, by: 1).map { i in
+        let frac = i / segs
+        let a = frac * turns * 360deg
+        let z = frac * height + amp * sin(a * waves)
+        return [rMid * cos(a), rMid * sin(a), z]
+    }
+    Rect(width: radW, height: thickness).sweep(path: path, smooth: true)
+}
+
+// Flat spiral torsion clock spring (Archimedean spiral swept in XY, extruded to height).
+component ClockSpring(
+    outerRadius: Length = 20mm,
+    innerRadius: Length = 6mm,
+    turns: Number = 4,
+    stripThickness: Length = 1.2mm,
+    height: Length = 6mm
+) {
+    assert(outerRadius > innerRadius + stripThickness && turns >= 1 && height > 0mm, "ClockSpring parameters invalid")
+    let segs = turns * 24
+    let path = stride(from: 0, to: segs + 1, by: 1).map { i in
+        let frac = i / segs
+        let a = frac * turns * 360deg
+        let r = innerRadius + (outerRadius - innerRadius) * frac
+        return [r * cos(a), r * sin(a), height / 2]
+    }
+    Union {
+        Rect(width: stripThickness, height: height).sweep(path: path, smooth: true)
+        // Central hub ring + outer anchor tab
+        Difference {
+            Cylinder(r: innerRadius + stripThickness, h: height)
+            Cylinder(r: max(1.5mm, innerRadius - 1.5mm), h: height + 2mm).at(z: -1mm)
+        }
+        Cylinder(d: stripThickness * 3, h: height).at(x: outerRadius)
+    }
+}
+
+// Print-in-place thin-web living hinge connecting two rigid leaves along the Y axis.
+component LivingHinge(length: Length = 30mm, width: Length = 14mm, webThickness: Length = 0.4mm, radius: Length = 1.5mm) {
+    assert(length > 0mm && width > 4 * radius && webThickness > 0.2mm, "LivingHinge parameters invalid")
+    let leafH = max(2.4mm, radius * 1.6)
+    let gap = 2 * radius
+    let leafW = (width - gap) / 2
+    Union {
+        // Left & right rigid leaves
+        Box(width: leafW, depth: length, height: leafH).at(x: -(gap + leafW) / 2)
+        Box(width: leafW, depth: length, height: leafH).at(x: (gap + leafW) / 2)
+        // Thin compliant web bridging the gap
+        Box(width: gap + 2mm, depth: length, height: webThickness)
+    }
+}
+
+// Frictionless parallelogram compliant flexure stage for precision linear motion along X.
+component FlexureStage(
+    travel: Length = 2mm,
+    width: Length = 40mm,
+    length: Length = 50mm,
+    bladeThickness: Length = 0.8mm
+) {
+    assert(width >= 20mm && length >= 20mm && bladeThickness >= 0.4mm && travel > 0mm, "FlexureStage parameters invalid")
+    let h = 10mm
+    let blockW = width * 0.34
+    let bladeL = length - 12mm
+    let sideW = 6mm
+    Union {
+        // Fixed base frame (-Y)
+        Box(width: width, depth: sideW, height: h).at(y: -length / 2 + sideW / 2)
+        // Moving shuttle stage (+Y)
+        Difference {
+            Box(width: blockW + 8mm, depth: 12mm, height: h).at(y: length / 2 - 6mm)
+            Cylinder(d: 3.4mm, h: h + 2mm).at(y: length / 2 - 6mm, z: -1mm)
+        }
+        // Two parallel thin flexure blades
+        for sx in [-1, 1] {
+            let bx = sx * (blockW / 2 + 2mm)
+            Box(width: bladeThickness, depth: bladeL, height: h).at(x: bx)
+        }
+    }
+}
+
+// Tapered constant-stress cantilever snap beam with catch hook sized for target deflection.
+component CantileverSnapBeam(
+    length: Length = 16mm,
+    width: Length = 6mm,
+    thickness: Length = 2mm,
+    deflection: Length = 1.5mm
+) {
+    assert(length >= 6mm && width >= 2mm && thickness >= 0.8mm && deflection > 0mm, "CantileverSnapBeam parameters invalid")
+    let tipT = thickness * 0.55
+    let hookH = deflection
+    // Tapered beam profile in XZ extruded along Y
+    Polygon(points: [
+        [0mm, 0mm],
+        [length, 0mm],
+        [length + 1.5mm, tipT],
+        [length - 1.5mm, tipT + hookH],
+        [length - 2.5mm, tipT + hookH],
+        [length - 2.5mm, tipT],
+        [0mm, thickness]
+    ]).extrude(height: width, center: true).rotate(x: 90deg)
+}
