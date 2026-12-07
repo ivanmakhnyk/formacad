@@ -130,6 +130,7 @@ class Playground {
       }
     }
     if (!loaded && params.get('std')) loaded = await this.loadStdDemo(params.get('std')!);
+    if (!loaded && params.get('robotics')) loaded = await this.loadRoboticsDemo(params.get('robotics')!);
     if (!loaded && params.get('example')) loaded = await this.loadExample(params.get('example')!);
     if (!loaded && !this.embed) {
       const saved = storageGet(STORAGE_KEY);
@@ -191,6 +192,31 @@ class Playground {
       return true;
     } catch {
       this.toast(`Could not load the library demo "${id}"`);
+      return false;
+    }
+  }
+
+  async loadRoboticsDemo(id: string): Promise<boolean> {
+    try {
+      const idxRes = await fetch('libraries/robotics/files.json');
+      if (idxRes.ok) {
+        const paths: string[] = await idxRes.json();
+        await Promise.all(paths.map(async (p) => {
+          if (this.library.has(p)) return;
+          const r = await fetch(p);
+          if (r.ok) this.library.set(p, await r.text());
+        }));
+      }
+      const r = await fetch(`libraries/robotics/demos/${encodeURIComponent(id)}.forma`);
+      if (!r.ok) throw new Error(`${id}: ${r.status}`);
+      const text = await r.text();
+      const name = `${id}.forma`;
+      this.setProject({ [name]: text }, name);
+      this.fitNext = true;
+      $<HTMLSelectElement>('#example').value = '';
+      return true;
+    } catch {
+      this.toast(`Could not load the robotics demo "${id}"`);
       return false;
     }
   }
@@ -264,10 +290,11 @@ class Playground {
   private clearNavParams(): void {
     if (this.embed) return;
     const params = new URLSearchParams(location.search);
-    const hadNav = params.has('example') || params.has('std') || Boolean(location.hash);
+    const hadNav = params.has('example') || params.has('std') || params.has('robotics') || Boolean(location.hash);
     if (!hadNav) return;
     params.delete('example');
     params.delete('std');
+    params.delete('robotics');
     const q = params.toString();
     history.replaceState(null, '', location.pathname + (q ? '?' + q : ''));
   }
