@@ -7,7 +7,7 @@
 
 import {
   build, BuildReport, dxfBytes, FormaError, glbBytes, gltfBytes, Host, LayerMesh, listStdModules,
-  parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, Vec3, VERSION,
+  InspectVisuals, parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, Vec3, VERSION,
 } from '../../core/src/index.js';
 import { PREVIEW_PRESETS, PreviewOptions, PreviewPreset, renderPreviewPng } from './preview.js';
 import { runMcpServer } from './mcp.js';
@@ -130,16 +130,19 @@ interface CliOpts {
   check: boolean;
   json: boolean;
   inspect: boolean;
+  /** --preview-highlight: draw inspect problems in the preview. */
+  previewHighlight: boolean;
   defines: string[];
 }
 
 function runOnce(opts: CliOpts): number {
-  const { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect } = opts;
+  const { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect, previewHighlight } = opts;
   const report: BuildReport & { file: string; output?: string | null; outputs?: string[]; frames?: string[]; preview?: string | null } = { ok: false, file };
   const abs = toSlash(nodePath.resolve(file));
   const outExt = (output ?? '.stl').toLowerCase();
   const is2dExport = !check && (outExt.endsWith('.svg') || outExt.endsWith('.dxf') || outExt.endsWith('.pdf'));
   let polys: Poly[] | null = null;
+  let highlight: InspectVisuals | null = null;
   let layerMeshes: LayerMesh[] = [];
   let is2d = false;
   const defs: Record<string, string> = {};
@@ -151,9 +154,9 @@ function runOnce(opts: CliOpts): number {
     if (!diskHost.isFile(abs)) {
       report.error = { message: `[Errno 2] No such file or directory: '${file}'`, line: null, column: null, file: null };
     } else {
-      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport, layer, inspect: inspect || Boolean(previewOpts.highlight) });
+      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport, layer, inspect: inspect || previewHighlight });
       Object.assign(report, result.report);
-      if (previewOpts.highlight) previewOpts.highlight = result.inspectVisuals ?? null;
+      highlight = previewHighlight ? (result.inspectVisuals ?? null) : null;
       polys = result.polys;
       layerMeshes = result.layers ?? [];
       is2d = Boolean(result.is2d);
@@ -215,7 +218,7 @@ function runOnce(opts: CliOpts): number {
       if (preview) {
         previewOut = preview;
         ensureDir(previewOut);
-        fs.writeFileSync(previewOut, renderPreviewPng(polys!, previewW, previewH, previewOpts));
+        fs.writeFileSync(previewOut, renderPreviewPng(polys!, previewW, previewH, { ...previewOpts, highlight }));
       }
       const ordered: Record<string, unknown> = {
         ok: true, file, output: out, preview: previewOut, size_mm: report.size_mm, bbox_mm: report.bbox_mm,
@@ -405,7 +408,7 @@ function main(argv: string[]): number {
   let frames: number | null = null;
   let previewW = 800, previewH = 600;
   const previewOpts: PreviewOptions = {};
-  let check = false, json = false, watch = false, listStd = false, inspect = false;
+  let check = false, json = false, watch = false, listStd = false, inspect = false, previewHighlight = false;
   const defines: string[] = [];
   const parseVec3Arg = (flag: string, raw: string): Vec3 => {
     const parts = raw.split(',').map((s) => Number(s.trim()));
@@ -477,7 +480,7 @@ function main(argv: string[]): number {
     else if (a === '--preview-edges') previewOpts.edges = true;
     else if (a === '--preview-ao') previewOpts.ao = true;
     else if (a === '--preview-dims') previewOpts.dims = true;
-    else if (a === '--preview-highlight') previewOpts.highlight = { floating: [], boxes: [] };
+    else if (a === '--preview-highlight') previewHighlight = true;
     else if (a === '--preview-section') {
       const m = /^([xyz])=(-?\d+(?:\.\d+)?)(?::(below|above))?$/i.exec(value());
       if (!m) fail('argument --preview-section: expected AXIS=MM like z=5 or x=0:above');
@@ -504,7 +507,7 @@ function main(argv: string[]): number {
     fail(`argument --quality: invalid choice: '${quality}' (choose from 'draft', 'normal', 'fine')`);
   }
 
-  const opts: CliOpts = { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect };
+  const opts: CliOpts = { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect, previewHighlight };
   const code = runOnce(opts);
   if (watch) {
     const watchDir = nodePath.dirname(nodePath.resolve(file));

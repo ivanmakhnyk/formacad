@@ -50,6 +50,7 @@ export interface PreviewOptions {
 }
 
 const CAP_COLOR = '#e4572e';
+const FLOAT_CAP_COLOR = '#e03030';
 const FLOAT_RGB: [number, number, number] = [0xe0, 0x30, 0x30];
 const BOX_RGB: Record<'intersection' | 'noop_cutter' | 'touch', [number, number, number]> = {
   intersection: [0xff, 0x8c, 0x00],
@@ -544,7 +545,7 @@ function boxLines(bb: [Vec3, Vec3], rgb: [number, number, number]): Line3d[] {
 }
 
 /** Cuts the model for `section` and returns the cut mesh plus the direction that looks at the cut face. */
-export function applySection(polys: Poly[], section: NonNullable<PreviewOptions['section']>): { polys: Poly[]; eyeDir: Vec3; label: string } {
+export function applySection(polys: Poly[], section: NonNullable<PreviewOptions['section']>): { polys: Poly[]; eyeDir: Vec3; label: string; trim: (p: Poly[]) => Poly[] } {
   const k = section.axis === 'x' ? 0 : section.axis === 'y' ? 1 : 2;
   const keepAbove = section.keep === 'above';
   const n: Vec3 = [0, 0, 0];
@@ -564,7 +565,9 @@ export function applySection(polys: Poly[], section: NonNullable<PreviewOptions[
   const side: Vec3 = [iso[0] - d * capN[0], iso[1] - d * capN[1], iso[2] - d * capN[2]];
   const eyeDir = norm3([capN[0] + 0.6 * side[0], capN[1] + 0.6 * side[1], capN[2] + 0.6 * side[2]]);
   const at = Math.round(section.at * 100) / 100;
-  return { polys: cut, eyeDir, label: `SECTION ${section.axis.toUpperCase()}=${at}` };
+  // the same cut for other meshes drawn with the model (highlighted floating bodies)
+  const trim = (p: Poly[]): Poly[] => manifoldTrimByPlane(p, n, offset, FLOAT_CAP_COLOR) ?? [];
+  return { polys: cut, eyeDir, label: `SECTION ${section.axis.toUpperCase()}=${at}`, trim };
 }
 
 // ---- PNG encoding (Node built-in zlib) --------------------------------------------------------
@@ -630,18 +633,23 @@ export function renderPreviewPng(polys: Poly[], width = 1200, height = 900, opts
 
   let label: string | null = null;
   let eyeDir: Vec3 | null = null;
+  let trimExtra: ((p: Poly[]) => Poly[]) | null = null;
   const fullBb = opts.dims ? bboxOf(polys) : null;
   if (opts.section) {
     const sec = applySection(polys, opts.section);
     polys = sec.polys;
     label = sec.label;
+    trimExtra = sec.trim;
     if (opts.view === undefined && opts.camera === undefined) eyeDir = sec.eyeDir;
   }
   const tris = extractTris(polys);
   const bb = bboxOf(polys);
   const extras: PanelExtras = { floatTris: [], edges: opts.edges ? buildEdges(tris) : null, boxes: [] };
   if (opts.highlight) {
-    for (const fp of opts.highlight.floating) for (const t of extractTris(fp)) extras.floatTris.push(t);
+    for (const fp of opts.highlight.floating) {
+      const kept = trimExtra ? trimExtra(fp) : fp; // a section also cuts the highlighted bodies
+      for (const t of extractTris(kept)) extras.floatTris.push(t);
+    }
     for (const bx of opts.highlight.boxes) extras.boxes.push(...boxLines(bx.bbox, BOX_RGB[bx.kind]));
   }
   const showGrid = Boolean(opts.grid || (opts.gridStep !== undefined && opts.gridStep > 0));

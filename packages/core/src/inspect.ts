@@ -359,8 +359,16 @@ export function inspectModel(input: InspectInput): { report: InspectReport; visu
       for (const [i, j] of realTouches) {
         if (find(parentO, i) !== find(parentO, j)) {
           push({ union: where, what: u.what, kind: 'touch_only', a: parts[i].label, b: parts[j].label });
+          // the contact is a point or an edge, so the box where the two boxes meet is flat: give it at least 1 mm
           const bbI = parts[i].bb, bbJ = parts[j].bb;
-          visuals.boxes.push({ bbox: [[0, 1, 2].map((k) => Math.max(bbI[0][k], bbJ[0][k])) as Vec3, [0, 1, 2].map((k) => Math.min(bbI[1][k], bbJ[1][k])) as Vec3], kind: 'touch' });
+          const lo: Vec3 = [0, 0, 0], hi: Vec3 = [0, 0, 0];
+          for (let k = 0; k < 3; k++) {
+            const a = Math.max(bbI[0][k], bbJ[0][k]), b = Math.min(bbI[1][k], bbJ[1][k]);
+            let mn = Math.min(a, b), mx = Math.max(a, b);
+            if (mx - mn < 1) { const c = (mn + mx) / 2; mn = c - 0.5; mx = c + 0.5; }
+            lo[k] = mn; hi[k] = mx;
+          }
+          visuals.boxes.push({ bbox: [lo, hi], kind: 'touch' });
         }
       }
       const groups = new Set(parts.map((_, i) => find(parentT, i)));
@@ -432,9 +440,12 @@ export function inspectModel(input: InspectInput): { report: InspectReport; visu
         if (cb && bbOverlap(base.bb, cb, 0)) {
           const cp = partOf(c, labels[i]);
           if (!cp) return; // an open cutter mesh: cannot measure
-          const x = base.m.intersect(cp.m);
+          // 2D shapes are prisms z 0..1; Difference stretches 2D cutters to z -1..2, so do the same here
+          const cutter = d.is2d ? cp.m.scale([1, 1, 3]).translate([0, 0, -1]) : cp.m;
+          const x = base.m.intersect(cutter);
           overlap = x.volume();
           x.delete();
+          if (cutter !== cp.m) cutter.delete();
         }
         if (overlap < EPS_VOL) {
           seenDiff.add(key);

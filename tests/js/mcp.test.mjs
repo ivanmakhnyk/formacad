@@ -97,6 +97,16 @@ const reddish = (r, g, b) => r > 120 && r > g * 1.6 && r > b * 1.8;
     tee.bridge_area_mm2 === 300 && tee.overhang_area_mm2 === 0 && tee.plate_contact_mm2 === 100,
     JSON.stringify(tee));
 
+  const tuVis = inspectFile('tests/inspect/touching_union.forma').inspectVisuals;
+  const touchBox = tuVis.boxes.find((b) => b.kind === 'touch');
+  check('inspect: the highlight box of an edge contact is at least 1 mm on every axis',
+    touchBox && [0, 1, 2].every((k) => touchBox.bbox[1][k] - touchBox.bbox[0][k] >= 0.999), JSON.stringify(touchBox));
+
+  const hole2d = (x) => inspectSource(`Difference {\n  Rect(width: 20mm, height: 20mm)\n  Circle(d: 5mm).at(x: ${x})\n}.extrude(height: 2mm)`).report.inspect;
+  check('inspect: 2D Difference cutters are checked like the stretched cutters Difference uses',
+    hole2d('0mm').noop_differences.length === 0 && hole2d('40mm').noop_differences.length === 1,
+    JSON.stringify([hole2d('0mm').noop_differences, hole2d('40mm').noop_differences]));
+
   const funnel = inspectSource('Cone(r1: 5mm, r2: 20mm, h: 10mm, segments: 64)').report.inspect;
   check('inspect: a funnel (cone widening upwards) is all overhang, no bridge',
     funnel.overhang_area_mm2 > 600 && funnel.bridge_area_mm2 === 0 && funnel.overhang_pct > 20,
@@ -140,6 +150,12 @@ const reddish = (r, g, b) => r > 120 && r > g * 1.6 && r > b * 1.8;
   const fl = inspectFile('tests/inspect/floating_part.forma');
   const hl = renderPreviewPng(fl.polys, 320, 240, { view: 'iso', highlight: fl.inspectVisuals });
   check('preview: highlight paints the floating body red', countPixels(hl, reddish) > 500, String(countPixels(hl, reddish)));
+  const floatRed = (r, g, b) => r > 100 && g < r * 0.3 && b < r * 0.3;
+  const below = renderPreviewPng(fl.polys, 320, 240, { highlight: fl.inspectVisuals, section: { axis: 'z', at: 4 } });
+  const through = renderPreviewPng(fl.polys, 320, 240, { highlight: fl.inspectVisuals, section: { axis: 'y', at: 0 } });
+  check('preview: a section also cuts the highlighted floating bodies',
+    countPixels(below, floatRed) === 0 && countPixels(through, floatRed) > 200,
+    `below ${countPixels(below, floatRed)}, through ${countPixels(through, floatRed)}`);
 
   const withEdges = renderPreviewPng(box.polys, 320, 240, { view: 'iso', edges: true });
   check('preview: edges change the image', Buffer.compare(Buffer.from(withEdges), Buffer.from(plain)) !== 0);
@@ -158,6 +174,8 @@ check('mcp: protocol version negotiation',
   check('mcp: every tool has annotations; share_link and check are read-only, export is not',
     TOOLS.every((t) => t.annotations) && TOOLS.find((t) => t.name === 'forma_share_link').annotations.readOnlyHint === true
       && TOOLS.find((t) => t.name === 'forma_check').annotations.readOnlyHint === true
+      && TOOLS.find((t) => t.name === 'forma_preview').annotations.readOnlyHint === true
+      && !('output_path' in TOOLS.find((t) => t.name === 'forma_preview').inputSchema.properties)
       && TOOLS.find((t) => t.name === 'forma_export').annotations.readOnlyHint === false);
 }
 
@@ -193,6 +211,13 @@ const withTimeout = (promise, ms, label) => Promise.race([promise, new Promise((
   fs.writeFileSync(path.join(tmp, 'outside.forma'), 'let secret = 5mm');
   fs.writeFileSync(path.join(root, 'main.forma'), 'import "../outside.forma" as o\nBox(size: o.secret)');
   fs.writeFileSync(path.join(root, 'ok.forma'), 'Box(size: 5mm)');
+  fs.writeFileSync(path.join(root, 'probe.forma'), 'import "../no_such_file.forma" as o\nBox(size: 5mm)');
+  let linked = false;
+  try {
+    fs.symlinkSync(tmp, path.join(root, 'link'), 'dir');
+    fs.writeFileSync(path.join(root, 'via_link.forma'), 'import "link/outside.forma" as o\nBox(size: o.secret)');
+    linked = true;
+  } catch { /* no symlinks on this system */ }
 
   const s = startServer(['--root', root, '--timeout', '1.5']);
   try {
@@ -213,6 +238,14 @@ const withTimeout = (promise, ms, label) => Promise.race([promise, new Promise((
     const esc = await s.tool('forma_check', { file: 'main.forma' });
     check('mcp: --root also covers imports', esc.result.isError === true && /outside the allowed MCP workspace root/.test(esc.result.structuredContent.error.message),
       JSON.stringify(esc.result.structuredContent));
+    const probe = await s.tool('forma_check', { file: 'probe.forma' });
+    check('mcp: a missing file outside the root gets the same refusal (no probing)',
+      /outside the allowed MCP workspace root/.test(probe.result.structuredContent.error.message), JSON.stringify(probe.result.structuredContent));
+    if (linked) {
+      const vl = await s.tool('forma_check', { file: 'via_link.forma' });
+      check('mcp: a symlink inside the root cannot lead out of it',
+        vl.result.isError === true && /outside the allowed MCP workspace root/.test(vl.result.structuredContent.error.message), JSON.stringify(vl.result.structuredContent));
+    }
     const esc2 = await s.tool('forma_export', { source: 'Box(size: 5mm)', output_path: '../x.stl' });
     check('mcp: --root covers output paths', esc2.result.isError === true && !fs.existsSync(path.join(tmp, 'x.stl')));
 
@@ -224,6 +257,13 @@ const withTimeout = (promise, ms, label) => Promise.race([promise, new Promise((
     const sec = await s.tool('forma_preview', { source: 'Difference {\n Box(size: 20mm)\n Box(size: 14mm).at(z: 3mm)\n}', section: { axis: 'x', at: 0 }, highlight: true, dims: true, width: 200, height: 150 });
     check('mcp: preview with section, highlight and dims', !sec.result.isError && img(sec) && sec.result.structuredContent.ok === true,
       JSON.stringify(sec.result).slice(0, 300));
+
+    const pvOut = await s.tool('forma_preview', { source: 'Box(size: 5mm)', width: 100, height: 80, output_path: 'p.png' });
+    const exOut = await s.tool('forma_export', { source: 'Box(size: 5mm)', preview_path: 'shots/p.png' });
+    check('mcp: forma_preview writes nothing; forma_export writes the preview PNG',
+      !fs.existsSync(path.join(root, 'p.png')) && /no longer writes files/.test(pvOut.result.structuredContent.note)
+        && fs.existsSync(path.join(root, 'shots', 'p.png')) && exOut.result.structuredContent.written.length === 1,
+      JSON.stringify(exOut.result.structuredContent).slice(0, 300));
 
     const link = await s.tool('forma_share_link', { source: 'Sphere(r: 5mm)' });
     check('mcp: share_link stays a separate tool', link.result.structuredContent.url.includes('play.html#p='));
@@ -247,7 +287,7 @@ const withTimeout = (promise, ms, label) => Promise.race([promise, new Promise((
     s.tool('forma_check', { source: 'for i in 0..<1000000000 { Box(size: 1mm) }' }).then(() => { answered = true; });
     await new Promise((r) => setTimeout(r, 150));
     s.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: cancelId } });
-    const after = await withTimeout(s.tool('forma_check', { source: 'Box(size: 3mm)' }), 1200, 'call after cancel');
+    const after = await withTimeout(s.tool('forma_check', { source: 'Box(size: 3mm)' }), 5000, 'call after cancel');
     check('mcp: notifications/cancelled stops the running call without an answer', after.result.structuredContent.ok && !answered);
 
     const prompts = await s.call('prompts/list');

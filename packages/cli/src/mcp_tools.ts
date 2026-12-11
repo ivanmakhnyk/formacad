@@ -89,21 +89,21 @@ export const TOOLS = [
         axes: { type: 'boolean' },
         width: { type: 'integer' },
         height: { type: 'integer' },
-        output_path: { type: 'string' },
       },
     },
     outputSchema: OK_OUT,
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   },
   {
     name: 'forma_export',
     title: 'Export a Forma model',
-    description: 'Write .stl, .3mf, .glb, .gltf, .svg, .dxf or .pdf (by extension), every layer into a folder, or animation PNG frames.',
+    description: 'Write .stl, .3mf, .glb, .gltf, .svg, .dxf or .pdf (by extension), a 4-view preview PNG, every layer into a folder, or animation PNG frames.',
     inputSchema: {
       type: 'object',
       properties: {
         ...SRC,
         output_path: { type: 'string' },
+        preview_path: { type: 'string', description: '.png' },
         export_layers_dir: { type: 'string' },
         animate_dir: { type: 'string' },
         frames: { type: 'integer', minimum: 2, maximum: 600 },
@@ -179,9 +179,26 @@ export interface ToolContext {
   rootDir: string | null;
 }
 
+/** The real path of `p`: symlinks resolved for the part that exists; a not-yet-created tail is kept as written. */
+function realPathOf(p: string): string {
+  let cur = nodePath.resolve(p);
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      return nodePath.join(fs.realpathSync(cur), ...tail);
+    } catch {
+      const parent = nodePath.dirname(cur);
+      if (parent === cur) return nodePath.join(cur, ...tail);
+      tail.unshift(nodePath.basename(cur));
+      cur = parent;
+    }
+  }
+}
+
+/** True when `p` (after resolving symlinks) is inside the root, so a link inside the root cannot lead out of it. */
 function insideRoot(p: string, rootDir: string | null): boolean {
   if (!rootDir) return true;
-  const rel = nodePath.relative(rootDir, nodePath.resolve(p));
+  const rel = nodePath.relative(realPathOf(rootDir), realPathOf(p));
   return !(rel === '..' || rel.startsWith('..' + nodePath.sep) || rel.startsWith('../') || nodePath.isAbsolute(rel));
 }
 
@@ -189,15 +206,21 @@ function outsideRootError(p: string, rootDir: string): FormaError {
   return new FormaError(`path '${p}' is outside the allowed MCP workspace root (${rootDir}) — start the server with --root pointing at a folder that contains it`);
 }
 
-/** Disk access for builds; with a root, imports, Surface images and fonts outside it are refused too. */
+/**
+ * Disk access for builds. With a root, every path outside it (imports, Surface images, fonts) is refused
+ * with the same error whether or not the file exists, so the server cannot be used to probe the disk.
+ */
 export function makeDiskHost(rootDir: string | null): Host {
   return {
     readBytes: (p) => {
       if (!insideRoot(p, rootDir)) throw outsideRootError(p, rootDir!);
       return new Uint8Array(fs.readFileSync(p));
     },
-    isFile: (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } },
-    cwd: () => toSlash(proc.cwd()),
+    isFile: (p) => {
+      if (!insideRoot(p, rootDir)) throw outsideRootError(p, rootDir!);
+      try { return fs.statSync(p).isFile(); } catch { return false; }
+    },
+    cwd: () => toSlash(rootDir ?? proc.cwd()),
   };
 }
 
@@ -342,25 +365,22 @@ export function handleToolCall(name: string, args: Record<string, any>, ctx: Too
       const w = Math.max(64, Math.min(2400, Math.round(Number(args.width ?? 640))));
       const h = Math.max(64, Math.min(2400, Math.round(Number(args.height ?? 480))));
       const png = renderPreviewPng(res.polys, w, h, pOpts);
-      let savedPath: string | null = null;
-      if (typeof args.output_path === 'string') {
-        savedPath = resolveSafePath(args.output_path, ctx.rootDir);
-        const dir = nodePath.dirname(savedPath);
-        if (dir && dir !== '.') fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(savedPath, png);
-      }
       const b64 = (globalThis as any).Buffer.from(png).toString('base64');
       const { log: _log, param_meta: _pm, ...brief } = res.report as any;
-      const summary = { ...brief, preview_size: `${w}x${h}`, ...(savedPath ? { saved_preview: savedPath } : {}) };
+      // forma_preview is read-only: saving a PNG moved to forma_export (preview_path)
+      const note = typeof args.output_path === 'string'
+        ? { note: 'forma_preview no longer writes files; output_path was ignored — use forma_export with preview_path' } : {};
+      const summary = { ...brief, preview_size: `${w}x${h}`, ...note };
       return jsonResult(summary, false, [{ type: 'image', data: b64, mimeType: 'image/png' }]);
     }
 
     if (name === 'forma_export') {
       const outPath = typeof args.output_path === 'string' ? resolveSafePath(args.output_path, ctx.rootDir) : null;
+      const previewPath = typeof args.preview_path === 'string' ? resolveSafePath(args.preview_path, ctx.rootDir) : null;
       const layersDir = typeof args.export_layers_dir === 'string' ? resolveSafePath(args.export_layers_dir, ctx.rootDir) : null;
       const animDir = typeof args.animate_dir === 'string' ? resolveSafePath(args.animate_dir, ctx.rootDir) : null;
-      if (!outPath && !layersDir && !animDir) {
-        throw new FormaError('provide output_path, export_layers_dir, or animate_dir');
+      if (!outPath && !previewPath && !layersDir && !animDir) {
+        throw new FormaError('provide output_path, preview_path, export_layers_dir, or animate_dir');
       }
       const lower = (outPath ?? '').toLowerCase();
       const allow2d = lower.endsWith('.svg') || lower.endsWith('.dxf') || lower.endsWith('.pdf');
@@ -370,6 +390,13 @@ export function handleToolCall(name: string, args: Record<string, any>, ctx: Too
       if (outPath) {
         writeModelFile(outPath, res.polys, Boolean(res.is2d));
         written.push(outPath);
+      }
+      if (previewPath) {
+        if (!previewPath.toLowerCase().endsWith('.png')) throw new FormaError('preview_path must end in .png');
+        const dir = nodePath.dirname(previewPath);
+        if (dir && dir !== '.') fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(previewPath, renderPreviewPng(res.polys, 800, 600, { edges: true }));
+        written.push(previewPath);
       }
       if (layersDir) {
         fs.mkdirSync(layersDir, { recursive: true });
