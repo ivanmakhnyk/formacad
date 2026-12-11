@@ -28,7 +28,7 @@ let pin1 = Cylinder(d: 4.8mm, h: thick + 3mm).at(x: 0mm, z: wall).color(.silver)
 let pin2 = Cylinder(d: 4.8mm, h: thick + 3mm).at(x: center, z: wall).color(.silver)
 
 // Meshing involute gears rotating in opposite directions at the exact tooth ratio
-let meshOffset = 180deg / teeth2
+let meshOffset = mech.meshAngle(teeth: teeth2)
 let gear1 = mech.SpurGear(teeth: teeth1, mod: mod, thickness: thick, bore: 5.2mm)
     .rotate(z: phase)
     .at(x: 0mm, z: wall + 0.4mm)

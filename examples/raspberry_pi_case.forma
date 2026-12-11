@@ -3,6 +3,8 @@
 //   forma examples/raspberry_pi_case.forma --layer Base -o base.stl
 //   forma examples/raspberry_pi_case.forma --layer Lid  -o lid.stl
 
+import "std/electronics.forma" as electronics
+
 param wall = 2.4mm
 param clearance = 0.6mm
 param innerHeight = 20mm
@@ -14,9 +16,6 @@ let pcbW = 85mm
 let pcbD = 56mm
 let pcbT = 1.6mm
 let standoffH = 4mm
-let holeDx = 58mm
-let holeDy = 49mm
-let holeX0 = -pcbW / 2 + 3.5mm
 
 let outerW = pcbW + 2 * (wall + clearance)
 let outerD = pcbD + 2 * (wall + clearance)
@@ -30,7 +29,7 @@ let labelFont  = Font(size: 5mm, weight: .bold, spacing: 1.05)
 
 // Reference PCB (visible in Playground, excluded from STL/3MF export)
 let pcbRef = Union {
-    Box(width: pcbW, depth: pcbD, height: pcbT).at(z: wall + standoffH)
+    Box(width: pcbW, depth: pcbD, height: pcbT).fillet(r: 2mm, edges: .vertical).at(z: wall + standoffH)
     // SoC & GPIO header
     Box(width: 15mm, depth: 15mm, height: 3mm).at(x: -10mm, y: 2mm, z: wall + standoffH + pcbT)
     Box(width: 51mm, depth: 5mm, height: 8.5mm).at(x: -10mm, y: pcbD / 2 - 3.5mm, z: wall + standoffH + pcbT)
@@ -42,15 +41,11 @@ let pcbRef = Union {
 
 // Mounting standoffs (4x M2.5)
 let standoffs = Union {
-    for ix in 0..<2 {
-        for iy in 0..<2 {
-            let sx = holeX0 + ix * holeDx
-            let sy = (iy == 0 ? -1 : 1) * holeDy / 2
-            Difference {
-                Cylinder(d: 6.5mm, h: standoffH).at(x: sx, y: sy, z: wall)
-                Cylinder(d: 2.6mm, h: standoffH + 1mm).at(x: sx, y: sy, z: wall)
-            }
-        }
+    for p in electronics.rpiMountPoints {
+        Difference {
+            Cylinder(d: 6.5mm, h: standoffH)
+            Cylinder(d: 2.6mm, h: standoffH + 1mm)
+        }.at(x: p[0], y: p[1], z: wall)
     }
 }
 
@@ -94,6 +89,9 @@ let lid = Union {
                 Box(width: pcbW - 3mm, depth: pcbD - 3mm, height: 3mm)
                     .fillet(r: 1.5mm, edges: .vertical)
                     .at(z: -2.5mm)
+                // Leave the connector edge open for the Ethernet and USB stacks.
+                Box(width: 5mm, depth: 51mm, height: 3mm)
+                    .at(x: pcbW / 2, z: -2.5mm)
             }
         }
         // Cooling vent slots

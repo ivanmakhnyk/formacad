@@ -154,6 +154,7 @@ component Manifold(
             Box(width: bodyL, depth: bodyW, height: bodyH).chamfer(1.5mm)
             // Inlet barb on -X end
             HoseBarb(innerDiameter: inletDiameter, barbs: 2, wallThickness: 1.5mm)
+                .rotate(z: 30deg)
                 .rotate(y: -90deg)
                 .at(x: -bodyL / 2, z: bodyH / 2)
             // N outlet barbs along +Z top face

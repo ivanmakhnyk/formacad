@@ -80,6 +80,7 @@ component HswToolHolder(toolDiameter: Length = 8mm, count: Number = 5, angle: An
     let barW = count * pitch + 10mm
     let barD = toolDiameter + 10mm
     let barH = 12mm
+    let plugAF = 13.1mm
     Union {
         Difference {
             Box(width: barW, depth: barD, height: barH).fillet(r: 2.5mm, edges: .vertical)
@@ -92,10 +93,10 @@ component HswToolHolder(toolDiameter: Length = 8mm, count: Number = 5, angle: An
         }
         // Two rear HSW mounting plugs on +Y face
         for sx in [-1, 1] {
-            Polygon(sides: 6, d: 13.1mm / cos(30deg))
+            Polygon(sides: 6, d: plugAF / cos(30deg))
                 .extrude(height: 8mm)
                 .rotate(x: -90deg)
-                .at(x: sx * min(barW / 2 - 10mm, 23.6mm), y: barD / 2, z: barH / 2)
+                .at(x: sx * min(barW / 2 - 10mm, 23.6mm), y: barD / 2, z: plugAF / 2)
         }
     }
 }

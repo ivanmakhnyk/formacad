@@ -31,6 +31,7 @@ libraries/robotics/
 ├── platforms/                    # chassis_2wd, chassis_4wd, tank_chassis
 ├── manipulators/                 # pan_tilt_sg90, arm_4dof
 └── examples/
+    ├── ghex_v1.forma             # Six-legged robot with individual leg exports
     └── rover_4wd.forma           # Complete 4WD robot assembly using the library
 ```
 
@@ -54,6 +55,8 @@ Every module follows the same predictable API so humans and AI assistants can us
 
 ## Quick Example
 
+Save this under `examples/` at the repository root. The deck and board supports are printable. Toggle Hardware to see the fitted parts.
+
 ```swift
 import "../libraries/robotics/actuators/dc_gearmotors/tt_motor.forma" as tt
 import "../libraries/robotics/locomotion/wheels/tt_wheel_65mm.forma" as wheel
@@ -61,16 +64,29 @@ import "../libraries/robotics/controllers/arduino_nano.forma" as nano
 import "../libraries/robotics/drivers/mx1508.forma" as mx
 import "../libraries/robotics/_core/layers.forma" as L
 
-// Visualize hardware on the non-exported Hardware layer
-tt.TTMotor().at(x: -40mm, y: 40mm, z: 0mm).layer(L.hardwareLayer)
-wheel.TTWheel65mm().rotate(x: 90deg).at(x: -51.3mm, y: 60mm, z: 11.25mm).layer(L.hardwareLayer)
-nano.ArduinoNano().at(x: 0mm, y: 0mm, z: 28mm).layer(L.hardwareLayer)
-mx.MX1508().at(x: 35mm, y: 0mm, z: 28mm).layer(L.hardwareLayer)
+// The deck rests on the motor and clears the wheel by 1 mm.
+Box(width: 120mm, depth: 70mm, height: 3mm).at(z: 43.75mm)
+tt.TTMotor().at(x: -20mm, y: 24mm, z: 21.25mm).layer(L.hardwareLayer)
+wheel.TTWheel65mm().rotate(x: 90deg).at(x: -31.3mm, y: 49mm, z: 32.5mm).layer(L.hardwareLayer)
+
+// Support the Nano above its downward-facing headers.
+for h in nano.arduinoNano.mountHoles() {
+    Cylinder(d: 3mm, h: 5mm).at(x: h.pos[0], y: h.pos[1], z: 46.75mm)
+}
+nano.ArduinoNano().at(z: 51.75mm).layer(L.hardwareLayer)
+mx.MX1508().at(x: 38mm, z: 46.75mm).layer(L.hardwareLayer)
 ```
+
+## Simulation layers
+
+The JSON following each `SIM_JOINT` log prefix names its parent and child export layers.
+Positions in `pos_mm` are numbers in millimetres. GHex exports each leg separately
+(`leg_fl`, `leg_ml`, `leg_rl`, `leg_fr`, `leg_mr`, `leg_rr`) in place of the old
+`Legs_Tripod_A` and `Legs_Tripod_B` groups. The tripod colors are unchanged.
 
 ## Validation
 
-Run the automated library test script (validates every module in `.visual`, `.cutout`, and `.collision` modes, plus the full 4WD rover example):
+Run the automated library test script (validates every module in `.visual`, `.cutout`, and `.collision` modes, plus the rover and GHex assemblies):
 
 ```bash
 node scripts/test-robotics-lib.mjs

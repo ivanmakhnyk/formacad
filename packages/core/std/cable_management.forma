@@ -57,14 +57,15 @@ component DragChainEnd(innerWidth: Length = 15mm, innerHeight: Length = 10mm) {
     let outerH = innerHeight + 2 * wall
     Difference {
         Union {
-            Box(width: 14mm, depth: outerW + 10mm, height: 3.5mm)
+            // Keep the foot behind the rear discs of the first link.
+            Box(width: 14mm, depth: outerW + 10mm, height: 3.5mm).at(x: -12mm)
             for sy in [-1, 1] {
                 Box(width: 14mm, depth: wall, height: outerH).at(y: sy * (outerW / 2 - wall / 2))
             }
         }
         Cylinder(d: 3.8mm, h: outerW + 4mm, center: true).rotate(x: 90deg).at(x: 3mm, z: outerH / 2)
         for sy in [-1, 1] {
-            Cylinder(d: 3.4mm, h: 6mm).at(x: -2mm, y: sy * (outerW / 2 + 2.5mm), z: -1mm)
+            Cylinder(d: 3.4mm, h: 6mm).at(x: -12mm, y: sy * (outerW / 2 + 2.5mm), z: -1mm)
         }
     }
 }

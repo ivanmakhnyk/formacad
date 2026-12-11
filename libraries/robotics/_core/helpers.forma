@@ -1,12 +1,23 @@
 // _core/helpers.forma — Shared mounting, standoff, and simulation manifest helpers.
 // Usage: import "../../_core/helpers.forma" as H
 
+// Rotate local +Z onto the mounting axis before translating to the hole center.
+component AlongHole(hole: MountHole) {
+    let d = hole.dir
+    let xy = sqrt(d[0] * d[0] + d[1] * d[1])
+    assert(xy > 0 || d[2] != 0, "MountHole direction must be nonzero")
+    Union { children }
+        .rotate(y: atan2(xy, d[2]), z: atan2(d[1], d[0]))
+        .at(x: hole.pos[0], y: hole.pos[1], z: hole.pos[2])
+}
+
 // Generate through-hole cutters from a list of MountHole structs (use inside Difference).
 component HolePatternCutout(holes: List, depth: Length = 10mm, extraClearance: Length = 0mm) {
     Union {
         for h in holes {
-            Cylinder(d: h.clearanceD + extraClearance, h: depth, center: true)
-                .at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            AlongHole(hole: h) {
+                Cylinder(d: h.clearanceD + extraClearance, h: depth, center: true)
+            }
         }
     }
 }
@@ -16,17 +27,19 @@ component StandoffPattern(holes: List, height: Length = 6mm, wall: Length = 1.6m
     Union {
         for h in holes {
             let bore = tap ? h.tapD : h.clearanceD
-            Difference {
-                Cylinder(d: bore + 2 * wall, h: height)
-                Cylinder(d: bore, h: height + 2mm).at(z: -1mm)
-            }.at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
+            AlongHole(hole: h) {
+                Difference {
+                    Cylinder(d: bore + 2 * wall, h: height)
+                    Cylinder(d: bore, h: height + 2mm).at(z: -1mm)
+                }
+            }
         }
     }
 }
 
 // Emit a machine-readable rigid-body link record to report.log (captured by `forma --json`).
 func logSimLink(name: String, mass_g: Number, material: String, friction: Number, pos: List = [0mm, 0mm, 0mm]) -> Bool {
-    print("SIM_LINK {\"name\":\"\(name)\",\"mass_g\":\(mass_g),\"material\":\"\(material)\",\"friction\":\(friction),\"pos_mm\":[\(pos[0]),\(pos[1]),\(pos[2])]}")
+    print("SIM_LINK {\"name\":\"\(name)\",\"mass_g\":\(mass_g),\"material\":\"\(material)\",\"friction\":\(friction),\"pos_mm\":[\(pos[0] / 1mm),\(pos[1] / 1mm),\(pos[2] / 1mm)]}")
     return true
 }
 
@@ -41,6 +54,6 @@ func logSimJoint(
     torque_kgcm: Number = 0,
     rpm: Number = 0
 ) -> Bool {
-    print("SIM_JOINT {\"name\":\"\(name)\",\"parent\":\"\(parent)\",\"child\":\"\(child)\",\"type\":\"\(jointType)\",\"pos_mm\":[\(pos[0]),\(pos[1]),\(pos[2])],\"axis\":[\(axis[0]),\(axis[1]),\(axis[2])],\"torque_kgcm\":\(torque_kgcm),\"rpm\":\(rpm)}")
+    print("SIM_JOINT {\"name\":\"\(name)\",\"parent\":\"\(parent)\",\"child\":\"\(child)\",\"type\":\"\(jointType)\",\"pos_mm\":[\(pos[0] / 1mm),\(pos[1] / 1mm),\(pos[2] / 1mm)],\"axis\":[\(axis[0]),\(axis[1]),\(axis[2])],\"torque_kgcm\":\(torque_kgcm),\"rpm\":\(rpm)}")
     return true
 }

@@ -54,7 +54,7 @@ component SG90(spec: SG90Spec = sg90, mode: Enum = .visual, clearance: Length = 
         }
     } else if mode == .keepout {
         // Swept clearance envelope for a 22mm servo horn
-        Cylinder(r: 22mm, h: 8mm).at(z: topAboveEar).layer(.debug)
+        Cylinder(r: 22mm, h: 8mm).at(z: topAboveEar).layer(.reference)
     } else {
         Union {
             // Translucent blue servo housing

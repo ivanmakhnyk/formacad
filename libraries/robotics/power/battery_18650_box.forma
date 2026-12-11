@@ -50,13 +50,13 @@ component Battery18650Box(spec: Battery18650BoxSpec = box18650_2s, mode: Enum = 
             // Black ABS tray
             Difference {
                 Box(width: spec.length, depth: spec.width, height: spec.height - 4mm)
-                Box(width: spec.length - 5mm, depth: spec.width - 4mm, height: spec.height).at(z: 2.2mm)
+                Box(width: spec.length - 5mm, depth: spec.width - 2.4mm, height: spec.height).at(z: 2.2mm)
             }.color("#22262a")
             // 18650 cells inside
             for i in 0..<spec.cells {
                 Cylinder(d: 18.2mm, h: 65mm, center: true)
                     .rotate(y: 90deg)
-                    .at(y: yStart + i * cellPitch, z: 11.2mm)
+                    .at(y: yStart + i * cellPitch, z: 11.3mm)
                     .color("#2e7d32")
             }
         }

@@ -22,7 +22,10 @@ component WaveSpring(
         let z = frac * height + amp * sin(a * waves)
         return [rMid * cos(a), rMid * sin(a), z]
     }
-    Rect(width: radW, height: thickness).sweep(path: path, smooth: true)
+    // Height includes both ends of the swept strip.
+    let strip = Rect(width: radW, height: thickness).sweep(path: path, smooth: true)
+    let factor = height / strip.height
+    strip.scale(z: factor).at(z: -strip.bbox.min[2] * factor)
 }
 
 // Flat spiral torsion clock spring (Archimedean spiral swept in XY, extruded to height).

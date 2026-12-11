@@ -30,7 +30,7 @@ component OLED096(spec: OLED096Spec = oled096, mode: Enum = .visual, clearance: 
         Box(width: spec.width, depth: spec.depth, height: spec.totalH)
     } else if mode == .cutout {
         Union {
-            Box(width: spec.screenW + 2 * clearance, depth: spec.screenH + 2 * clearance, height: 12mm, center: true)
+            Box(width: spec.screenW + 2 * clearance, depth: spec.screenH + 2 * clearance, height: 12mm, center: true).at(y: -1mm)
             for h in spec.mountHoles() {
                 Cylinder(d: h.clearanceD, h: 12mm, center: true).at(x: h.pos[0], y: h.pos[1], z: h.pos[2])
             }

@@ -618,9 +618,9 @@ import "./actuators/servos/sg90.forma" as sg
 import "./actuators/servos/mg996r.forma" as mg
 import "./actuators/steppers/nema17.forma" as n17
 tt.TTMotor().at(x: -55mm, y: 0mm, z: 0mm)
-jga.JGA25Motor().at(x: 0mm, y: 38mm, z: 13mm)
-sg.SG90().at(x: 0mm, y: -26mm, z: 16mm)
-mg.MG996R().at(x: 38mm, y: -22mm, z: 27mm)
+jga.JGA25Motor().at(x: 0mm, y: 38mm, z: 12.5mm)
+sg.SG90().at(x: 0mm, y: -26mm, z: 15.9mm)
+mg.MG996R().at(x: 38mm, y: -22mm, z: 26.8mm)
 n17.Nema17().at(x: 55mm, y: 34mm, z: 40mm)`,
     },
     {
@@ -633,9 +633,9 @@ import "./controllers/arduino_nano.forma" as nano
 import "./controllers/arduino_uno.forma" as uno
 import "./controllers/wemos_d1_mini.forma" as d1
 uno.ArduinoUno().at(x: -42mm, y: 0mm, z: 0mm)
-esp.ESP32DevKit().at(x: 30mm, y: 18mm, z: 0mm)
-nano.ArduinoNano().at(x: 30mm, y: -12mm, z: 0mm)
-d1.WemosD1Mini().at(x: 30mm, y: -40mm, z: 0mm)`,
+esp.ESP32DevKit().at(x: 30mm, y: 18mm, z: 4mm)
+nano.ArduinoNano().at(x: 30mm, y: -12mm, z: 4mm)
+d1.WemosD1Mini().at(x: 30mm, y: -40mm, z: 4mm)`,
     },
     {
       id: 'drivers',
@@ -651,7 +651,7 @@ l298.L298N().at(x: -36mm, y: 0mm, z: 0mm)
 pca.PCA9685().at(x: 30mm, y: 20mm, z: 0mm)
 ta.TA6586().at(x: 10mm, y: -16mm, z: 0mm)
 mx.MX1508().at(x: 42mm, y: -16mm, z: 0mm)
-tb.TB6612FNG().at(x: 42mm, y: -42mm, z: 0mm)`,
+tb.TB6612FNG().at(x: 42mm, y: -42mm, z: 3.5mm)`,
     },
     {
       id: 'locomotion',
@@ -663,11 +663,11 @@ import "./locomotion/wheels/mecanum_wheel.forma" as mec
 import "./locomotion/wheels/offroad_tire.forma" as off
 import "./locomotion/tracks/rubber_track.forma" as trk
 import "./locomotion/casters/ball_caster.forma" as cst
-off.OffroadTire().rotate(x: 90deg).at(x: -60mm, y: 40mm, z: 42.5mm)
+off.OffroadTire().rotate(x: 90deg).at(x: -66mm, y: 40mm, z: 42.5mm)
 mec.MecanumWheel().rotate(x: 90deg).at(x: 15mm, y: 40mm, z: 30mm)
-ttw.TTWheel65mm().rotate(x: 90deg).at(x: 75mm, y: 40mm, z: 32.5mm)
+ttw.TTWheel65mm().rotate(x: 90deg).at(x: 85mm, y: 40mm, z: 32.5mm)
 trk.RubberTrack().at(x: -10mm, y: -35mm, z: 0mm)
-cst.BallCaster().at(x: 85mm, y: -35mm, z: 21mm)`,
+cst.BallCaster().at(x: 108mm, y: -35mm, z: 21mm)`,
     },
     {
       id: 'platforms',
@@ -690,11 +690,11 @@ c2.Chassis2WD(mode: .printable).at(x: 0mm, y: 145mm, z: 0mm)`,
 import "./sensors/tcrt5000.forma" as ir
 import "./sensors/mpu6050.forma" as imu
 import "./sensors/optical_encoder.forma" as enc
-us.HCSR04().at(x: -30mm, y: 12mm, z: 0mm)
+us.HCSR04().at(x: -30mm, y: 12mm, z: 6mm)
 imu.MPU6050().at(x: 24mm, y: 18mm, z: 0mm)
 ir.TCRT5000().at(x: -24mm, y: -22mm, z: 0mm)
 enc.OpticalEncoder().at(x: 24mm, y: -22mm, z: 0mm)
-enc.EncoderDisc20().at(x: 56mm, y: -22mm, z: 2mm)`,
+enc.EncoderDisc20().at(x: 56mm, y: -22mm, z: 0.9mm)`,
     },
     {
       id: 'power',

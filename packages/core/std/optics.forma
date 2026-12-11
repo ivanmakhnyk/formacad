@@ -96,7 +96,8 @@ component DisplayBezel(type: String = "OLED_096") {
                 .fillet(r: 2.5mm, edges: .vertical)
                 .chamfer(0.8mm, edges: .top)
             // Beveled display viewing window
-            Box(width: winW, depth: winH, height: thick + 2mm).at(z: -1mm)
+            Box(width: winW, depth: winH, height: thick + 2mm)
+                .at(y: type == "OLED_096" ? -1mm : 0mm, z: -1mm)
         }
         // 4 rear PCB mounting standoffs
         for sx in [-1, 1] {

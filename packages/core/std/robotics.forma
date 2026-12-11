@@ -36,7 +36,9 @@ component ServoMount(model: String = "SG90", wallThickness: Length = 3mm, style:
     let eL = d[3]
     let sx = d[6]
     let span = d[7]
-    let holeD = (model == "MG996R" || model == "DS3218") ? 3.2mm : 2.0mm
+    let large = model == "MG996R" || model == "DS3218"
+    let holeD = large ? 3.4mm : 2.0mm
+    let rows = large ? [-5mm, 5mm] : [0mm]
     let plateL = eL + 2 * wallThickness
     let plateW = bW + 2 * wallThickness + 4mm
 
@@ -46,7 +48,9 @@ component ServoMount(model: String = "SG90", wallThickness: Length = 3mm, style:
             .at(x: sx)
         Box(width: bL + 0.8mm, depth: bW + 0.8mm, height: wallThickness + 2mm).at(x: sx, z: -1mm)
         for sign in [-1, 1] {
-            Cylinder(d: holeD, h: wallThickness + 2mm).at(x: sx + sign * span / 2, z: -1mm)
+            for row in rows {
+                Cylinder(d: holeD, h: wallThickness + 2mm).at(x: sx + sign * span / 2, y: row, z: -1mm)
+            }
         }
     }
     if style == "upright" {
@@ -134,7 +138,7 @@ component NemaMount(size: Number = 17, length: Length = 46mm, slots: Bool = true
             for sx in [-1, 1] {
                 gusset.extrude(height: 3mm, center: true)
                     .rotate(x: 90deg)
-                    .rotate(z: 180deg)
+                    .rotate(z: -90deg)
                     .at(x: sx * (faceW / 2 - 1.5mm), y: 0mm, z: wall)
             }
         }
@@ -182,12 +186,14 @@ component SensorMount(type: String = "HCSR04", wall: Length = 3mm) {
             Box(width: 11mm, depth: 7mm, height: wall + 2mm).at(x: 13mm, z: -1mm)
         }
     } else {
-        // Default: HC-SR04 ultrasonic front faceplate with dual 16.5mm transducer bezels
+        // Default: HC-SR04 ultrasonic front faceplate with dual 16.6mm transducer bezels
         Difference {
             Box(width: 52mm, depth: 26mm, height: wall).fillet(r: 3mm, edges: .vertical)
             for sx in [-1, 1] {
                 Cylinder(d: 16.6mm, h: wall + 2mm).at(x: sx * 13mm, z: -1mm)
-                Cylinder(d: 3.3mm, h: wall + 2mm).at(x: sx * 22.5mm, y: 9.5mm, z: -1mm)
+                for sy in [-1, 1] {
+                    Cylinder(d: 1.9mm, h: wall + 2mm).at(x: sx * 21mm, y: sy * 8.5mm, z: -1mm)
+                }
             }
         }
     }
@@ -201,6 +207,8 @@ component OmniWheelHub(rollerCount: Number = 8, diameter: Length = 48mm, shaftDi
     // Keep at least a 2mm web between neighbouring pockets at their inner edge, so the rim stays joined to the hub
     let rIn = diameter / 2 - pocketD
     let pocketW = min((pi * diameter / rollerCount) * 0.62, 2 * rIn * sin(180deg / rollerCount) - 2mm)
+    let axleR = diameter / 2 - pocketD / 2
+    assert(pocketW > 0mm, "Too many rollers for this hub diameter")
     Difference {
         Cylinder(d: diameter, h: hubH).chamfer(0.8mm, edges: .horizontal)
         Cylinder(d: shaftDiameter + 0.2mm, h: hubH + 2mm).at(z: -1mm)
@@ -209,7 +217,11 @@ component OmniWheelHub(rollerCount: Number = 8, diameter: Length = 48mm, shaftDi
             // Radial cutout pocket for each passive roller
             Box(width: pocketD + 2mm, depth: pocketW, height: hubH + 2mm)
                 .rotate(z: a)
-                .at(x: (diameter / 2 - pocketD / 2 + 1mm) * cos(a), y: (diameter / 2 - pocketD / 2 + 1mm) * sin(a), z: -1mm)
+                .at(x: (axleR + 1mm) * cos(a), y: (axleR + 1mm) * sin(a), z: -1mm)
+            // Tangential 2 mm roller pin through both sides of the pocket.
+            Cylinder(d: 2.2mm, h: diameter, center: true)
+                .rotate(x: 90deg, z: a)
+                .at(x: axleR * cos(a), y: axleR * sin(a), z: hubH / 2)
         }
     }
 }
