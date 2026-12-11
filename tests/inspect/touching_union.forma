@@ -1,0 +1,8 @@
+// inspect fixture: a face contact fuses (fine), an overlap of 0.5 mm is fine,
+// but the last block only touches along an edge, so it would print as a separate part
+Union {
+    Box(width: 20mm, depth: 20mm, height: 10mm)
+    Box(width: 20mm, depth: 20mm, height: 10mm).at(x: 20mm)
+    Box(width: 20mm, depth: 20mm, height: 10mm).at(x: -19.5mm)
+    Box(width: 20mm, depth: 20mm, height: 10mm).at(x: 40mm, y: 20mm)
+}

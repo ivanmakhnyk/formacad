@@ -2,7 +2,7 @@
 // Supports 4-view and single-view presets (iso, iso_back, front, back, left, right, top, bottom),
 // custom camera position/target/fov/projection, Z-buffered XY grid with configurable step, and RGB axes.
 
-import { bboxOf, Poly, Vec3 } from '../../core/src/index.js';
+import { bboxOf, FormaError, InspectVisuals, manifoldTrimByPlane, Poly, Vec3 } from '../../core/src/index.js';
 
 export type PreviewPreset =
   | '4view' | 'iso' | 'iso_back'
@@ -37,7 +37,26 @@ export interface PreviewOptions {
   labels?: boolean;
   /** Background hex colour (default: '#f7f9fc'). */
   background?: string;
+  /** Cut the model with a plane through `at` (mm) across `axis`; the cut face is a solid cap in its own colour. */
+  section?: { axis: 'x' | 'y' | 'z'; at: number; keep?: 'below' | 'above' };
+  /** Problems found by inspect: floating bodies are drawn red, collision / missed-cut boxes as wireframes. */
+  highlight?: InspectVisuals | null;
+  /** Write the bounding-box size in mm in the bottom-left corner. */
+  dims?: boolean;
+  /** Draw sharp edges (> 30°) and silhouettes as dark lines, which shows holes and pockets clearly. */
+  edges?: boolean;
+  /** Darken creases and cavities (screen-space ambient occlusion from the depth buffer). */
+  ao?: boolean;
 }
+
+const CAP_COLOR = '#e4572e';
+const FLOAT_RGB: [number, number, number] = [0xe0, 0x30, 0x30];
+const BOX_RGB: Record<'intersection' | 'noop_cutter' | 'touch', [number, number, number]> = {
+  intersection: [0xff, 0x8c, 0x00],
+  noop_cutter: [0xc0, 0x2c, 0xc8],
+  touch: [0xe0, 0x30, 0x30],
+};
+const EDGE_RGB: [number, number, number] = [0x2d, 0x34, 0x40];
 
 const DEFAULT_RGB: [number, number, number] = [0xb8, 0xc4, 0xd6];
 const BG_RGB: [number, number, number] = [0xf7, 0xf9, 0xfc];
@@ -72,6 +91,18 @@ const FONT5X7: Record<string, string[]> = {
   'X': ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
   'Y': ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
   'Z': ['11111', '00001', '00010', '00100', '01000', '10000', '11111'],
+  '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+  '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
+  '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+  '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+  '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
+  '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+  '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+  '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+  '.': ['00000', '00000', '00000', '00000', '00000', '01100', '01100'],
+  '-': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'],
+  '=': ['00000', '00000', '11111', '00000', '11111', '00000', '00000'],
 };
 
 function parseHexRgb(hex: string | null | undefined, fallback = DEFAULT_RGB): [number, number, number] {
@@ -151,11 +182,15 @@ function extractTris(polys: Poly[]): Tri[] {
 }
 
 function drawLabel(buf: Uint8Array, imgW: number, imgH: number, ox: number, oy: number, text: string, bg: [number, number, number]): void {
+  drawText(buf, imgW, imgH, ox + 14, oy + 12, text, bg);
+}
+
+function drawText(buf: Uint8Array, imgW: number, imgH: number, x: number, y: number, text: string, bg: [number, number, number]): void {
   const lum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2];
   const colRgb: [number, number, number] = lum < 128 ? [0xd0, 0xd8, 0xe4] : LABEL_RGB;
   const scale = 2;
-  let cx = ox + 14;
-  const cy = oy + 12;
+  let cx = x;
+  const cy = y;
   for (const ch of text.toUpperCase()) {
     const glyph = FONT5X7[ch];
     if (!glyph) { cx += 4 * scale; continue; }
@@ -261,7 +296,7 @@ function renderPanel(
   ox: number, oy: number, pw: number, ph: number,
   tris: Tri[], view: ViewSpec, bb: [Vec3, Vec3] | null,
   opts: PreviewOptions, bg: [number, number, number],
-  overlayLines: Line3d[],
+  overlayLines: Line3d[], extras: PanelExtras = { floatTris: [], edges: null, boxes: [] },
 ): void {
   const { u, v, w } = view;
   if (!bb) return;
@@ -277,6 +312,7 @@ function renderPanel(
 
   let project: (p: Vec3) => [number, number, number] | null;
   let eyePos: Vec3 | null = null;
+  let pxPerMm = 1;
 
   if (isPersp) {
     const fovRad = (Math.max(10, Math.min(120, opts.fov ?? 40)) * Math.PI) / 180;
@@ -290,6 +326,7 @@ function renderPanel(
     ];
     const near = 0.05;
     const eye = eyePos;
+    pxPerMm = focal / Math.max(1e-3, dot3(sub3(eye, center), w));
     project = (p: Vec3) => {
       const d = sub3(p, eye);
       const du = dot3(d, u);
@@ -309,6 +346,15 @@ function renderPanel(
         if (pv > maxV) maxV = pv;
       }
     }
+    for (const ln of extras.boxes) {
+      for (const p of [ln.a, ln.b]) {
+        const pu = dot3(p, u), pv = dot3(p, v);
+        if (pu < minU) minU = pu;
+        if (pu > maxU) maxU = pu;
+        if (pv < minV) minV = pv;
+        if (pv > maxV) maxV = pv;
+      }
+    }
     if (!Number.isFinite(minU)) return;
     const spanU = Math.max(maxU - minU, 1e-4);
     const spanV = Math.max(maxV - minV, 1e-4);
@@ -317,13 +363,18 @@ function renderPanel(
     const midU = opts.target ? dot3(opts.target, u) : (minU + maxU) / 2;
     const midV = opts.target ? dot3(opts.target, v) : (minV + maxV) / 2;
     project = (p: Vec3) => [cx + (dot3(p, u) - midU) * scale, cy - (dot3(p, v) - midV) * scale, dot3(p, w)];
+    pxPerMm = scale;
   }
+  const diag = Math.hypot(bb[1][0] - bb[0][0], bb[1][1] - bb[0][1], bb[1][2] - bb[0][2]) || 1;
+  const depthBias = diag * 0.004;
+  const isFront = (n: Vec3, at: Vec3): boolean => (isPersp && eyePos ? dot3(n, sub3(eyePos, at)) > 1e-9 : dot3(n, w) > 1e-9);
 
   const zbuf = new Float32Array(pw * ph);
   zbuf.fill(-Infinity);
 
   // Rasterize triangles
-  for (const t of tris) {
+  const raster = (list: Tri[], fixedRgb: [number, number, number] | null, bias: number): void => {
+  for (const t of list) {
     const nu = dot3(t.n, u), nv = dot3(t.n, v), nw = dot3(t.n, w);
     if (isPersp && eyePos) {
       const toEye = sub3(eyePos, t.a);
@@ -335,9 +386,10 @@ function renderPanel(
       0.30
       + 0.55 * Math.max(0, nu * LIGHT1[0] + nv * LIGHT1[1] + nw * LIGHT1[2])
       + 0.22 * Math.max(0, nu * LIGHT2[0] + nv * LIGHT2[1] + nw * LIGHT2[2]));
-    const r = Math.min(255, Math.round(t.rgb[0] * shade));
-    const g = Math.min(255, Math.round(t.rgb[1] * shade));
-    const b = Math.min(255, Math.round(t.rgb[2] * shade));
+    const base = fixedRgb ?? t.rgb;
+    const r = Math.min(255, Math.round(base[0] * shade));
+    const g = Math.min(255, Math.round(base[1] * shade));
+    const b = Math.min(255, Math.round(base[2] * shade));
 
     const pa = project(t.a), pb = project(t.b), pc = project(t.c);
     if (!pa || !pb || !pc) continue;
@@ -366,7 +418,7 @@ function renderPanel(
         if (w1 < -1e-5) continue;
         const w2 = 1 - w0 - w1;
         if (w2 < -1e-5) continue;
-        const z = w0 * az + w1 * bz + w2 * cz;
+        const z = w0 * az + w1 * bz + w2 * cz + bias;
         const zi = rowZ + px;
         if (z > zbuf[zi]) {
           zbuf[zi] = z;
@@ -378,6 +430,22 @@ function renderPanel(
       }
     }
   }
+  };
+  raster(tris, null, 0);
+  if (extras.floatTris.length) raster(extras.floatTris, FLOAT_RGB, depthBias);
+  if (opts.ao) applyAo(buf, zbuf, imgW, ox, oy, pw, ph, pxPerMm, diag);
+
+  // Sharp edges and silhouettes
+  if (extras.edges) {
+    for (const e of extras.edges) {
+      const sil = e.n2 !== null && isFront(e.n1, e.a) !== isFront(e.n2, e.a);
+      if (!e.crease && !sil) continue;
+      if (!sil && !isFront(e.n1, e.a) && !(e.n2 && isFront(e.n2, e.a))) continue;
+      const pa = project(e.a), pb = project(e.b);
+      if (!pa || !pb) continue;
+      drawSegment2d(buf, zbuf, imgW, ox, oy, pw, ph, pa[0], pa[1], pa[2] + depthBias, pb[0], pb[1], pb[2] + depthBias, EDGE_RGB);
+    }
+  }
 
   // Draw Z-buffered grid & axes overlays
   for (const ln of overlayLines) {
@@ -387,9 +455,116 @@ function renderPanel(
     drawSegment2d(buf, zbuf, imgW, ox, oy, pw, ph, pa[0], pa[1], pa[2], pb[0], pb[1], pb[2], ln.rgb, ln.thick);
   }
 
+  // Problem boxes from inspect: always on top
+  for (const ln of extras.boxes) {
+    const pa = project(ln.a);
+    const pb = project(ln.b);
+    if (!pa || !pb) continue;
+    drawSegment2d(buf, zbuf, imgW, ox, oy, pw, ph, pa[0], pa[1], 1e30, pb[0], pb[1], 1e30, ln.rgb, true);
+  }
+
   if (opts.labels !== false && view.label) {
     drawLabel(buf, imgW, imgH, ox, oy, view.label, bg);
   }
+}
+
+interface EdgeInfo { a: Vec3; b: Vec3; n1: Vec3; n2: Vec3 | null; crease: boolean }
+
+interface PanelExtras {
+  floatTris: Tri[];
+  edges: EdgeInfo[] | null;
+  boxes: Line3d[];
+}
+
+/** Edges shared by two triangles; crease = the faces meet at more than 30°. */
+function buildEdges(tris: Tri[]): EdgeInfo[] {
+  const key = (p: Vec3) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
+  const map = new Map<string, EdgeInfo & { count: number }>();
+  for (const t of tris) {
+    const pts: [Vec3, Vec3][] = [[t.a, t.b], [t.b, t.c], [t.c, t.a]];
+    for (const [p, q] of pts) {
+      const ka = key(p), kb = key(q);
+      if (ka === kb) continue;
+      const k = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+      const e = map.get(k);
+      if (!e) map.set(k, { a: p, b: q, n1: t.n, n2: null, crease: false, count: 1 });
+      else { if (e.count === 1) e.n2 = t.n; e.count++; }
+    }
+  }
+  const out: EdgeInfo[] = [];
+  // Edges seen once are T-junction seams inside flat faces, not real edges: skip them.
+  for (const e of map.values()) {
+    if (e.n2 === null) continue;
+    e.crease = e.count > 2 || dot3(e.n1, e.n2) < 0.866;
+    out.push(e);
+  }
+  return out;
+}
+
+/** Screen-space ambient occlusion from the depth buffer: darkens pixels surrounded by nearer surfaces. */
+function applyAo(buf: Uint8Array, zbuf: Float32Array, imgW: number, ox: number, oy: number, pw: number, ph: number, pxPerMm: number, diag: number): void {
+  const radius = Math.max(3, Math.round(Math.min(pw, ph) / 90));
+  const range = Math.max((radius / Math.max(pxPerMm, 1e-6)) * 2, diag * 1e-3);
+  const dirs: [number, number][] = [];
+  for (let k = 0; k < 8; k++) dirs.push([Math.round(Math.cos((k * Math.PI) / 4) * radius), Math.round(Math.sin((k * Math.PI) / 4) * radius)]);
+  const shadeRow = new Float32Array(pw * ph);
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const zc = zbuf[y * pw + x];
+      if (zc === -Infinity) continue;
+      let occ = 0;
+      for (const [dx, dy] of dirs) {
+        const sx = x + dx, sy = y + dy;
+        if (sx < 0 || sy < 0 || sx >= pw || sy >= ph) continue;
+        const zs = zbuf[sy * pw + sx];
+        if (zs === -Infinity) continue;
+        const d = (zs - zc) / range;
+        if (d > 0) occ += Math.min(1, d);
+      }
+      shadeRow[y * pw + x] = 1 - 0.5 * (occ / dirs.length);
+    }
+  }
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const f = shadeRow[y * pw + x];
+      if (!f || f >= 0.999) continue;
+      const idx = ((oy + y) * imgW + ox + x) * 3;
+      buf[idx] = Math.round(buf[idx] * f);
+      buf[idx + 1] = Math.round(buf[idx + 1] * f);
+      buf[idx + 2] = Math.round(buf[idx + 2] * f);
+    }
+  }
+}
+
+function boxLines(bb: [Vec3, Vec3], rgb: [number, number, number]): Line3d[] {
+  const [a, b] = bb;
+  const c = (i: number): Vec3 => [i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]];
+  const pairs = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  return pairs.map(([i, j]) => ({ a: c(i), b: c(j), rgb, thick: true }));
+}
+
+/** Cuts the model for `section` and returns the cut mesh plus the direction that looks at the cut face. */
+export function applySection(polys: Poly[], section: NonNullable<PreviewOptions['section']>): { polys: Poly[]; eyeDir: Vec3; label: string } {
+  const k = section.axis === 'x' ? 0 : section.axis === 'y' ? 1 : 2;
+  const keepAbove = section.keep === 'above';
+  const n: Vec3 = [0, 0, 0];
+  n[k] = keepAbove ? 1 : -1;
+  const offset = keepAbove ? section.at : -section.at;
+  const bb = bboxOf(polys);
+  if (bb && (section.at <= bb[0][k] || section.at >= bb[1][k])) {
+    const r = (x: number) => Math.round(x * 100) / 100;
+    throw new FormaError(`section at ${section.axis} = ${section.at} mm does not cut the model (${section.axis} goes from ${r(bb[0][k])} to ${r(bb[1][k])} mm)`);
+  }
+  const cut = manifoldTrimByPlane(polys, n, offset, CAP_COLOR);
+  if (!cut) throw new FormaError('section needs a closed (watertight) mesh — check open_edges in the report');
+  if (!cut.length) throw new FormaError(`section at ${section.axis} = ${section.at} mm keeps nothing — pick a value inside the model's bounding box`);
+  const capN: Vec3 = [-n[0], -n[1], -n[2]];
+  const iso: Vec3 = [0.65, -0.75, 0.52];
+  const d = dot3(iso, capN);
+  const side: Vec3 = [iso[0] - d * capN[0], iso[1] - d * capN[1], iso[2] - d * capN[2]];
+  const eyeDir = norm3([capN[0] + 0.6 * side[0], capN[1] + 0.6 * side[1], capN[2] + 0.6 * side[2]]);
+  const at = Math.round(section.at * 100) / 100;
+  return { polys: cut, eyeDir, label: `SECTION ${section.axis.toUpperCase()}=${at}` };
 }
 
 // ---- PNG encoding (Node built-in zlib) --------------------------------------------------------
@@ -453,22 +628,36 @@ export function renderPreviewPng(polys: Poly[], width = 1200, height = 900, opts
     rgb[i * 3 + 2] = bg[2];
   }
 
+  let label: string | null = null;
+  let eyeDir: Vec3 | null = null;
+  const fullBb = opts.dims ? bboxOf(polys) : null;
+  if (opts.section) {
+    const sec = applySection(polys, opts.section);
+    polys = sec.polys;
+    label = sec.label;
+    if (opts.view === undefined && opts.camera === undefined) eyeDir = sec.eyeDir;
+  }
   const tris = extractTris(polys);
   const bb = bboxOf(polys);
+  const extras: PanelExtras = { floatTris: [], edges: opts.edges ? buildEdges(tris) : null, boxes: [] };
+  if (opts.highlight) {
+    for (const fp of opts.highlight.floating) for (const t of extractTris(fp)) extras.floatTris.push(t);
+    for (const bx of opts.highlight.boxes) extras.boxes.push(...boxLines(bx.bbox, BOX_RGB[bx.kind]));
+  }
   const showGrid = Boolean(opts.grid || (opts.gridStep !== undefined && opts.gridStep > 0));
   const showAxes = Boolean(opts.axes);
   const overlayLines = bb && (showGrid || showAxes) ? buildOverlayLines(bb, showGrid, opts.gridStep, showAxes, bg) : [];
 
   const useCustomCam = opts.camera !== undefined;
-  const viewKey: PreviewPreset = opts.view ?? '4view';
+  const viewKey: PreviewPreset = opts.view ?? (eyeDir ? 'iso' : '4view');
 
   if (!useCustomCam && viewKey === '4view') {
     const pw = Math.floor(width / 2);
     const ph = Math.floor(height / 2);
-    renderPanel(rgb, width, height, 0, 0, pw, ph, tris, FOUR_VIEWS[0], bb, opts, bg, overlayLines);
-    renderPanel(rgb, width, height, pw, 0, width - pw, ph, tris, FOUR_VIEWS[1], bb, opts, bg, overlayLines);
-    renderPanel(rgb, width, height, 0, ph, pw, height - ph, tris, FOUR_VIEWS[2], bb, opts, bg, overlayLines);
-    renderPanel(rgb, width, height, pw, ph, width - pw, height - ph, tris, FOUR_VIEWS[3], bb, opts, bg, overlayLines);
+    renderPanel(rgb, width, height, 0, 0, pw, ph, tris, FOUR_VIEWS[0], bb, opts, bg, overlayLines, extras);
+    renderPanel(rgb, width, height, pw, 0, width - pw, ph, tris, FOUR_VIEWS[1], bb, opts, bg, overlayLines, extras);
+    renderPanel(rgb, width, height, 0, ph, pw, height - ph, tris, FOUR_VIEWS[2], bb, opts, bg, overlayLines, extras);
+    renderPanel(rgb, width, height, pw, ph, width - pw, height - ph, tris, FOUR_VIEWS[3], bb, opts, bg, overlayLines, extras);
 
     for (let x = 0; x < width; x++) {
       const idx = (ph * width + x) * 3;
@@ -487,10 +676,18 @@ export function renderPreviewPng(polys: Poly[], width = 1200, height = 900, opts
         (bb[0][2] + bb[1][2]) / 2,
       ];
       singleView = makeView('CAMERA', sub3(opts.camera!, tgt), opts.up);
+    } else if (eyeDir) {
+      singleView = makeView(label ?? 'SECTION', eyeDir, [0, 0, 1]);
     } else {
       singleView = PRESET_VIEWS[viewKey === '4view' ? 'iso' : viewKey];
     }
-    renderPanel(rgb, width, height, 0, 0, width, height, tris, singleView, bb, opts, bg, overlayLines);
+    renderPanel(rgb, width, height, 0, 0, width, height, tris, singleView, bb, opts, bg, overlayLines, extras);
+  }
+  if (label && !eyeDir) drawText(rgb, width, height, 14, height - 28, label, bg);
+  if (fullBb) {
+    const f = (x: number) => String(Math.round(x * 100) / 100);
+    const text = `${f(fullBb[1][0] - fullBb[0][0])} X ${f(fullBb[1][1] - fullBb[0][1])} X ${f(fullBb[1][2] - fullBb[0][2])} MM`;
+    drawText(rgb, width, height, Math.max(4, width - 14 - text.length * 12), height - 28, text, bg);
   }
 
   return encodePngRgb(rgb, width, height);

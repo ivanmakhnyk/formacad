@@ -1,0 +1,9 @@
+// inspect fixture: a correct part — overlaps only inside Union, every hole cuts
+Difference {
+    Union {
+        Box(width: 40mm, depth: 20mm, height: 5mm)
+        Cylinder(d: 12mm, h: 15mm).at(z: 4.5mm)
+    }
+    Cylinder(d: 5mm, h: 40mm).at(z: -5mm)
+    Cylinder(d: 3mm, h: 20mm).at(x: 15mm, z: -5mm)
+}
