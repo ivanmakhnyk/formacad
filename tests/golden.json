@@ -33,11 +33,11 @@
   },
   "examples/gear_train.forma": {
     "size_mm": [
-      100.062,
+      88.15,
       60,
       11.4
     ],
-    "volume_mm3": 29642.4
+    "volume_mm3": 30197.4
   },
   "examples/gem_ring.forma": {
     "size_mm": [
@@ -115,9 +115,9 @@
     "size_mm": [
       52,
       86,
-      6.69
+      6.57
     ],
-    "volume_mm3": 27647.9
+    "volume_mm3": 27641.5
   },
   "examples/snowman.forma": {
     "size_mm": [

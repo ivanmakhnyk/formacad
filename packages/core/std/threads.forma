@@ -136,10 +136,11 @@ component BottleCap(h: Length = 13mm, wall: Length = 2.2mm, clearance: Length = 
         Union {
             Cylinder(d: outerD, h: h).chamfer(0.8mm, edges: .top)
             for i in 0..<24 {
+                let a = i * 15deg
+                let fr = outerD / 2 - 0.15mm
                 Cylinder(d: 1.4mm, h: h - 1.2mm)
                     .chamfer(0.3mm, edges: .horizontal)
-                    .at(x: outerD / 2 - 0.15mm)
-                    .rotate(z: i * 15deg)
+                    .at(x: fr * cos(a), y: fr * sin(a))
             }
         }
         MetricThread(d: 27.4mm, pitch: 2.7mm, h: h - 1.5mm, internal: true, clearance: clearance).at(z: -0.5mm)

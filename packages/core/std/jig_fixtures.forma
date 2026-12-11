@@ -40,8 +40,8 @@ component DrillGuide(holeDiameters: List = [3mm, 4mm, 5mm, 6mm, 8mm], height: Le
                 Cylinder(d: d + 0.25mm, h: height + 2mm).at(x: cx, z: -1mm)
             }
         }
-        // Edge-alignment lip along -Y
-        Box(width: totalW, depth: 4mm, height: 8mm).at(y: -depth / 2 - 2mm, z: -8mm)
+        // Edge-alignment lip along -Y (overlaps the block by 2mm in Y and Z so it is one solid part)
+        Box(width: totalW, depth: 6mm, height: 10mm).at(y: -depth / 2 - 1mm, z: -8mm)
     }
 }
 
@@ -87,14 +87,16 @@ component SolderingHolder(boardWidth: Length = 50mm, jawHeight: Length = 15mm) {
 component RadiusGauge(radii: List = [1mm, 2mm, 3mm, 4mm, 5mm, 8mm, 10mm]) {
     let n = radii.count
     assert(n >= 1, "RadiusGauge requires at least one radius")
-    let leafW = 24mm
-    let leafD = 18mm
+    let maxR = max(radii)
+    // Leaves grow with the largest radius, so every leaf measures exactly its own radius
+    let leafW = max(24mm, 2 * maxR + 6mm)
+    let leafD = max(18mm, 2 * maxR + 4mm)
     let thick = 2.4mm
     Union {
         for i in 0..<n {
             let r = radii[i]
             let cx = i * (leafW + 4mm)
-            let cr = min(r, leafD * 0.48)
+            let cr = r
             Difference {
                 Rect(width: leafW, height: leafD).fillet(r: cr).extrude(height: thick)
                 // Concave inner test cutout on +X edge

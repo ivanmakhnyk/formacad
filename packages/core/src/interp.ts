@@ -7,7 +7,7 @@ import { Node, Parser } from './parser.js';
 import { suggest } from './difflib.js';
 import {
   bboxOf, convexHull2d, convexHull3d, csgIntersectMany, csgSubtract, csgSubtractMany, csgUnion, fan, makePoly, Mat3, matDet, matMul,
-  openEdges, Poly, pointInOutline, prism2d, primBox, primCone, primSphere, primTorus, pyRound, quality,
+  fixTJunctions, openEdges, Poly, pointInOutline, prism2d, primBox, primCone, primSphere, primTorus, pyRound, quality,
   rotAxis, rotX, rotY, rotZ, segmentsFor, signedArea, sliceZ, stretchZ, cleanOutline, Vec2, Vec3, volume,
 } from './geometry.js';
 import { manifoldContoursToPrism, manifoldHull3d, manifoldMinkowski, manifoldOffset2d, manifoldProject, manifoldSlice } from './manifold.js';
@@ -1417,7 +1417,9 @@ export class Interp {
       if (outline.length < 3) throw new FormaError('Hull: the shapes have no area', pos);
       return new Shape(prism2d(outline, 'Hull', pos), undefined, undefined, null, true);
     }
-    const mPolys = manifoldHull3d(pts);
+    let mPolys = manifoldHull3d(pts);
+    // Manifold's hull can contain zero-area slivers that are dropped on conversion; repair the T-junctions they leave
+    if (mPolys !== null && openEdges(mPolys) > 0) mPolys = fixTJunctions(mPolys);
     if (mPolys !== null) return new Shape(mPolys);
     const tris = convexHull3d(pts);
     if (tris === null) throw new FormaError('Hull: the shapes are flat — a 3D hull needs some thickness', pos);

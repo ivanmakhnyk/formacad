@@ -4,8 +4,9 @@
 let gem = Import("assets/gem.obj", up: .y, center: true)
 print("gem:", gem.width, "x", gem.depth, "x", gem.height)
 
+// The upright band reaches 11.6mm below its center, so lift the whole ring onto the bed
 Union {
     Torus(r: 10mm, tube: 1.6mm).rotate(x: 90deg).color(.gold)
     Cylinder(d: 8mm, h: 3mm).at(z: 10.5mm).color(.gold)                       // setting
     gem.at(z: 19mm)                                                            // the tip of the gem sits inside the setting
-}
+}.at(z: 11.6mm)

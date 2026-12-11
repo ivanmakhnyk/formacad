@@ -31,7 +31,7 @@ component JDY31(spec: JDY31Spec = jdy31, mode: Enum = .visual, clearance: Length
             // Daughter RF module
             Box(width: 26mm, depth: 13mm, height: 2.2mm).at(x: 4mm, z: spec.pcbH).color("#2e7d32")
             // Right-angle 6-pin male header
-            Box(width: 6mm, depth: 15.24mm, height: 2.54mm).at(x: -spec.width / 2 - 2mm, z: spec.pcbH + 1.2mm).color("#e0b840")
+            Box(width: 6mm, depth: 15.24mm, height: 2.54mm).at(x: -spec.width / 2 - 2mm, z: spec.pcbH).color("#e0b840")
         }
     }
 }

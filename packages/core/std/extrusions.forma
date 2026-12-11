@@ -13,8 +13,13 @@ func extrusionDims(size: String) -> List {
 // Single-cell T-slot 2D cross-section (20mm, 30mm, or 40mm base unit).
 component TSlotUnit2D(unit: Length = 20mm, vChamfer: Bool = false) {
     let slotW = unit * 0.30
-    let innerW = unit * 0.54
-    let innerD = unit * 0.24
+    // Inner T pocket: narrow at the core and wide under the lips. The tapered sides leave the diagonal
+    // webs that join the core tube to the four corners (a straight 0.54 x unit pocket cut them off).
+    let pocket = Polygon(points: [
+        [-unit * 0.10, unit * 0.16], [unit * 0.10, unit * 0.16],
+        [unit * 0.25, unit * 0.31], [unit * 0.25, unit * 0.40],
+        [-unit * 0.25, unit * 0.40], [-unit * 0.25, unit * 0.31]
+    ])
     let boreD = unit * 0.25
     Difference {
         Rect(size: unit).fillet(r: unit * 0.06)
@@ -23,7 +28,7 @@ component TSlotUnit2D(unit: Length = 20mm, vChamfer: Bool = false) {
             let a = i * 90deg
             Union {
                 Rect(width: slotW, height: unit * 0.30).at(y: unit / 2 - unit * 0.14)
-                Rect(width: innerW, height: innerD).at(y: unit / 2 - unit * 0.22)
+                pocket
                 if vChamfer {
                     Rect(size: slotW * 1.15).rotate(z: 45deg).at(y: unit / 2)
                 }

@@ -1,6 +1,7 @@
 // The core must work without a disk (browser, VSCode): files live in memory.
 //   node tests/js/memory_host.test.mjs
 import { convertScad, normalizeModelLink, includeCandidates, scanIncludes, fetchFailureReason } from '../../build/core/src/index.js';
+import { Interp, Parser, lex, openEdges } from '../../build/core/src/index.js';
 import { build, dxfText, evalAnimateProgress, glbBytes, gltfText, isManifoldReady, MemoryHost, pdfText, sampleAnimatedFrame, sampleAnimatedParams, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
 import { renderPreviewPng } from '../../build/cli/src/preview.js';
 import { STD_DOCS } from '../../scripts/std-docs.mjs';
@@ -1408,6 +1409,29 @@ const { encodeProject, decodeProject, validateSharedProject } = await import('..
     && byId.get(7)?.result?.content?.[0]?.text?.includes('SpurGear')
     && byId.get(8)?.result?.resources?.length >= 9,
     proc.stderr || JSON.stringify(resps.map((r) => ({ id: r.id, err: r.error, isErr: r.result?.isError }))));
+}
+
+{
+  // Hull of two rotated cylinders: Manifold's hull can contain zero-area slivers; the result must still be closed
+  const hullHost = new MemoryHost({ '/h.forma': '' });
+  const it = new Interp({ host: hullHost, path: '/h.forma' });
+  const top = [];
+  const src = [
+    'Hull {',
+    '  Cylinder(d: 14mm, h: 2mm, center: true).rotate(x: 90deg).at(x: -9mm, y: 8.5mm, z: 7mm)',
+    '  Cylinder(d: 14mm, h: 2mm, center: true).rotate(x: 90deg).at(x: 9mm, y: 8.5mm, z: 7mm)',
+    '}',
+  ].join('\n');
+  for (const st of new Parser(lex(src)).program()) it.exec(st, it.globals, top);
+  const holes = openEdges(top[0].world());
+  check('Hull of rotated cylinders has no open edges', holes === 0, `open edges: ${holes}`);
+}
+
+{
+  // CircularArray places rotated copies on the circle (rotation is around each item's own origin)
+  const ca = build({ host, file: null, source: 'import "std/patterns.forma" as P\nP.CircularArray(count: 4, r: 20mm) { Box(width: 4mm, depth: 2mm, height: 2mm) }' });
+  check('CircularArray spreads copies around the circle', ca.report.ok && Math.abs(ca.report.size_mm[0] - 44) < 0.01 && Math.abs(ca.report.size_mm[1] - 44) < 0.01,
+    JSON.stringify(ca.report.size_mm ?? ca.report.error));
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

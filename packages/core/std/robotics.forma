@@ -197,8 +197,10 @@ component SensorMount(type: String = "HCSR04", wall: Length = 3mm) {
 component OmniWheelHub(rollerCount: Number = 8, diameter: Length = 48mm, shaftDiameter: Length = 5mm) {
     assert(rollerCount >= 4 && diameter >= 24mm && shaftDiameter > 0mm, "OmniWheelHub parameters invalid")
     let hubH = 12mm
-    let pocketW = (pi * diameter / rollerCount) * 0.62
     let pocketD = diameter * 0.22
+    // Keep at least a 2mm web between neighbouring pockets at their inner edge, so the rim stays joined to the hub
+    let rIn = diameter / 2 - pocketD
+    let pocketW = min((pi * diameter / rollerCount) * 0.62, 2 * rIn * sin(180deg / rollerCount) - 2mm)
     Difference {
         Cylinder(d: diameter, h: hubH).chamfer(0.8mm, edges: .horizontal)
         Cylinder(d: shaftDiameter + 0.2mm, h: hubH + 2mm).at(z: -1mm)

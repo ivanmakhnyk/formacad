@@ -56,7 +56,7 @@ component Battery18650Box(spec: Battery18650BoxSpec = box18650_2s, mode: Enum = 
             for i in 0..<spec.cells {
                 Cylinder(d: 18.2mm, h: 65mm, center: true)
                     .rotate(y: 90deg)
-                    .at(y: yStart + i * cellPitch, z: 11.5mm)
+                    .at(y: yStart + i * cellPitch, z: 11.2mm)
                     .color("#2e7d32")
             }
         }
