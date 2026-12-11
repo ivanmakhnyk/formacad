@@ -30,9 +30,16 @@ component Arm4DOF(
     let wrZ = elZ + spec.link2L * sin(wrAngle)
 
     if mode == .collision {
+        // Links and gripper proxy follow the current pose
+        let xLo = -15mm
+        let xHi = max(elX, wrX + 38mm)
+        let zLo = min(spec.baseH, wrZ - 10mm)
+        let zHi = max(shZ, elZ, wrZ) + 10mm
         Union {
             Cylinder(d: spec.baseD, h: spec.baseH)
-            Box(width: spec.link1L + spec.link2L, depth: 36mm, height: 90mm).at(x: 50mm, z: spec.baseH)
+            Union {
+                Box(width: xHi - xLo, depth: 36mm, height: zHi - zLo).at(x: (xLo + xHi) / 2, z: zLo)
+            }.rotate(z: baseAngle)
         }
     } else if mode == .cutout {
         // 4 base mounting holes (54mm bolt circle)
@@ -64,6 +71,8 @@ component Arm4DOF(
                     Cylinder(d: spec.linkW - 2mm, h: 14mm, center: true).rotate(x: 90deg).at(x: elX, z: elZ)
                     Cylinder(d: spec.linkW - 2mm, h: 14mm, center: true).rotate(x: 90deg).at(x: wrX, z: wrZ)
                 }.color("#ffa000")
+                // Elbow pin through both upper-arm plates and the forearm
+                Cylinder(d: 6mm, h: 29mm, center: true).rotate(x: 90deg).at(x: elX, z: elZ).color("#cfd8dc")
                 // 2-finger parallel gripper at wrist
                 Box(width: 14mm, depth: gripOpen + 14mm, height: 14mm, center: true)
                     .at(x: wrX + 7mm, z: wrZ)

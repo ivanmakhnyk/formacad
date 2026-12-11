@@ -1,9 +1,10 @@
 // examples/rover_4wd.forma — Complete 4WD terrain rover assembled from the Forma Robotics Library.
 // Demonstrates:
-//   - Printable chassis layers + .reference hardware modules
+//   - Printable chassis layers + hardware modules on the non-exported Hardware layer
 //   - Per-link layers (`link_chassis`, `link_wheel_*`) ready for `--export-layers`
 //   - Machine-readable `SIM_LINK` / `SIM_JOINT` logs for physics / terrain simulators
 import "../_core/helpers.forma" as H
+import "../_core/layers.forma" as L
 import "../platforms/chassis_4wd.forma" as plat
 import "../actuators/dc_gearmotors/tt_motor.forma" as tt
 import "../locomotion/wheels/tt_wheel_65mm.forma" as ttwheel
@@ -27,11 +28,11 @@ let linkWheelRR = Layer("link_wheel_rr", color: "#22262a")
 
 let wheelSpec = (wheelStyle == .offroad) ? offroad.offroad85 : ttwheel.ttWheel65
 let axleZ     = wheelSpec.outerD / 2
-let deckZ     = axleZ + 8mm
-let upperZ    = deckZ + 39.5mm
+let deckZ     = axleZ + 11.25mm      // lower deck rests on top of the TT motors
+let upperZ    = deckZ + 43mm         // top face of the upper deck (3.5 + 36 + 3.5mm)
 let motorX    = 58mm
-let motorY    = 46mm
-let wheelY    = 82mm
+let motorY    = 48mm
+let wheelY    = 84mm                 // tires clear the 130mm deck by 1mm
 
 // Emit physics manifest lines to report.log (read via `forma --json`)
 let _c = H.logSimLink(name: "link_chassis", mass_g: 390, material: "pla", friction: 0.45, pos: [0mm, 0mm, deckZ + 18mm])
@@ -43,11 +44,13 @@ let _rr = H.logSimJoint(name: "j_wheel_rr", parent: "link_chassis", child: "link
 // 1. Printable dual-deck 4WD chassis (exported on link_chassis)
 plat.Chassis4WD(mode: .printable).at(z: deckZ).layer(linkChassis)
 
+let hw = L.hardwareLayer
+
 // 2. Four TT 1:90 gearmotors (reference hardware)
-tt.TTMotor(spec: tt.tt1to90).at(x: motorX + 11.3mm, y: motorY, z: axleZ - 11.25mm)
-tt.TTMotor(spec: tt.tt1to90).at(x: motorX + 11.3mm, y: -motorY, z: axleZ - 11.25mm)
-tt.TTMotor(spec: tt.tt1to90).rotate(z: 180deg).at(x: -motorX - 11.3mm, y: motorY, z: axleZ - 11.25mm)
-tt.TTMotor(spec: tt.tt1to90).rotate(z: 180deg).at(x: -motorX - 11.3mm, y: -motorY, z: axleZ - 11.25mm)
+tt.TTMotor(spec: tt.tt1to90).at(x: motorX + 11.3mm, y: motorY, z: axleZ - 11.25mm).layer(hw)
+tt.TTMotor(spec: tt.tt1to90).at(x: motorX + 11.3mm, y: -motorY, z: axleZ - 11.25mm).layer(hw)
+tt.TTMotor(spec: tt.tt1to90).rotate(z: 180deg).at(x: -motorX - 11.3mm, y: motorY, z: axleZ - 11.25mm).layer(hw)
+tt.TTMotor(spec: tt.tt1to90).rotate(z: 180deg).at(x: -motorX - 11.3mm, y: -motorY, z: axleZ - 11.25mm).layer(hw)
 
 // 3. Four wheels placed on separate rigid-body layers (collision-ready)
 component RoverWheel() {
@@ -63,27 +66,35 @@ RoverWheel().rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ).layer(linkWhee
 RoverWheel().rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ).layer(linkWheelRL)
 RoverWheel().rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ).layer(linkWheelRR)
 
-// Visual tread wheels on reference layer
+// Visual tread wheels on the Hardware layer
 if wheelStyle == .offroad {
-    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: motorX, y: wheelY, z: axleZ)
-    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ)
-    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ)
-    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ)
+    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: motorX, y: wheelY, z: axleZ).layer(hw)
+    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ).layer(hw)
+    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ).layer(hw)
+    offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ).layer(hw)
 } else {
-    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: motorX, y: wheelY, z: axleZ)
-    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ)
-    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ)
-    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ)
+    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: motorX, y: wheelY, z: axleZ).layer(hw)
+    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ).layer(hw)
+    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ).layer(hw)
+    ttwheel.TTWheel65mm().rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ).layer(hw)
 }
 
 // 4. Lower deck electronics: 2S 18650 battery + 2x MX1508 drivers + LM2596 buck converter
-bat.Battery18650Box(spec: bat.box18650_2s).at(x: -15mm, y: 0mm, z: deckZ + 3.5mm)
-mx.MX1508().at(x: 52mm, y: 20mm, z: deckZ + 3.5mm)
-mx.MX1508().at(x: 52mm, y: -20mm, z: deckZ + 3.5mm)
-buck.LM2596().at(x: -72mm, y: 0mm, z: deckZ + 3.5mm)
+bat.Battery18650Box(spec: bat.box18650_2s).at(x: -15mm, y: 0mm, z: deckZ + 3.5mm).layer(hw)
+mx.MX1508().at(x: 52mm, y: 20mm, z: deckZ + 3.5mm).layer(hw)
+mx.MX1508().at(x: 52mm, y: -20mm, z: deckZ + 3.5mm).layer(hw)
+buck.LM2596().at(x: -76mm, y: 0mm, z: deckZ + 3.5mm).layer(hw)
 
 // 5. Upper deck electronics: ESP32 DevKit + MPU6050 IMU + Pan-Tilt ultrasonic turret
-esp.ESP32DevKit().at(x: -25mm, y: 0mm, z: upperZ)
-imu.MPU6050().at(x: 18mm, y: 0mm, z: upperZ)
-pt.PanTiltSG90(panAngle: turretPan).at(x: 72mm, y: 0mm, z: upperZ)
-us.HCSR04().rotate(z: -90deg + turretPan).at(x: 84mm, y: 0mm, z: upperZ + 30mm)
+// ESP32 on 5mm standoffs so its pin headers clear the plate
+esp.ESP32DevKit().at(x: -25mm, y: 0mm, z: upperZ + 5mm).layer(hw)
+Union {
+    for h in esp.esp32_30pin.mountHoles() {
+        Cylinder(d: 3mm, h: 5mm).at(x: -25mm + h.pos[0], y: h.pos[1], z: upperZ)
+    }
+}.color("#c9a227").layer(hw)
+imu.MPU6050().at(x: 18mm, y: 0mm, z: upperZ).layer(hw)
+pt.PanTiltSG90(panAngle: turretPan).at(x: 72mm, y: 0mm, z: upperZ).layer(hw)
+// The sensor sits on the tilt plate face (10.75mm in front of the pan axis) and turns with the turret
+let sensorR = 10.75mm
+us.HCSR04().rotate(z: -90deg + turretPan).at(x: 72mm + sensorR * cos(turretPan), y: sensorR * sin(turretPan), z: upperZ + 30mm).layer(hw)

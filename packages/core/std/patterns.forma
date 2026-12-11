@@ -35,7 +35,8 @@ component CircularArray(
     for i in 0..<count {
         let a = startAngle + i * step
         if rotateItems {
-            Union { children }.at(x: r).rotate(z: a)
+            // Rotation happens around the item's own origin, so rotate first and then place it on the circle
+            Union { children }.rotate(z: a).at(x: r * cos(a), y: r * sin(a))
         } else {
             Union { children }.at(x: r * cos(a), y: r * sin(a))
         }

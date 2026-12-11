@@ -56,11 +56,11 @@ component HCSR04(spec: HCSR04Spec = hcsr04, mode: Enum = .visual, clearance: Len
             }
             // Quartz crystal between transducers
             Box(width: 4.5mm, depth: 3.5mm, height: 10mm)
-                .at(y: spec.pcbT + 1.8mm, z: spec.height / 2 - 2mm)
+                .at(y: spec.pcbT + 1.7mm, z: spec.height / 2 - 2mm)
                 .color("#b0bec5")
-            // 4-pin bottom header
-            Box(width: 10.16mm, depth: 2.54mm, height: 6mm)
-                .at(y: spec.pcbT + 2mm, z: -6mm)
+            // 4-pin header coming out of the PCB bottom edge
+            Box(width: 10.16mm, depth: 2.54mm, height: 6.5mm)
+                .at(y: spec.pcbT / 2 + 0.5mm, z: -6mm)
                 .color("#262a2e")
         }
     }

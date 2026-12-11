@@ -12,12 +12,13 @@ struct SG90Spec {
     shaftOffsetX: Length = 5.4mm      // body center X offset from shaft axis
     shaftD: Length = 4.8mm
     shaftH: Length = 4.0mm
+    domeH: Length = 3.5mm             // gearbox dome between the body top and the spline
     holeSpan: Length = 27.6mm
     physics: PhysicsSpec = T.PhysicsSpec(mass_g: 9, com_mm: [5mm, 0mm, -5mm], material: "abs", friction: 0.4)
     actuator: ActuatorSpec = T.ActuatorSpec(jointType: "revolute", minAngleDeg: -90, maxAngleDeg: 90, stallTorque_kgcm: 1.6, noLoadRpm: 60, voltage_v: 5.0)
 
     func shaftTop() -> Anchor {
-        T.Anchor(name: "shaft_top", pos: [0mm, 0mm, bodyH - earZ + shaftH], dir: [0, 0, 1])
+        T.Anchor(name: "shaft_top", pos: [0mm, 0mm, bodyH - earZ + domeH + shaftH], dir: [0, 0, 1])
     }
 
     func mountHoles() -> List {
@@ -65,11 +66,11 @@ component SG90(spec: SG90Spec = sg90, mode: Enum = .visual, clearance: Length = 
                 .at(x: spec.shaftOffsetX, z: 0mm)
                 .color("#1976d2")
             // Gearbox dome + output spline
-            Cylinder(d: spec.bodyW, h: 3.5mm)
+            Cylinder(d: spec.bodyW, h: spec.domeH)
                 .at(z: topAboveEar)
                 .color("#1e88e5")
             Cylinder(d: spec.shaftD, h: spec.shaftH)
-                .at(z: topAboveEar + 3.5mm)
+                .at(z: topAboveEar + spec.domeH)
                 .color("#f5f5f5")
         }
     }

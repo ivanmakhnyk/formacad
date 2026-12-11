@@ -54,13 +54,13 @@ component RubberTrack(spec: RubberTrackSpec = track120, mode: Enum = .visual, cl
                     Cylinder(d: spec.wheelD, h: spec.trackW + 2mm, center: true).rotate(x: 90deg).at(x: spec.wheelSpan / 2, z: axleZ)
                 }
             }.color("#22262a")
-            // Drive sprocket (-X) and front idler (+X) + center road wheel
-            Cylinder(d: spec.wheelD - 1mm, h: spec.trackW - 6mm, center: true)
+            // Drive sprocket (-X) and front idler (+X) + center road wheel, pressed 0.2mm into the belt
+            Cylinder(d: spec.wheelD + 0.4mm, h: spec.trackW - 6mm, center: true)
                 .rotate(x: 90deg).at(x: -spec.wheelSpan / 2, z: axleZ).color("#b0b8c0")
-            Cylinder(d: spec.wheelD - 1mm, h: spec.trackW - 6mm, center: true)
+            Cylinder(d: spec.wheelD + 0.4mm, h: spec.trackW - 6mm, center: true)
                 .rotate(x: 90deg).at(x: spec.wheelSpan / 2, z: axleZ).color("#b0b8c0")
             Cylinder(d: spec.wheelD * 0.72, h: spec.trackW - 8mm, center: true)
-                .rotate(x: 90deg).at(x: 0mm, z: spec.wheelD * 0.36 + spec.beltT).color("#909aa4")
+                .rotate(x: 90deg).at(x: 0mm, z: spec.wheelD * 0.36 + spec.beltT - 0.2mm).color("#909aa4")
         }
     }
 }

@@ -100,6 +100,14 @@ component Hinge(length: Length = 36mm, d: Length = 8mm, leaf: Length = 12mm, thi
                     }
                 }
             }
+            // Spine along each leaf that joins its knuckles into one part. It starts outside the
+            // knuckle radius + clearance, so it never touches the other leaf's knuckles.
+            let spineIn = d / 2 + clearance
+            let spineOut = leaf + d * 0.25
+            for side in [1, -1] {
+                Box(width: length - clearance, depth: spineOut - spineIn, height: thick)
+                    .at(y: side * (spineIn + spineOut) / 2)
+            }
         }
         // Clip cleanly at z = 0 to create a flat bed-adhesion surface on every knuckle
         Box(width: length + 4mm, depth: 2 * leaf + 2 * d + 4mm, height: d + 4mm)

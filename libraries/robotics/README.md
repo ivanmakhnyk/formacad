@@ -47,7 +47,7 @@ Every module follows the same predictable API so humans and AI assistants can us
    let customEsp = esp.esp32_30pin.with(width: 52mm)
    ```
 3. **Unified `mode:` parameter on every component:**
-   - `mode: .visual` *(default)* — color-coded reference model on `.layer(.reference)` (excluded from STL export).
+   - `mode: .visual` *(default)* — color-coded reference model. Modules do not set a layer, so in an assembly put them on a non-exported layer such as `L.hardwareLayer` from `_core/layers.forma` to keep them out of STL export.
    - `mode: .cutout` — mounting holes, pockets, and port/shaft clearance for use inside `Difference { chassis; ... }`.
    - `mode: .collision` — simplified convex `Box` / `Cylinder` proxy for fast physics simulation.
    - `mode: .keepout` *(optional where relevant)* — swept clearance or plug insertion zone.
@@ -59,12 +59,13 @@ import "../libraries/robotics/actuators/dc_gearmotors/tt_motor.forma" as tt
 import "../libraries/robotics/locomotion/wheels/tt_wheel_65mm.forma" as wheel
 import "../libraries/robotics/controllers/arduino_nano.forma" as nano
 import "../libraries/robotics/drivers/mx1508.forma" as mx
+import "../libraries/robotics/_core/layers.forma" as L
 
-// Visualize hardware on the .reference layer
-tt.TTMotor().at(x: -40mm, y: 40mm, z: 0mm)
-wheel.TTWheel65mm().rotate(x: 90deg).at(x: -51.3mm, y: 60mm, z: 11.25mm)
-nano.ArduinoNano().at(x: 0mm, y: 0mm, z: 28mm)
-mx.MX1508().at(x: 35mm, y: 0mm, z: 28mm)
+// Visualize hardware on the non-exported Hardware layer
+tt.TTMotor().at(x: -40mm, y: 40mm, z: 0mm).layer(L.hardwareLayer)
+wheel.TTWheel65mm().rotate(x: 90deg).at(x: -51.3mm, y: 60mm, z: 11.25mm).layer(L.hardwareLayer)
+nano.ArduinoNano().at(x: 0mm, y: 0mm, z: 28mm).layer(L.hardwareLayer)
+mx.MX1508().at(x: 35mm, y: 0mm, z: 28mm).layer(L.hardwareLayer)
 ```
 
 ## Validation

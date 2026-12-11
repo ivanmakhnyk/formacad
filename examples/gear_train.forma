@@ -15,7 +15,8 @@ let wall   = 2.4mm
 // Open-top gearbox tray created with .shell(wall:, open: .top)
 let trayW = center + r1 + r2 + 16mm
 let trayD = max(r1, r2) * 2 + 16mm
-let trayX = (r2 - r1) / 2
+// Center the tray on the gear pair: from -r1 (left gear) to center + r2 (right gear)
+let trayX = (center + r2 - r1) / 2
 let tray = Box(width: trayW, depth: trayD, height: 10mm)
     .fillet(r: 4mm, edges: .vertical)
     .shell(wall: wall, open: .top)
@@ -38,10 +39,15 @@ let gear2 = mech.SpurGear(teeth: teeth2, mod: mod, thickness: thick, bore: 5.2mm
     .at(x: center, z: wall + 0.4mm)
     .color(.blue)
 
+// The tray (with its pins) and the gears are separate prints: export them with --export-layers
+let trayLayer  = Layer("Tray")
+let gearsLayer = Layer("Gears")
 Union {
     tray
     pin1
     pin2
+}.layer(trayLayer)
+Union {
     gear1
     gear2
-}
+}.layer(gearsLayer)

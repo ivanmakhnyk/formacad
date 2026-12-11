@@ -62,12 +62,18 @@ let buttonRows = [
     [Button(color: "#ffe000"), Button(color: "#1765a0"), Button(color: "#e20b83"), modeBtn],
 ]
 
-// Body (with 2mm vertical corners + 1mm bottom fillet) & faceplate
-Rect(width: width - 4mm, height: length - 4mm)
-    .offset(r: 2mm)
-    .extrude(height: thickness)
-    .fillet(r: 1mm, edges: .bottom)
-    .color("#171719")
+// Body (with 2mm vertical corners + 1mm bottom fillet) & faceplate,
+// with a simplified battery door outline engraved 0.2mm into the underside
+Difference {
+    Rect(width: width - 4mm, height: length - 4mm)
+        .offset(r: 2mm)
+        .extrude(height: thickness)
+        .fillet(r: 1mm, edges: .bottom)
+    Difference {
+        Rect(width: 22mm, height: 12mm).extrude(height: 0.3mm)
+        Rect(width: 21.4mm, height: 11.4mm).extrude(height: 0.5mm).at(z: -0.1mm)
+    }.at(y: -length * 0.35, z: -0.1mm)
+}.color("#171719")
 Rect(width: width - 2mm, height: length - 2mm)
     .offset(r: 0.7mm)
     .extrude(height: 0.14mm)
@@ -87,9 +93,3 @@ for r in 0..<buttonRows.count {
         RemoteButton(btn: row[c], x: x, y: y)
     }
 }
-
-// Simplified battery tray outline on underside
-Difference {
-    Rect(width: 22mm, height: 12mm).extrude(height: 0.14mm)
-    Rect(width: 21.4mm, height: 11.4mm).extrude(height: 0.3mm).at(z: -0.08mm)
-}.at(y: -length * 0.35, z: -0.12mm).color(.gray)

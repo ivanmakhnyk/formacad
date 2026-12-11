@@ -5,7 +5,7 @@ import "../_core/types.forma" as T
 struct PanTiltSpec {
     baseD: Length = 34mm
     height: Length = 52mm
-    plateW: Length = 32mm
+    plateW: Length = 26mm
     plateH: Length = 26mm
     physics: PhysicsSpec = T.PhysicsSpec(mass_g: 32, com_mm: [0mm, 0mm, 26mm], material: "abs", friction: 0.4)
 }
@@ -34,15 +34,18 @@ component PanTiltSG90(
             Cylinder(d: spec.baseD, h: 16mm).color("#262a2e")
             // Panning U-yoke + tilting sensor faceplate
             Union {
+                // Pan hub on the servo horn, bridging the base collar and the yoke
+                Cylinder(d: 20mm, h: 2.5mm).at(z: 15.75mm).color("#37474f")
                 Box(width: 24mm, depth: 34mm, height: 4mm).at(z: 18mm).color("#37474f")
                 for sy in [-1, 1] {
                     Box(width: 14mm, depth: 3.5mm, height: 24mm).at(y: sy * 15.25mm, z: 22mm).color("#37474f")
                 }
-                // Tilting sensor plate pivoted around Y at Z = 40mm
-                Box(width: 3.5mm, depth: spec.plateW, height: spec.plateH)
-                    .at(x: 8mm, z: -spec.plateH / 2)
+                // Tilt axle between the yoke arms at Z = 40mm
+                Cylinder(d: 4mm, h: 29mm, center: true).rotate(x: 90deg).at(x: 5.5mm, z: 40mm).color("#37474f")
+                // Tilting sensor plate, fits between the arms and pivots around its center at Z = 40mm
+                Box(width: 3.5mm, depth: spec.plateW, height: spec.plateH, center: true)
                     .rotate(y: tiltAngle)
-                    .at(z: 40mm)
+                    .at(x: 9mm, z: 40mm)
                     .color("#546e7a")
             }.rotate(z: panAngle)
         }

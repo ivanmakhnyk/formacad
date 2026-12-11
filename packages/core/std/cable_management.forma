@@ -12,26 +12,39 @@ component DragChainLink(
     let wall = 2.0mm
     let outerW = innerWidth + 2 * wall
     let outerH = innerHeight + 2 * wall
-    let linkL = pitch + 8mm
+    let gap = 0.3mm
+    // Each link is joggled: the rear half sits outside, the front half inside, so the next link's rear
+    // straddles this link's front and their pivot discs never share space
+    let discD = min(outerH, pitch - 3.5mm)
+    let bridgeW = pitch - discD - 0.5mm
+    let yIn = outerW / 2 - wall / 2
+    let yOut = outerW / 2 + gap + wall / 2
     Difference {
         Union {
-            // Left & right side plates
             for sy in [-1, 1] {
+                // Rear (outer) half plate with the pivot hole
                 Hull {
-                    Cylinder(d: outerH, h: wall, center: true).rotate(x: 90deg).at(x: -pitch / 2, y: sy * (outerW / 2 - wall / 2), z: outerH / 2)
-                    Cylinder(d: outerH, h: wall, center: true).rotate(x: 90deg).at(x: pitch / 2, y: sy * (outerW / 2 - wall / 2), z: outerH / 2)
+                    Cylinder(d: discD, h: wall, center: true).rotate(x: 90deg).at(x: -pitch / 2, y: sy * yOut, z: outerH / 2)
+                    Box(width: bridgeW / 2, depth: wall, height: outerH).at(x: -bridgeW / 4, y: sy * yOut)
                 }
-                // Front outward pivot pin at +X
-                Cylinder(d: 3.4mm, h: wall + 1.6mm, center: true)
+                // Front (inner) half plate
+                Hull {
+                    Cylinder(d: discD, h: wall, center: true).rotate(x: 90deg).at(x: pitch / 2, y: sy * yIn, z: outerH / 2)
+                    Box(width: bridgeW / 2, depth: wall, height: outerH).at(x: bridgeW / 4, y: sy * yIn)
+                }
+                // Joggle that joins both halves
+                Box(width: bridgeW, depth: yOut - yIn + wall, height: outerH).at(y: sy * (yIn + yOut) / 2)
+                // Front outward pivot pin at +X, reaching through the next link's rear plate
+                Cylinder(d: 3.4mm, h: gap + wall + 0.4mm, center: true)
                     .rotate(x: 90deg)
-                    .at(x: pitch / 2, y: sy * (outerW / 2 + 0.4mm), z: outerH / 2)
+                    .at(x: pitch / 2, y: sy * (outerW / 2 + (gap + wall) / 2), z: outerH / 2)
             }
             // Bottom & top crossbars
-            Box(width: pitch * 0.55, depth: outerW, height: wall).at(z: 0mm)
-            Box(width: pitch * 0.45, depth: outerW, height: wall).at(z: outerH - wall)
+            Box(width: bridgeW, depth: outerW, height: wall).at(z: 0mm)
+            Box(width: bridgeW, depth: outerW, height: wall).at(z: outerH - wall)
         }
         // Rear pivot pin holes at -X
-        Cylinder(d: 3.8mm, h: outerW + 4mm, center: true)
+        Cylinder(d: 3.8mm, h: outerW + 2 * gap + 4 * wall, center: true)
             .rotate(x: 90deg)
             .at(x: -pitch / 2, z: outerH / 2)
     }
