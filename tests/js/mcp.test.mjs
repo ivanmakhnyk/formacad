@@ -261,6 +261,19 @@ const withTimeout = (promise, ms, label) => Promise.race([promise, new Promise((
   }
 }
 
+// ---------------------------------------------------------------- packaging
+
+{
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const server = JSON.parse(fs.readFileSync(path.join(ROOT, 'server.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'mcpb', 'manifest.json'), 'utf8'));
+  check('packaging: server.json and mcpb/manifest.json match package.json (version, mcpName, tools)',
+    server.name === pkg.mcpName && server.version === pkg.version && server.packages[0].version === pkg.version
+      && server.packages[0].identifier === pkg.name && manifest.version === pkg.version
+      && JSON.stringify(manifest.tools.map((t) => t.name)) === JSON.stringify(TOOLS.map((t) => t.name)),
+    JSON.stringify({ mcpName: pkg.mcpName, server: server.version, manifest: manifest.version }));
+}
+
 // ---------------------------------------------------------------- CLI
 
 {

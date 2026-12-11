@@ -16,6 +16,7 @@
     "forma"
   ],
   "homepage": "https://ivanmakhnyk.github.io/formacad/",
+  "mcpName": "io.github.ivanmakhnyk/formacad",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ivanmakhnyk/formacad.git"
@@ -51,6 +52,7 @@
     "test:robotics": "npm run build && node scripts/test-robotics-lib.mjs",
     "prepublishOnly": "npm test",
     "build:site": "npm run build && node scripts/build-site.mjs",
+    "build:mcpb": "npm run build && node scripts/build-mcpb.mjs",
     "serve": "node scripts/serve.mjs 8080"
   },
   "devDependencies": {

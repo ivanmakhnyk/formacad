@@ -1,6 +1,6 @@
 # Forma — roadmap
 
-Status as of November 2026. Update this file when a feature lands.
+Status as of December 2026. Update this file when a feature lands.
 
 ## Done
 
@@ -16,6 +16,7 @@ Status as of November 2026. Update this file when a feature lands.
 - Website on GitHub Pages: home, playground (editor, live 3D preview, WebGL section-plane cutaway & click-to-measure ruler with vertex snapping, parameter sliders, opt-in `.animate()` Play/Pause/Scrub timeline, local asset uploads for `Import`/`Surface`/`Font`, build-revision stale-export protection, export, share links),
   docs, libraries (overview + 8 library pages), gallery, tools, AI page, OpenSCAD import page, `llms.txt`. CI: core/golden tests on every push plus Playwright browser smoke tests before Pages deploy.
 - npm package (`formacad` on npmjs.org, Apache-2.0) and VSCode extension (`packages/vscode`: syntax highlighting, live diagnostics, autocompletion, interactive WebGL 3D preview panel, and STL/3MF/GLB/SVG/DXF/PDF export).
+- AI agents: `forma mcp` runs every tool call in a warm worker thread with a time limit and cancellation, limits files (and imports, images, fonts) to `--root`, negotiates the protocol version, and returns `structuredContent`, tool annotations and a design prompt. `inspect` (MCP `forma_check`, CLI `--inspect`) reports bodies, floating parts, collisions between separate shapes or layers, Union edge contacts and hanging parts, Difference cutters that miss, overhang / bridge area and build-plate contact. Previews add Manifold plane sections with a solid cut face, sharp edges, ambient occlusion, problem highlights and a size label. Errors carry `kind`, `hint` and a source `excerpt`.
 - Geometry audit of the std library, robotics library and examples: no floating parts, no unintended intersections, robot assemblies keep hardware on non-exported layers, and `Hull` repairs zero-area slivers from Manifold so the result is always closed (before/after images in `docs/images/audit/`).
 
 ## Ecosystem
@@ -23,7 +24,7 @@ Status as of November 2026. Update this file when a feature lands.
 - **VSCode Marketplace / Open VSX publishing**: automate releases for `packages/vscode` so users can install with one click.
 - **Packages** *(staged)*: Phase 1 — GitHub/URL or npm-backed packages with a lockfile (`import "gears@1.2" as G`); Phase 2 — dedicated registry if adoption warrants it. Today built-in `std/` and local files work.
 - **OpenSCAD converter**: `.scad` → Forma is done (`forma convert`, the website's OpenSCAD page, including function literals, `chr`/`ord`, native type checks, DXF import, and `$t` animation). Next: `surface()` conversion, imported meshes in zips, BOSL2 dynamic `$`-scoping/attachments, and optional Forma → `.scad` export.
-- **AI ergonomics**: keep `llms.txt` complete and add more annotated examples.
+- **AI ergonomics**: keep `llms.txt` complete and add more annotated examples. Next for MCP: publish to the official MCP Registry (`server.json` is ready), attach `formacad.mcpb` to GitHub releases, register the server from the VSCode extension, and a param sweep in `forma_check` that inspects every combination of param ranges.
 
 ## Long-term ideas
 
