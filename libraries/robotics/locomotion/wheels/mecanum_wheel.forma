@@ -32,11 +32,13 @@ component MecanumWheel(spec: WheelSpec = mecanum60Left, rollers: Number = 9, mod
     } else if mode == .cutout {
         Cylinder(d: spec.outerD + 2 * clearance, h: spec.width + 2 * clearance, center: true)
     } else {
+        assert(rollers >= 3, "MecanumWheel needs at least three rollers")
         let sign = (spec.treadType == "mecanum_right") ? -1 : 1
-        let rollerD = spec.outerD * 0.22
-        let rollerL = spec.width * 0.92
+        // Keep neighboring angled rollers clear and trim the tread to the swept diameter.
+        let rollerD = min(spec.outerD * 0.17, spec.outerD * 0.49 * sin(180deg / rollers))
+        let rollerL = min(spec.width * 0.76, spec.outerD * 0.39)
         let ringR = spec.outerD / 2 - rollerD / 2
-        let hubD = spec.outerD * 0.62
+        let hubD = 2 * ringR - rollerD + 1.2mm
         Union {
             // Side plates + central hub
             Difference {
@@ -49,11 +51,12 @@ component MecanumWheel(spec: WheelSpec = mecanum60Left, rollers: Number = 9, mod
             // 45-degree angled rubber rollers around perimeter
             for i in 0..<rollers {
                 let a = i * (360deg / rollers)
-                Cylinder(d: rollerD, h: rollerL, center: true)
-                    .rotate(x: sign * 45deg)
-                    .rotate(z: a)
-                    .at(x: ringR * cos(a), y: ringR * sin(a))
-                    .color("#262a2e")
+                Intersection {
+                    Cylinder(d: rollerD, h: rollerL, center: true)
+                        .rotate(x: sign * 45deg, z: a)
+                        .at(x: ringR * cos(a), y: ringR * sin(a))
+                    Cylinder(d: spec.outerD, h: spec.width, center: true)
+                }.color("#262a2e")
             }
         }
     }

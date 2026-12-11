@@ -34,7 +34,7 @@ component OffroadTire(spec: WheelSpec = offroad85, lugs: Number = 20, mode: Enum
                         .chamfer(2.5mm, edges: .horizontal)
                     for i in 0..<lugs {
                         let a = i * (360deg / lugs)
-                        let rLug = spec.outerD / 2 - lugH / 2
+                        let rLug = spec.outerD / 2 - (lugH + 1mm) / 2
                         Box(width: lugH + 1mm, depth: 4.5mm, height: spec.width * 0.42, center: true)
                             .rotate(z: a)
                             .at(x: rLug * cos(a), y: rLug * sin(a), z: (i % 2 == 0 ? 1 : -1) * spec.width * 0.22)
@@ -50,7 +50,8 @@ component OffroadTire(spec: WheelSpec = offroad85, lugs: Number = 20, mode: Enum
                     Cylinder(d: rimD * 0.24, h: spec.width + 2mm, center: true)
                         .at(x: rimD * 0.29 * cos(a), y: rimD * 0.29 * sin(a))
                 }
-                Cylinder(d: 6mm, h: spec.width + 2mm, center: true)
+                Polygon(sides: 6, d: 12.2mm / cos(30deg))
+                    .extrude(height: spec.width + 2mm, center: true)
             }.color("#d84315")
         }
     }

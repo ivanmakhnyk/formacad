@@ -78,8 +78,10 @@ component TTMotor(spec: TTMotorSpec = tt1to48, mode: Enum = .visual, clearance: 
             // Dual-flat output shaft
             let sLen = spec.dualShaft ? spec.shaftLen : (spec.shaftLen / 2 + spec.bodyW / 2)
             let sY = spec.dualShaft ? 0mm : (spec.shaftLen / 4 - spec.bodyW / 4)
-            Cylinder(d: spec.shaftD, h: sLen, center: true)
-                .rotate(x: 90deg)
+            Intersection {
+                Cylinder(d: spec.shaftD, h: sLen, center: true)
+                Box(width: spec.shaftD + 1mm, depth: spec.shaftFlat, height: sLen + 1mm, center: true)
+            }.rotate(x: 90deg)
                 .at(x: spec.shaftX, y: sY, z: spec.shaftZ)
                 .color("#f5f5f5")
         }

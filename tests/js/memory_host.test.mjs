@@ -4,6 +4,7 @@ import { convertScad, normalizeModelLink, includeCandidates, scanIncludes, fetch
 import { Interp, Parser, lex, openEdges } from '../../build/core/src/index.js';
 import { build, dxfText, evalAnimateProgress, glbBytes, gltfText, isManifoldReady, MemoryHost, pdfText, sampleAnimatedFrame, sampleAnimatedParams, stlBytes, svgText, threeMfBytes } from '../../build/core/src/index.js';
 import { renderPreviewPng } from '../../build/cli/src/preview.js';
+import { csgIntersect, volume } from '../../build/core/src/geometry.js';
 import { STD_DOCS } from '../../scripts/std-docs.mjs';
 
 const host = new MemoryHost({
@@ -398,11 +399,30 @@ check('layer .reference is measurable but excluded from export',
   JSON.stringify(lyRef.report));
 
 // Built-in standard libraries (std/*.forma)
+// Count separate solids after the demo's Union. A watertight mesh can still fuse moving parts.
+const plateBodies = {
+  mechanics: 6, gridfinity: 5, robotics: 6, fluidics: 6, rigging: 6, cable_management: 7,
+  audio: 4, extrusions: 7, springs: 5, honeycomb_wall: 5, joints: 4, enclosures: 2,
+};
 for (const lib of STD_DOCS) {
-  const sr = build({ host: new MemoryHost({}, '/project/'), file: '/project/demo.forma', source: lib.demo });
+  const expected = plateBodies[lib.id];
+  const sr = build({
+    host: new MemoryHost({}, '/project/'), file: '/project/demo.forma',
+    source: lib.demo, inspect: !!expected,
+  });
+  if (expected) {
+    const bodies = sr.report.inspect?.bodies.filter(b => b.volume_mm3 > 0) ?? [];
+    check(`std/${lib.id} keeps ${expected} separate parts on the plate`,
+      bodies.length === expected && bodies.every(b => Math.abs(b.bbox_mm.min[2]) < 0.01),
+      JSON.stringify(bodies));
+  }
   check(`std/${lib.id}.forma demo builds watertight`,
     sr.report.ok && sr.report.watertight && sr.report.triangles > 0,
     JSON.stringify(sr.report.error ?? sr.report));
+  if (lib.id === 'cable_management') {
+    const draft = build({ host, file: '/project/demo.forma', source: lib.demo, quality: 'draft' });
+    check('assembled drag chain also closes at preview resolution', draft.report.watertight);
+  }
   const missing = lib.items
     .map(([sig]) => sig.split('(')[0].trim())
     .filter((name) => !new RegExp(`\\b${name}\\b`).test(lib.demo));
@@ -410,6 +430,28 @@ for (const lib of STD_DOCS) {
     missing.length === 0,
     `missing: ${missing.join(', ')}`);
 }
+
+// Exercise the actual gallery programs at slider settings that previously broke the models.
+function galleryModel(name, defines = {}) {
+  const file = '/project/' + name + '.forma';
+  const source = fs.readFileSync('examples/' + name + '.forma', 'utf8');
+  return build({ host: new MemoryHost({ [file]: source }), file, defines, inspect: true });
+}
+
+const narrowCup = galleryModel('pencil_cup', { diameter: '40mm', holes: '16' });
+check('small cup retains a continuous wall at maximum hole count',
+  narrowCup.report.inspect?.bodies.length === 1 && narrowCup.report.watertight);
+for (const teeth2 of ['13', '21', '22', '31']) {
+  const gears = galleryModel('gear_train', { teeth2 });
+  check(`tray and both gears stay separate with ${teeth2} driven teeth`,
+    gears.report.inspect?.bodies.length === 3 && gears.report.watertight);
+}
+
+const piCase = galleryModel('raspberry_pi_case');
+const piBoard = piCase.layers?.find(l => l.name === 'Board');
+const piLid = piCase.layers?.find(l => l.name === 'Lid');
+check('closed Pi lid clears the reference board and ports',
+  piBoard && piLid && Math.abs(volume(csgIntersect(piBoard.polys, piLid.polys))) < 0.01);
 
 // Engineering interference / clearance checks
 const isZeroInterference = (res) =>

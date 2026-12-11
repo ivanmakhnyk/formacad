@@ -39,8 +39,8 @@ let podSpanY    = podOutY - bodyW / 2       // 28mm protrusion per side
 // Layers (color: null preserves individual part colors; click layer pills to Ghost/Hide, right-click to Solo!)
 let lChassis  = Layer("link_chassis")
 let lLid      = Layer("Lid")
-let lLegsA    = Layer("Legs_Tripod_A")
-let lLegsB    = Layer("Legs_Tripod_B")
+let leftLegs  = [Layer("leg_fl"), Layer("leg_ml"), Layer("leg_rl")]
+let rightLegs = [Layer("leg_fr"), Layer("leg_mr"), Layer("leg_rr")]
 let lHardware = Layer("Hardware", opacity: 0.9, export: false)
 
 // Phase offset helper for alternating tripod, synchronous, or wave gait
@@ -114,11 +114,13 @@ let axleXs = [axleSpacing, 0mm, -axleSpacing]
 let legYs  = [legYOuter, legYMid, legYOuter]
 let posedL = [0, 1, 2].map { idx in CLeg(reach: legReach, thick: legThick, width: legWidth).rotate(y: legAngle(phase: legPhase(side: 1, idx: idx))) }
 let posedR = [0, 1, 2].map { idx in CLeg(reach: legReach, thick: legThick, width: legWidth).rotate(y: legAngle(phase: legPhase(side: -1, idx: idx))) }
-// The body rides at the height of the lowest leg, so a leg always stands on the Z = 0 build plate
-let axleZ = -min(concat(posedL, posedR).map { leg in leg.bbox.min[2] })
+// In synchronous swing the hull can reach the ground before any leg.
+let axleZ = max(bodyH / 2, -min(concat(posedL, posedR).map { leg in leg.bbox.min[2] }))
 let hullZ = axleZ - bodyH / 2
 
 // 1. Armored lower chassis hull with wider middle motor pods, axle bores, and dual 20mm headlights
+let shoulder = 2.5mm
+let faceYs = [bodyW / 2 - shoulder, podOutY - shoulder, bodyW / 2 - shoulder]
 let hull = Difference {
     Union {
         // Main chamfered armored body
@@ -137,21 +139,26 @@ let hull = Difference {
     Box(width: bodyL - 2 * wallT - 12mm, depth: bodyW - 2 * wallT, height: bodyH)
         .chamfer(8mm, edges: .vertical)
         .at(z: hullZ + wallT)
-    // Motor barrel pockets through the middle pods (aligned to JGA25 25mm OD, faceplate flush with the pod wall)
-    Cylinder(d: 25.6mm, h: 2 * podOutY + 2mm, center: true)
-        .rotate(x: 90deg)
-        .at(x: 0mm, z: axleZ)
-    // Front & rear motor bores through the side walls (faceplate flush with the outer wall)
-    for ix in [-1, 1] {
-        Cylinder(d: 25.6mm, h: bodyW + 10mm, center: true)
-            .rotate(x: 90deg)
-            .at(x: ix * axleSpacing, z: axleZ)
+    // Stop each motor pocket at a shoulder with a pilot bore and two bolt holes.
+    for idx in 0..<3 {
+        let span = 2 * faceYs[idx]
+        Cylinder(d: motor.jga25_plain.bodyD + 0.6mm, h: span, center: true)
+            .rotate(x: 90deg).at(x: axleXs[idx], z: axleZ)
+        Cylinder(d: motor.jga25_plain.bossD + 0.6mm, h: span + 2 * shoulder + 2mm, center: true)
+            .rotate(x: 90deg).at(x: axleXs[idx], z: axleZ)
+        for hole in motor.jga25_plain.mountHoles() {
+            Cylinder(d: hole.clearanceD, h: span + 2 * shoulder + 2mm, center: true)
+                .rotate(x: 90deg).at(x: axleXs[idx] + hole.pos[1], z: axleZ)
+        }
     }
-    // Dual 20mm front LED headlight sockets (+X nose)
+    // A shallow lens recess leaves a retaining shoulder around each light opening.
     for sy in [-1, 1] {
-        Cylinder(d: 20.5mm, h: 18mm, center: true)
-            .rotate(y: 90deg)
-            .at(x: bodyL / 2 - 4mm, y: sy * 34mm, z: hullZ + bodyH * 0.55)
+        let lightY = sy * 34mm
+        let lightZ = hullZ + bodyH * 0.55
+        Cylinder(d: 17mm, h: 18mm, center: true)
+            .rotate(y: 90deg).at(x: bodyL / 2 - 4mm, y: lightY, z: lightZ)
+        Cylinder(d: 20.5mm, h: 4mm)
+            .rotate(y: 90deg).at(x: bodyL / 2 - 3mm, y: lightY, z: lightZ)
     }
 }
 
@@ -194,9 +201,6 @@ if showLid {
             // 16mm power button bore near front
             Cylinder(d: 16.4mm, h: 10mm).at(x: 82mm, z: lidZ - 2mm)
         }.color("#e8661c")
-        // 16mm metal latching power button (illuminated cyan ring)
-        Cylinder(d: 18mm, h: 3.5mm).at(x: 82mm, z: lidZ + 6mm).color("#cfd8dc")
-        Cylinder(d: 11mm, h: 4.2mm).at(x: 82mm, z: lidZ + 6mm).color("#00e5ff")
         // Top low-profile carry handle
         Difference {
             Box(width: 74mm, depth: 14mm, height: 18mm)
@@ -206,6 +210,12 @@ if showLid {
                 .at(x: 10mm, z: lidZ + 5mm)
         }.color("#262a2e")
     }.layer(lLid)
+    // Keep the removable button out of the printable lid and its through-bore.
+    Union {
+        Cylinder(d: 16mm, h: 6mm)
+        Cylinder(d: 18mm, h: 3.5mm).at(z: 6mm).color("#cfd8dc")
+        Cylinder(d: 11mm, h: 4.2mm).at(z: 6mm).color("#00e5ff")
+    }.at(x: 82mm, z: lidZ).layer(lHardware)
 }
 
 // 3. Six rotating C-legs ("whegs/paws") — middle pair wider at ±legYMid, front/rear at ±legYOuter
@@ -217,20 +227,18 @@ for idx in 0..<3 {
     posedL[idx]
         .at(x: ax, y: ly, z: axleZ)
         .color(isBL ? "#455a64" : "#262a2e")
-        .layer(isBL ? lLegsB : lLegsA)
+        .layer(leftLegs[idx])
 
     // Right side (-Y)
     let isBR = (idx != 1)
     posedR[idx]
         .at(x: ax, y: -ly, z: axleZ)
         .color(isBR ? "#455a64" : "#262a2e")
-        .layer(isBR ? lLegsB : lLegsA)
+        .layer(rightLegs[idx])
 }
 
 // 4. Internal GHex v1 hardware (non-exported Hardware layer — toggle showLid off or use Section plane to inspect!)
-// Each JGA25-370 faceplate is flush with the outer wall (front/rear) or the pod wall (middle);
-// the 12mm output shaft reaches into the leg hub and the pilot boss sits in the hub counterbore
-let faceYs = [bodyW / 2, podOutY, bodyW / 2]
+// The pilot passes through the shoulder and the shaft continues into the hub.
 for idx in 0..<3 {
     let ax = axleXs[idx]
     let faceY = faceYs[idx]

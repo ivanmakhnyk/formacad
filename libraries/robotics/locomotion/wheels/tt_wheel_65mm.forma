@@ -10,6 +10,14 @@ let ttWheel65 = T.WheelSpec(
     physics: T.PhysicsSpec(mass_g: 36, com_mm: [0mm, 0mm, 0mm], material: "tpu_rubber", friction: 1.15, restitution: 0.15)
 )
 
+// TT socket with diametral allowance on the round and flat faces.
+component TTSocket(depth: Length) {
+    Intersection {
+        Cylinder(d: 5.6mm, h: depth, center: true)
+        Box(width: 6mm, depth: 3.8mm, height: depth + 1mm, center: true)
+    }
+}
+
 component TTWheel65mm(spec: WheelSpec = ttWheel65, mode: Enum = .visual, clearance: Length = 1.5mm) {
     if mode == .collision {
         // Smooth cylinder for jitter-free physics contact on 3D terrain
@@ -28,7 +36,7 @@ component TTWheel65mm(spec: WheelSpec = ttWheel65, mode: Enum = .visual, clearan
                         let a = i * 15deg
                         Box(width: 2.5mm, depth: 3.5mm, height: spec.width - 1mm, center: true)
                             .rotate(z: a)
-                            .at(x: (spec.outerD / 2 - 1mm) * cos(a), y: (spec.outerD / 2 - 1mm) * sin(a))
+                            .at(x: (spec.outerD / 2 - 1.25mm) * cos(a), y: (spec.outerD / 2 - 1.25mm) * sin(a))
                     }
                 }
                 Cylinder(d: rimD - 1mm, h: spec.width + 2mm, center: true)
@@ -44,7 +52,7 @@ component TTWheel65mm(spec: WheelSpec = ttWheel65, mode: Enum = .visual, clearan
                     Cylinder(d: 10mm, h: spec.width + 2mm, center: true)
                         .at(x: (rimD * 0.30) * cos(a), y: (rimD * 0.30) * sin(a))
                 }
-                Cylinder(d: 5.5mm, h: spec.width + 2mm, center: true)
+                TTSocket(depth: spec.width + 2mm)
             }.color("#f5c400")
         }
     }

@@ -9,6 +9,9 @@ param holes = 8 in 0...16
 
 component Cup(diameter: Length, height: Length, wall: Length, holes: Number) {
     let ring = diameter / 2 - 1.5 * wall
+    // Leave at least 1 mm between adjacent cuts at the inside of the wall.
+    let pitch = (diameter - 2 * wall) * sin(180deg / max(2, holes))
+    let holeD = min(10mm, pitch - 1mm)
 
     Difference {
         Cylinder(d: diameter, h: height)
@@ -17,7 +20,7 @@ component Cup(diameter: Length, height: Length, wall: Length, holes: Number) {
         // Decorative holes around the cup
         for i in 0..<holes {
             let angle = i * 360deg / holes
-            Cylinder(d: 10mm, h: 3 * wall)
+            Cylinder(d: holeD, h: 3 * wall)
                 .rotate(y: 90deg, z: angle)
                 .at(x: ring * cos(angle), y: ring * sin(angle), z: height / 2)
         }

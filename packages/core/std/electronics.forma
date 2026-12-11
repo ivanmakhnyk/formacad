@@ -3,10 +3,10 @@
 
 // Standard Raspberry Pi 4/5 M2.5 mounting hole coordinates (58mm x 49mm pattern relative to board center)
 let rpiMountPoints = [
-    [-23.5mm, -24.5mm],
-    [34.5mm, -24.5mm],
-    [-23.5mm, 24.5mm],
-    [34.5mm, 24.5mm]
+    [-39mm, -24.5mm],
+    [19mm, -24.5mm],
+    [-39mm, 24.5mm],
+    [19mm, 24.5mm]
 ]
 
 // Standard cooling fan mounting hole spacing for common sizes (30..120mm)
@@ -82,7 +82,7 @@ component FanCutout(size: Length = 40mm, wall: Length = 5mm, hole: Length = 3.4m
 // 0.96" I2C OLED display cutout (active window + 4 M2 mounting holes)
 component OLED_Cutout(wall: Length = 4mm) {
     assert(wall > 0mm, "OLED_Cutout wall must be positive")
-    Box(width: 24.5mm, depth: 13.5mm, height: wall + 2mm, center: true)
+    Box(width: 24.5mm, depth: 13.5mm, height: wall + 2mm, center: true).at(y: -1mm)
     for ix in 0..<2 {
         for iy in 0..<2 {
             Cylinder(d: 2.3mm, h: wall + 2mm, center: true)

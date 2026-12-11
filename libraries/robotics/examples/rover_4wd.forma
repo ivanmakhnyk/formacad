@@ -31,8 +31,8 @@ let axleZ     = wheelSpec.outerD / 2
 let deckZ     = axleZ + 11.25mm      // lower deck rests on top of the TT motors
 let upperZ    = deckZ + 43mm         // top face of the upper deck (3.5 + 36 + 3.5mm)
 let motorX    = 58mm
-let motorY    = 48mm
-let wheelY    = 84mm                 // tires clear the 130mm deck by 1mm
+let motorY    = 54mm
+let wheelY    = 66mm + wheelSpec.width / 2  // 1mm outside the deck on both sides
 
 // Emit physics manifest lines to report.log (read via `forma --json`)
 let _c = H.logSimLink(name: "link_chassis", mass_g: 390, material: "pla", friction: 0.45, pos: [0mm, 0mm, deckZ + 18mm])
@@ -68,6 +68,16 @@ RoverWheel().rotate(x: 90deg).at(x: -motorX, y: -wheelY, z: axleZ).layer(linkWhe
 
 // Visual tread wheels on the Hardware layer
 if wheelStyle == .offroad {
+    // The TT shaft reaches Y = ±72.4. A keyed adapter spans the gap to the recessed hex rim.
+    let adapter = Difference {
+        Polygon(sides: 6, d: 12mm / cos(30deg)).extrude(height: 15mm, center: true)
+        ttwheel.TTSocket(depth: 17mm)
+    }
+    for sx in [-1, 1] {
+        for sy in [-1, 1] {
+            adapter.rotate(x: 90deg).at(x: sx * motorX, y: sy * 73.5mm, z: axleZ).layer(hw)
+        }
+    }
     offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: motorX, y: wheelY, z: axleZ).layer(hw)
     offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: motorX, y: -wheelY, z: axleZ).layer(hw)
     offroad.OffroadTire(spec: offroad.offroad85).rotate(x: 90deg).at(x: -motorX, y: wheelY, z: axleZ).layer(hw)

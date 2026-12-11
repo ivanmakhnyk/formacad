@@ -42,11 +42,11 @@ let block = Difference {
     f.HeatInsert(size: 3, depth: 6mm, meltZone: 1.5mm).at(x: 11mm, z: 5mm)
     f.NutTrap(size: 3, depth: 3.2mm, slot: 14mm, bridgeStep: true).at(x: 28mm, z: 2mm)
     f.MagnetPocket(d: 6mm, h: 2mm, knockout: true).at(x: 28mm, z: 9mm)
-    f.TeardropHole(d: 4mm, depth: 26mm).at(x: 11mm, z: 5.5mm)
+    f.TeardropHole(d: 4mm, depth: 26mm).at(x: 19mm, z: 5.5mm)
 }.color(.blue)
 
 // Visual reference M3 bolt + print-in-place FDM clearance gauge
-let bolt = f.Bolt(size: 3, length: 12mm).at(x: -31mm, z: 11mm).layer(.reference)
+let bolt = f.Bolt(size: 3, length: 12mm).at(x: -31mm, z: 7.6mm).layer(.reference)
 let gauge = f.ToleranceTest(thick: 6mm).at(y: -26mm).color(.orange)
 
 Union { block; bolt; gauge }`,
@@ -69,21 +69,24 @@ Union { block; bolt; gauge }`,
     demo: `// std/joints.forma — showcases every component in the library.
 import "std/joints.forma" as j
 
-// Left mating half: dovetail pin, alignment pin, and tapered snap-fit clip
+// The mating faces are at Y = ±10. The print layout separates them along X.
 let maleHalf = Union {
-    Box(width: 22mm, depth: 20mm, height: 10mm).fillet(r: 2mm, edges: .vertical)
+    Box(width: 40mm, depth: 20mm, height: 10mm).fillet(r: 2mm, edges: .vertical)
     j.DovetailPin(width: 10mm, depth: 6mm, height: 10mm, angle: 60deg).at(y: 10mm)
-    j.AlignmentPin(d: 4mm, h: 6mm).at(x: -6mm, z: 10mm)
-    j.SnapFit(width: 6mm, length: 14mm, thick: 2.0mm, hook: 1.2mm).at(x: 6mm, y: 10mm, z: 10mm)
+    j.AlignmentPin(d: 4mm, h: 6mm).rotate(x: -90deg).at(x: -14mm, y: 10mm, z: 5mm)
+    j.SnapFit(width: 6mm, length: 14mm, thick: 2mm, hook: 1.2mm, flat: true)
+        .rotate(y: -90deg).at(x: 17mm, y: 9mm, z: 6mm)
 }.at(x: -24mm).color(.orange)
 
-// Right receiver half: dovetail slot, alignment hole, and snap receiver slot
+// Slide this half to (-24, 20) to check the closed joint.
 let femaleHalf = Difference {
-    Box(width: 24mm, depth: 20mm, height: 16mm).fillet(r: 2mm, edges: .vertical)
-    j.DovetailSlot(width: 10mm, depth: 6mm, height: 16mm, angle: 60deg).at(y: -10mm)
-    j.AlignmentHole(d: 4mm, h: 6mm).at(x: -7mm, z: 10mm)
-    j.SnapSlot(width: 6mm, catchH: 3.2mm, depth: 5mm).at(x: 6mm, y: 8mm, z: 10mm)
-}.at(x: 4mm).color(.green)
+    Box(width: 40mm, depth: 20mm, height: 10mm).fillet(r: 2mm, edges: .vertical)
+    j.DovetailSlot(width: 10mm, depth: 6mm, height: 10mm, angle: 60deg).at(y: -10mm)
+    j.AlignmentHole(d: 4mm, h: 6mm).rotate(x: -90deg).at(x: -14mm, y: -10mm, z: 5mm)
+    j.SnapSlot(width: 6mm, catchH: 3.2mm, depth: 13mm).at(x: 14mm, y: -3mm, z: 2.6mm)
+    // Window for the raised hook at the tip of the cantilever
+    Box(width: 6.5mm, depth: 5mm, height: 5mm).at(x: 14mm, y: 1.5mm, z: 5.5mm)
+}.at(x: 24mm).color(.green)
 
 // Print-in-place 45-degree conical hinge
 let hinge = j.Hinge(length: 36mm, d: 8mm, leaf: 11mm, thick: 3mm, knuckles: 5)
@@ -133,8 +136,22 @@ let base = Union {
 }.color(.gray)
 
 let lid = Union {
-    Box(width: w, depth: d, height: 2mm).fillet(r: 4mm, edges: .vertical)
-    enc.LidLip(width: w - 2 * wall, depth: d - 2 * wall, height: 2.8mm, wall: 1.6mm, r: 2.5mm).at(z: 2mm)
+    Difference {
+        Box(width: w, depth: d, height: 2mm).fillet(r: 4mm, edges: .vertical)
+        for sx in [-1, 1] {
+            for sy in [-1, 1] {
+                Cylinder(d: 3.4mm, h: 4mm).at(x: sx * (w / 2 - 4.5mm), y: sy * (d / 2 - 4.5mm), z: -1mm)
+            }
+        }
+    }
+    Difference {
+        enc.LidLip(width: w - 2 * wall, depth: d - 2 * wall, height: 2.8mm, wall: 1.6mm, r: 2.5mm)
+        for sx in [-1, 1] {
+            for sy in [-1, 1] {
+                Cylinder(d: 7.1mm, h: 4mm).at(x: sx * (w / 2 - 4.5mm), y: sy * (d / 2 - 4.5mm), z: -0.5mm)
+            }
+        }
+    }.at(z: 2mm)
 }.at(y: -52mm).color(.orange)
 
 Union { base; lid }`,
@@ -181,7 +198,7 @@ let piTray = Union {
     }
 }.at(x: 34mm, y: -26mm).color(.gray)
 let rpi = e.RaspberryPiBoard().at(x: 34mm, y: -26mm, z: 6mm).layer(.reference)
-let esp = e.ESP32Board().at(x: -55mm, y: -48mm, z: 2mm).layer(.reference)
+let esp = e.ESP32Board().at(x: -55mm, y: -48mm).layer(.reference)
 
 Union { faceplate; cradle; cell; piTray; rpi; esp }`,
   },
@@ -220,9 +237,9 @@ let g2 = m.SpurGear(teeth: z2, mod: mod, thickness: 8mm, bore: 8mm, helix: -20de
     .at(x: dist)
     .color(.blue)
 
-// Linear rack aligned with g1 pitch radius
+// A straight rack needs a spur pinion. Keep it clear of the helical pair.
 let rack = m.GearRack(teeth: 8, mod: mod, thickness: 8mm, back: 4mm)
-    .at(y: -m.pitchRadius(teeth: z1, mod: mod) - 1.25 * mod)
+    .at(y: -m.pitchRadius(teeth: z2, mod: mod) - 6 * mod)
     .color(.green)
 
 // Internal ring gear + GT2 timing pulley
@@ -300,12 +317,12 @@ import "std/gridfinity.forma" as gf
 let plate = gf.Baseplate(x: 2, y: 1).color(.gray)
 let binUnits = round(21mm / gf.unitHeight)
 let bin = gf.Bin(x: 1, y: 1, z: binUnits, dividersX: 1, stackingLip: true, label: true)
-    .at(x: -gf.pitch / 2, z: 0.4mm)
+    .at(x: -gf.pitch / 2)
     .color(.blue)
 let foot = gf.BaseFoot(magnets: true)
-    .at(x: gf.pitch / 2, z: 0.4mm)
+    .at(x: gf.pitch / 2)
     .color(.green)
-let hook = gf.SkadisHook(reach: 20mm).at(x: -22mm, y: -34mm).color(.orange)
+let hook = gf.SkadisHook(reach: 20mm).at(x: -26mm, y: -44mm).color(.orange)
 let din = gf.DinRailClip(width: 14mm).at(x: 22mm, y: -36mm).color(.green)
 
 Union { plate; bin; foot; hook; din }`,
@@ -411,7 +428,7 @@ let ref = ext.ExtrusionRef(size: "2020", length: 50mm).at(x: 24mm).layer(.refere
 let bracket = ext.CornerBracket(size: 20mm, gusset: true).at(x: 42mm, y: -10mm).color(.orange)
 let tnut = ext.DropInTNut(profile: 20, thread: "M4").at(x: 42mm, y: 20mm).color(.blue)
 let cap = ext.EndCap(size: "2020").at(x: -45mm, y: 34mm, z: 7mm).color("#37474f")
-let clip = ext.SlotCableClip(profile: 20).at(x: -10mm, y: 38mm, z: 4.5mm).color(.green)
+let clip = ext.SlotCableClip(profile: 20).at(x: -10mm, y: 38mm, z: 4.2mm).color(.green)
 let rail = ext.LinearRailRef(type: "MGN12", length: 90mm, carriage: "H").at(x: 0mm, y: -38mm)
 
 Union { tslot; vslot; ref; bracket; tnut; cap; clip; rail }`,
@@ -465,16 +482,17 @@ Union { ibeam; chan; ang; tube; poly; star; spl; wing }`,
     demo: `// std/robotics.forma — showcases every servo, stepper, sensor mount, and omni hub.
 import "std/robotics.forma" as r
 
-let servo = r.ServoRef(model: "SG90").at(x: -55mm, y: 24mm, z: 16mm).layer(.reference)
+let servo = r.ServoRef(model: "SG90").at(x: -55mm, y: 24mm, z: 15.9mm).layer(.reference)
 let smount = r.ServoMount(model: "SG90", style: "upright").at(x: -55mm, y: -15mm).color(.orange)
 let lever = Difference {
     Box(width: 30mm, depth: 12mm, height: 5mm).at(x: -10mm, y: -15mm)
     r.ServoHornCutout(type: "single", teeth: 25, depth: 3mm).at(x: -18mm, y: -15mm, z: 2.5mm)
 }.color(.blue)
-let stepRef = r.Stepper28BYJ48Ref().at(x: -12mm, y: 24mm, z: 20mm).layer(.reference)
+// Show the motor beside the printable flange, with its can on the same plane.
+let stepRef = r.Stepper28BYJ48Ref().at(x: -12mm, y: 65mm, z: 19mm).layer(.reference)
 let stepMnt = r.Stepper28BYJ48Mount().at(x: -12mm, y: 24mm, z: 0mm).color(.green)
 let nema = r.NemaMount(size: 17, length: 44mm, slots: true).at(x: 42mm, y: 28mm).color("#37474f")
-let sensor = r.SensorMount(type: "HCSR04").at(x: 42mm, y: -22mm).color(.purple)
+let sensor = r.SensorMount(type: "HCSR04").at(x: 42mm, y: -30mm).color(.purple)
 let omni = r.OmniWheelHub(rollerCount: 8, diameter: 44mm, shaftDiameter: 5mm).at(x: 92mm, y: 0mm).color(.orange)
 
 Union { servo; smount; lever; stepRef; stepMnt; nema; sensor; omni }`,
@@ -528,7 +546,7 @@ let sealBlock = Difference {
     Cylinder(d: 32mm, h: 6mm)
     fl.ORingGroove(innerDiameter: 18mm, cordDiameter: 2mm, type: "axial").at(z: 4.4mm)
 }.at(x: -22mm, y: -22mm).color(.purple)
-let man = fl.Manifold(inletDiameter: 10mm, outletDiameter: 6mm, ports: 3, spacing: 14mm).at(x: 34mm, y: -22mm).color(.orange)
+let man = fl.Manifold(inletDiameter: 10mm, outletDiameter: 6mm, ports: 3, spacing: 14mm).at(x: 40mm, y: -22mm).color(.orange)
 
 Union { barb; duct; cuff; ptfe; sealBlock; man }`,
   },
@@ -600,7 +618,7 @@ let plate = rig.ArcaSwissPlate(length: 48mm, safetyScrews: true, slot: true).at(
 let clamp = rig.ArcaSwissClamp(length: 38mm, knobSide: "right").at(x: 15mm, y: 22mm).color(.blue)
 let shoe  = rig.ColdShoeMount(type: "female", lockPin: true).at(x: 62mm, y: 22mm).color(.orange)
 let gopro = rig.ActionCamMount(fins: 3, nutTrap: "M5").at(x: -30mm, y: -24mm).color(.red)
-let pipe  = rig.PipeClamp(pipeDiameter: 25mm, width: 18mm, boltSize: 4).at(x: 30mm, y: -24mm).color(.green)
+let pipe  = rig.PipeClamp(pipeDiameter: 25mm, width: 18mm, boltSize: 4).at(x: 30mm, y: -32mm).color(.green)
 
 Union { plate; clamp; shoe; gopro; pipe }`,
   },
@@ -623,13 +641,13 @@ import "std/cable_management.forma" as c
 
 let link1 = c.DragChainLink(innerWidth: 15mm, innerHeight: 10mm, pitch: 18mm).at(x: -48mm, y: 24mm).color("#37474f")
 let link2 = c.DragChainLink(innerWidth: 15mm, innerHeight: 10mm, pitch: 18mm).at(x: -30mm, y: 24mm).color(.gray)
-let end   = c.DragChainEnd(innerWidth: 15mm, innerHeight: 10mm).at(x: -66mm, y: 24mm).color(.orange)
+let end   = c.DragChainEnd(innerWidth: 15mm, innerHeight: 10mm).at(x: -60mm, y: 24mm).color(.orange)
 let comb  = c.CableComb(wireDiameter: 3.5mm, count: 6, rows: 2).at(x: 12mm, y: 24mm).color(.blue)
 let clip  = c.SnapCableClip(cableDiameter: 7mm, mount: "screw").at(x: 52mm, y: 24mm).color(.green)
 let grom  = c.DeskGrommet(holeDiameter: 44mm, boardThickness: 14mm, brushSlot: true).at(x: -30mm, y: -26mm, z: 14mm).color(.purple)
 let spool = c.CableSpool(diameter: 48mm, width: 16mm, centerHole: 14mm).at(x: 34mm, y: -26mm).color(.orange)
 
-Union { link1; link2; end; comb; clip; grom; spool }`,
+Union { end; link1; link2; comb; clip; grom; spool }`,
   },
   {
     id: 'honeycomb_wall',
@@ -676,7 +694,7 @@ let face = Difference {
 
 let grille = a.SpeakerGrille(diameter: 76mm, pattern: "hex", frameHeight: 5mm).at(x: 42mm, y: 22mm).color(.orange)
 let port   = a.BassReflexPort(innerDiameter: 30mm, length: 55mm, flareRadius: 7mm).at(x: -55mm, y: -56mm).color(.blue)
-let baffle = a.AcousticBaffle(width: 84mm, height: 84mm, holeRatio: 0.3).at(x: 42mm, y: -56mm).color(.green)
+let baffle = a.AcousticBaffle(width: 84mm, height: 84mm, holeRatio: 0.3).at(x: 42mm, y: -64mm).color(.green)
 
 Union { face; grille; port; baffle }`,
   },

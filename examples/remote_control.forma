@@ -6,6 +6,9 @@ param thickness      = 6mm in 4mm...12mm
 param buttonDiameter = 7.6mm in 5mm...10mm, step: 0.2mm
 
 let face = thickness + 0.12mm
+let columnPitch = width * 0.205
+let rowPitch = length * 0.125
+let capDiameter = min(buttonDiameter, min(columnPitch, rowPitch) - 0.6mm)
 
 struct Button {
     color: String
@@ -19,7 +22,7 @@ component RemoteButton(btn: Button, x: Length, y: Length) {
     let capH = 0.35mm
     let topZ = face + capH
 
-    Cylinder(d: buttonDiameter, h: capH + 0.02mm)
+    Cylinder(d: capDiameter, h: capH + 0.02mm)
         .at(x: x, y: y, z: face - 0.02mm)
         .color(btn.color)
 
@@ -87,9 +90,9 @@ Text("Remote Control", size: 2.7mm).extrude(height: 0.14mm).at(y: -length * 0.40
 // 6x4 button grid
 for r in 0..<buttonRows.count {
     let row = buttonRows[r]
-    let y = length * (0.2900 - r * 0.1250)
+    let y = length * 0.29 - r * rowPitch
     for c in 0..<row.count {
-        let x = width * (-0.3075 + c * 0.2050)
+        let x = (c - 1.5) * columnPitch
         RemoteButton(btn: row[c], x: x, y: y)
     }
 }
