@@ -14,7 +14,8 @@ Read these first:
    the CLI, the website (Web Worker), and the VSCode extension (`packages/vscode`).
 2. **Golden & error tests are the contract.** `tests/run_tests.mjs` runs every example and error case against the CLI.
    Add a golden case (`tests/golden.json`, re-record with `--update` only after an intentional change) or an error case
-   (`tests/errors/*.forma` with a `// expect: line:col message` comment), plus core API tests in `tests/js/memory_host.test.mjs`.
+   (`tests/errors/*.forma` with a `// expect: line:col message` comment), plus core API tests in `tests/js/memory_host.test.mjs`
+   (MCP, inspect and preview tests in `tests/js/mcp.test.mjs`).
 3. **Everything on GitHub is in English** — code, comments, docs, examples, commit messages, the website.
 4. **Minimal dependencies.** The engine, CLI and website use Node 22.3+, browser APIs, and `manifold-3d` (WASM).
    The only dev dependency is TypeScript.
@@ -39,7 +40,7 @@ node build/cli/src/forma.js examples/snowman.forma --json
 node build/cli/src/forma.js examples/snowman.forma --preview s.png
 ```
 
-CLI options: `-o out.stl|3mf|glb|gltf|svg|dxf|pdf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--preview-view VIEW`, `--preview-camera X,Y,Z`, `--preview-target X,Y,Z`, `--preview-grid`, `--preview-grid-step MM`, `--preview-axes`, `--preview-bg HEX`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`, plus subcommands `forma convert model.scad` and `forma mcp [--root DIR]`.
+CLI options: `-o out.stl|3mf|glb|gltf|svg|dxf|pdf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--preview-view VIEW`, `--preview-camera X,Y,Z`, `--preview-target X,Y,Z`, `--preview-grid`, `--preview-grid-step MM`, `--preview-axes`, `--preview-bg HEX`, `--preview-section A=MM`, `--preview-edges`, `--preview-ao`, `--preview-dims`, `--preview-highlight`, `--inspect`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`, plus subcommands `forma convert model.scad` and `forma mcp [--root DIR] [--timeout SECONDS]`.
 
 ## Where things are
 
@@ -52,6 +53,7 @@ packages/core/src/
   manifold.ts            Manifold WASM geometry backend
   geometry.ts bevel.ts   mesh utilities, T-junction repair, watertight check, fillets/chamfers, STL
   modeling.ts            high-level 3D ops: .shell(wall:, open:), Loft, and .sweep(path:)
+  inspect.ts             build({inspect}) checks: bodies, floating, collisions, Union contacts, missed cutters, overhang
   ttf.ts                 TrueType font parser (bundled Roboto Regular/Bold + custom .ttf)
   surface.ts             PNG/DAT heightmap decoder and watertight Surface mesh builder
   threemf.ts gltf.ts     3MF (with colours) and static glTF 2.0 / binary GLB exporters
@@ -61,7 +63,8 @@ packages/core/src/
   errors.ts difflib.ts   errors with positions and "did you mean" hints
   host.ts                file access abstraction (Node files, or MemoryHost in the browser)
   index.ts               public API: build({host, file, source?, defines?, quality?, layer?}) → {report, polys, layers}
-packages/cli/src/        Node CLI (forma.ts), configurable PNG preview renderer (preview.ts), and MCP stdio server (mcp.ts)
+packages/cli/src/        Node CLI (forma.ts), PNG preview renderer (preview.ts: presets, sections, edges, AO, highlights),
+                         MCP stdio server (mcp.ts protocol + worker manager, mcp_worker.ts, mcp_tools.ts schemas/handlers)
 packages/web/src/        website: app.ts, openscad.ts, editor.ts (textarea-overlay + highlight.ts),
                          viewer.ts (WebGL + section plane + ruler), worker.ts (engine in a Web Worker),
                          exporters.ts (STL, 3MF, GLB), share.ts (URL hash), markdown.ts (docs pages)
@@ -69,7 +72,8 @@ packages/web/site/       static files and style.css
 packages/vscode/         VSCode extension: grammar, diagnostics, autocompletion, 3D WebGL preview, export
 scripts/                 build-site.mjs (site, libraries, examples manifest, llms.txt), std-docs.mjs, serve.mjs, render-thumbnails.mjs
 examples/                example models; lib/ = fastener library; assets/ = files to import
-tests/                   run_tests.mjs, golden.json, errors/, scad/ (OpenSCAD converter), js/ (API), web/ (Playwright smoke tests, run in CI before Pages deploy)
+tests/                   run_tests.mjs, golden.json, errors/, scad/ (OpenSCAD converter), js/ (API + mcp.test.mjs), inspect/ (inspect fixtures),
+                         web/ (Playwright smoke tests, run in CI before Pages deploy)
 ```
 
 ## How 2D works inside

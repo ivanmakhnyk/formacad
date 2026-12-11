@@ -7,7 +7,7 @@
 
 import {
   build, BuildReport, dxfBytes, FormaError, glbBytes, gltfBytes, Host, LayerMesh, listStdModules,
-  parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, Vec3, VERSION,
+  InspectVisuals, parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, Vec3, VERSION,
 } from '../../core/src/index.js';
 import { PREVIEW_PRESETS, PreviewOptions, PreviewPreset, renderPreviewPng } from './preview.js';
 import { runMcpServer } from './mcp.js';
@@ -34,7 +34,7 @@ const USAGE = `usage: forma [-h] [-v] [-o OUTPUT] [-D DEFINES] [--quality {draft
              [--preview-view VIEW] [--preview-camera X,Y,Z] [--preview-grid] [--preview-axes]
              [--animate DIR] [--frames N] [--watch] [--check] [--json] [--list-std] [file]
        forma convert model.scad [-o out.forma] [--units {mm,cm,inch}] [--segments {keep,quality}] [--json]
-       forma mcp [--root DIR]
+       forma mcp [--root DIR] [--timeout SECONDS]
 
 Forma: build 3D models from Swift-style code.
 'forma convert' turns an OpenSCAD model (and the files it includes or uses) into Forma code.
@@ -65,6 +65,13 @@ options:
   --preview-axes         show RGB X/Y/Z axes at origin in preview
   --preview-bg HEX       background hex colour like #181b20
   --preview-no-labels    hide corner view labels in preview
+  --preview-edges        draw sharp edges and silhouettes as lines
+  --preview-ao           shade cavities and creases (ambient occlusion)
+  --preview-dims         print the bounding-box size in mm
+  --preview-section A=MM cut the preview with a plane, e.g. z=5 or x=0:above (cut face in red-orange)
+  --preview-highlight    mark inspect problems: floating bodies red, collision / missed-cut boxes
+  --inspect              geometry checks: bodies, floating parts, collisions, Union edge contacts,
+                         Difference cutters that miss, overhang and build-plate contact
   --animate DIR          render animated params as numbered PNG frames into DIR/frame_000.png...
   --frames N             override frame count for --animate (2..600)
   -w, --watch            rebuild automatically when the source file changes
@@ -122,16 +129,20 @@ interface CliOpts {
   quality: string;
   check: boolean;
   json: boolean;
+  inspect: boolean;
+  /** --preview-highlight: draw inspect problems in the preview. */
+  previewHighlight: boolean;
   defines: string[];
 }
 
 function runOnce(opts: CliOpts): number {
-  const { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines } = opts;
+  const { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect, previewHighlight } = opts;
   const report: BuildReport & { file: string; output?: string | null; outputs?: string[]; frames?: string[]; preview?: string | null } = { ok: false, file };
   const abs = toSlash(nodePath.resolve(file));
   const outExt = (output ?? '.stl').toLowerCase();
   const is2dExport = !check && (outExt.endsWith('.svg') || outExt.endsWith('.dxf') || outExt.endsWith('.pdf'));
   let polys: Poly[] | null = null;
+  let highlight: InspectVisuals | null = null;
   let layerMeshes: LayerMesh[] = [];
   let is2d = false;
   const defs: Record<string, string> = {};
@@ -143,8 +154,9 @@ function runOnce(opts: CliOpts): number {
     if (!diskHost.isFile(abs)) {
       report.error = { message: `[Errno 2] No such file or directory: '${file}'`, line: null, column: null, file: null };
     } else {
-      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport, layer });
+      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport, layer, inspect: inspect || previewHighlight });
       Object.assign(report, result.report);
+      highlight = previewHighlight ? (result.inspectVisuals ?? null) : null;
       polys = result.polys;
       layerMeshes = result.layers ?? [];
       is2d = Boolean(result.is2d);
@@ -192,7 +204,7 @@ function runOnce(opts: CliOpts): number {
             throw new FormaError(ferr ? `frame ${fi}: ${ferr.message}` : `frame ${fi} failed to build`);
           }
           const fp = nodePath.join(animateDir, `frame_${String(fi).padStart(pad, '0')}.png`);
-          fs.writeFileSync(fp, renderPreviewPng(fres.polys, previewW, previewH, previewOpts));
+          fs.writeFileSync(fp, renderPreviewPng(fres.polys, previewW, previewH, { ...previewOpts, highlight: null }));
           frameFiles.push(fp);
         }
       }
@@ -206,7 +218,7 @@ function runOnce(opts: CliOpts): number {
       if (preview) {
         previewOut = preview;
         ensureDir(previewOut);
-        fs.writeFileSync(previewOut, renderPreviewPng(polys!, previewW, previewH, previewOpts));
+        fs.writeFileSync(previewOut, renderPreviewPng(polys!, previewW, previewH, { ...previewOpts, highlight }));
       }
       const ordered: Record<string, unknown> = {
         ok: true, file, output: out, preview: previewOut, size_mm: report.size_mm, bbox_mm: report.bbox_mm,
@@ -214,6 +226,7 @@ function runOnce(opts: CliOpts): number {
         open_edges: report.open_edges, layers: report.layers, params: report.params,
         ...(report.param_meta ? { param_meta: report.param_meta } : {}),
         log: report.log, seconds: report.seconds,
+        ...(inspect && report.inspect ? { inspect: report.inspect } : {}),
       };
       if (exportedFiles.length) ordered.outputs = exportedFiles;
       if (frameFiles.length) ordered.frames = frameFiles;
@@ -234,6 +247,15 @@ function runOnce(opts: CliOpts): number {
       const layers = report.layers ?? [];
       if (layers.length > 1 || (layers.length === 1 && layers[0].name !== 'default')) {
         proc.stdout.write('  layers:    ' + layers.map((l) => `${l.name}${l.export ? '' : ' [no-export]'} (${l.triangles})`).join(', ') + '\n');
+      }
+      if (inspect && report.inspect) {
+        const ins = report.inspect;
+        proc.stdout.write(`  bodies:    ${ins.bodies.length}   overhang: ${ins.overhang_pct}%   plate contact: ${ins.plate_contact_mm2} mm²\n`);
+        for (const w of ins.warnings) proc.stdout.write(`  warning:   ${w}\n`);
+        for (const x of ins.intersections) proc.stdout.write(`             collision ${x.a} × ${x.b} (${x.context}, ${x.overlap_mm3} mm³)\n`);
+        for (const x of ins.union_issues) proc.stdout.write(`             ${x.kind} in ${x.what} at ${x.union}: ${x.a}${x.b ? ' / ' + x.b : ''}${x.gap_mm !== undefined ? ` (${x.gap_mm} mm)` : ''}\n`);
+        for (const x of ins.noop_differences) proc.stdout.write(`             cutter ${x.cutter} of the Difference at ${x.source} removes nothing\n`);
+        for (const x of ins.floating) proc.stdout.write(`             body ${x.body}${x.source ? ' (' + x.source + ')' : ''} floats${x.gap_to_nearest_mm !== null ? ` ${x.gap_to_nearest_mm} mm from the rest` : ''}\n`);
       }
       if (out) proc.stdout.write('  wrote:     ' + out + '\n');
       for (const p of exportedFiles) proc.stdout.write('  wrote:     ' + p + '\n');
@@ -363,14 +385,22 @@ function main(argv: string[]): number {
   }
   if (argv[0] === 'mcp') {
     let rootDir: string | null = null;
+    let timeoutMs = 30000;
     for (let i = 1; i < argv.length; i++) {
       if (argv[i] === '--root' && i + 1 < argv.length) rootDir = argv[++i];
-      else if (argv[i] === '-h' || argv[i] === '--help') {
-        proc.stdout.write('usage: forma mcp [--root DIR]\n\nRun the Forma MCP server over stdio (JSON-RPC 2.0).\n');
+      else if (argv[i] === '--timeout' && i + 1 < argv.length) {
+        const secs = Number(argv[++i]);
+        if (!(secs > 0)) fail('argument --timeout: expected seconds, like --timeout 30');
+        timeoutMs = secs * 1000;
+      } else if (argv[i] === '-h' || argv[i] === '--help') {
+        proc.stdout.write('usage: forma mcp [--root DIR] [--timeout SECONDS]\n\n'
+          + 'Run the Forma MCP server over stdio (JSON-RPC 2.0).\n\n'
+          + '  --root DIR         only read and write files inside DIR (also imports, Surface images and fonts)\n'
+          + '  --timeout SECONDS  stop a tool call that runs longer (default 30)\n');
         return 0;
       } else fail(`argument ${argv[i]}: unrecognized option for 'forma mcp'`);
     }
-    runMcpServer(rootDir);
+    runMcpServer(rootDir, { timeoutMs });
     return 0;
   }
   let file: string | null = null, output: string | null = null, preview: string | null = null;
@@ -378,7 +408,7 @@ function main(argv: string[]): number {
   let frames: number | null = null;
   let previewW = 800, previewH = 600;
   const previewOpts: PreviewOptions = {};
-  let check = false, json = false, watch = false, listStd = false;
+  let check = false, json = false, watch = false, listStd = false, inspect = false, previewHighlight = false;
   const defines: string[] = [];
   const parseVec3Arg = (flag: string, raw: string): Vec3 => {
     const parts = raw.split(',').map((s) => Number(s.trim()));
@@ -447,6 +477,16 @@ function main(argv: string[]): number {
     else if (a === '--preview-axes') previewOpts.axes = true;
     else if (a === '--preview-bg') previewOpts.background = value();
     else if (a === '--preview-no-labels') previewOpts.labels = false;
+    else if (a === '--preview-edges') previewOpts.edges = true;
+    else if (a === '--preview-ao') previewOpts.ao = true;
+    else if (a === '--preview-dims') previewOpts.dims = true;
+    else if (a === '--preview-highlight') previewHighlight = true;
+    else if (a === '--preview-section') {
+      const m = /^([xyz])=(-?\d+(?:\.\d+)?)(?::(below|above))?$/i.exec(value());
+      if (!m) fail('argument --preview-section: expected AXIS=MM like z=5 or x=0:above');
+      previewOpts.section = { axis: m[1].toLowerCase() as 'x' | 'y' | 'z', at: Number(m[2]), keep: (m[3]?.toLowerCase() as 'below' | 'above' | undefined) };
+    }
+    else if (a === '--inspect') inspect = true;
     else if (a === '-w' || a === '--watch') watch = true;
     else if (a === '--check') check = true;
     else if (a === '--json') json = true;
@@ -467,7 +507,7 @@ function main(argv: string[]): number {
     fail(`argument --quality: invalid choice: '${quality}' (choose from 'draft', 'normal', 'fine')`);
   }
 
-  const opts: CliOpts = { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines };
+  const opts: CliOpts = { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect, previewHighlight };
   const code = runOnce(opts);
   if (watch) {
     const watchDir = nodePath.dirname(nodePath.resolve(file));

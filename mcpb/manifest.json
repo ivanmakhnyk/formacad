@@ -1,0 +1,52 @@
+{
+  "manifest_version": "0.3",
+  "name": "formacad",
+  "display_name": "Forma CAD",
+  "version": "0.2.0",
+  "description": "Write, check and preview 3D-printable models in Forma, then export STL or 3MF.",
+  "long_description": "Forma is a small, Swift-style language for 3D-printable models with real units, named parameters and clear errors. This extension lets Claude build Forma models, find floating parts, collisions and holes that miss, look at PNG previews with plane sections and problem highlights, export STL, 3MF, GLB, SVG, DXF or PDF, convert OpenSCAD, and make live Playground links.",
+  "author": { "name": "Ivan Makhnyk", "url": "https://github.com/ivanmakhnyk" },
+  "repository": { "type": "git", "url": "https://github.com/ivanmakhnyk/formacad.git" },
+  "homepage": "https://ivanmakhnyk.github.io/formacad/",
+  "documentation": "https://ivanmakhnyk.github.io/formacad/ai.html#mcp",
+  "support": "https://github.com/ivanmakhnyk/formacad/issues",
+  "license": "Apache-2.0",
+  "keywords": ["cad", "3d-printing", "stl", "3mf", "openscad", "parametric"],
+  "server": {
+    "type": "node",
+    "entry_point": "build/cli/src/forma.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/build/cli/src/forma.js", "mcp", "--root", "${user_config.models_folder}"]
+    }
+  },
+  "user_config": {
+    "models_folder": {
+      "type": "directory",
+      "title": "Models folder",
+      "description": "Forma reads and writes files only inside this folder (models, imports, exports, previews).",
+      "required": true,
+      "default": "${DOCUMENTS}"
+    }
+  },
+  "tools": [
+    { "name": "forma_check", "description": "Build a model; report size, volume, watertightness, errors with line and hint, and optional print checks." },
+    { "name": "forma_preview", "description": "Render a PNG preview with views, plane sections and problem highlights." },
+    { "name": "forma_export", "description": "Write STL, 3MF, GLB, glTF, SVG, DXF or PDF files, per-layer files or animation frames." },
+    { "name": "forma_share_link", "description": "Make a Forma Playground link with a live 3D view." },
+    { "name": "forma_convert_scad", "description": "Convert OpenSCAD code into Forma." },
+    { "name": "forma_reference", "description": "The Forma language rules and the built-in std libraries." }
+  ],
+  "prompts": [
+    {
+      "name": "forma_design_part",
+      "description": "Write a Forma model for a part and check it until it is printable.",
+      "arguments": ["part"],
+      "text": "Design ${arguments.part} in Forma, ready for 3D printing. Read forma_reference \"overview\", write the model, run forma_check with inspect: true and fix every error and warning, look at forma_preview with highlight: true, then export it and give me a forma_share_link."
+    }
+  ],
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "node": ">=22.3.0" }
+  }
+}

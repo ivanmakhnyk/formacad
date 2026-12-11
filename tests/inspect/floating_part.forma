@@ -1,0 +1,5 @@
+// inspect fixture: a knob that floats 3 mm above its base inside one Union
+Union {
+    Box(width: 30mm, depth: 30mm, height: 5mm)
+    Cylinder(d: 10mm, h: 10mm).at(z: 8mm)
+}

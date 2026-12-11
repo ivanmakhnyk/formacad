@@ -1,0 +1,6 @@
+// inspect fixture: two holes, the second one misses the plate
+Difference {
+    Box(width: 40mm, depth: 20mm, height: 5mm)
+    Cylinder(d: 5mm, h: 20mm).at(x: -10mm, z: -5mm)
+    Cylinder(d: 5mm, h: 20mm).at(x: 40mm, z: -5mm)
+}

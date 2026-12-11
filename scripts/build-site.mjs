@@ -1029,7 +1029,9 @@ forma gear.forma --animate frames/ --frames 36       # → numbered PNG frames f
 forma cup.forma -D height=120mm --watch              # rebuild on file save
 forma --list-std                                     # list built-in std/*.forma libraries
 forma convert box.scad --units mm                    # OpenSCAD → box.forma
-forma mcp                                            # run MCP server over stdio for AI assistants`)}
+forma model.forma --check --inspect                  # floating parts, collisions, missed cuts, overhang
+forma box.forma --preview cut.png --preview-section z=5 --preview-edges
+forma mcp --root .                                   # run MCP server over stdio for AI assistants`)}
 
   <h2 id="convert">Converting OpenSCAD models</h2>
   <p><code>forma convert model.scad</code> writes <code>model.forma</code> next to the file (or <code>-o out.forma</code>).
@@ -1052,9 +1054,13 @@ forma mcp                                            # run MCP server over stdio
       <tr><td><code>--preview-view VIEW</code></td><td>View preset: <code>4view</code>, <code>iso</code>, <code>iso_back</code>, <code>front</code>, <code>back</code>, <code>left</code>, <code>right</code>, <code>top</code>, <code>bottom</code></td></tr>
       <tr><td><code>--preview-camera X,Y,Z</code></td><td>Custom camera eye position in mm (also <code>--preview-target</code>, <code>--preview-projection</code>, <code>--preview-fov</code>, <code>--preview-zoom</code>)</td></tr>
       <tr><td><code>--preview-grid</code> / <code>--preview-axes</code></td><td>Draw Z-buffered XY build-plate grid (optional <code>--preview-grid-step MM</code>), RGB axes, custom <code>--preview-bg #hex</code>, or <code>--preview-no-labels</code></td></tr>
+      <tr><td><code>--preview-section A=MM</code></td><td>Cut the preview with a plane, e.g. <code>z=5</code> or <code>x=0:above</code>; the cut face is a solid red-orange cap</td></tr>
+      <tr><td><code>--preview-edges</code> / <code>--preview-ao</code> / <code>--preview-dims</code></td><td>Draw sharp edges and silhouettes, shade cavities, print the size in mm</td></tr>
+      <tr><td><code>--preview-highlight</code></td><td>Mark <code>--inspect</code> problems: floating bodies red, collision boxes orange, cutters that miss magenta</td></tr>
+      <tr><td><code>--inspect</code></td><td>Geometry checks for printing: bodies, floating parts, collisions, Union edge contacts, Difference cutters that miss, overhang, build-plate contact</td></tr>
       <tr><td><code>--animate DIR</code></td><td>Render animated <code>.animate()</code> params as numbered PNG frames (<code>DIR/frame_000.png</code>…)</td></tr>
       <tr><td><code>--frames N</code></td><td>Override frame count for <code>--animate</code> (2..600)</td></tr>
-      <tr><td><code>forma mcp [--root DIR]</code></td><td>Start the built-in Model Context Protocol (MCP) stdio server for AI assistants (<a href="ai.html#mcp">setup →</a>)</td></tr>
+      <tr><td><code>forma mcp [--root DIR] [--timeout S]</code></td><td>Start the built-in Model Context Protocol (MCP) stdio server for AI assistants (<a href="ai.html#mcp">setup →</a>)</td></tr>
       <tr><td><code>-w, --watch</code></td><td>Rebuild automatically whenever a <code>.forma</code> file in the folder changes</td></tr>
       <tr><td><code>--list-std</code></td><td>List all 8 built-in <code>std/*.forma</code> standard libraries (supports <code>--json</code>)</td></tr>
       <tr><td><code>--check</code></td><td>Validate the model without writing output files</td></tr>
@@ -1184,8 +1190,15 @@ How to check a model (install with \`npm install -g formacad\` or run via \`npx 
 - \`forma model.forma --check --json\` prints a JSON report.
   \`"ok": true\` with \`"watertight": true\` means the model built a closed watertight mesh (0 open edges; still check overhangs, wall thickness, and bed contact in your slicer); otherwise \`"error"\`
   holds \`message\`, \`line\` and \`column\`. Fix the code and run the check again.
+- \`forma model.forma --check --inspect --json\` adds an \`inspect\` block: separate \`bodies\`, \`floating\` parts,
+  \`intersections\` (separate shapes or layers that collide; overlap inside a Union is fine and not reported),
+  \`union_issues\` (parts that only touch at an edge, or hang in the air), \`noop_differences\` (a cutter that removes
+  nothing), \`overhang_pct\`, \`bridge_area_mm2\`, \`plate_contact_mm2\` and plain-language \`warnings\`. Fix every warning.
 - \`forma model.forma --preview out.png\` renders a 4-view PNG (3D, Front, Right, Top)
-  for visual inspection.
+  for visual inspection; add \`--preview-edges --preview-highlight\`, or \`--preview-section z=5\` to see walls and holes inside.
+- MCP: \`forma mcp --root .\` serves the tools \`forma_check\` (with \`inspect\`), \`forma_preview\` (\`section\`, \`highlight\`,
+  \`dims\`), \`forma_export\`, \`forma_share_link\`, \`forma_convert_scad\`, \`forma_reference\`.
+- Errors have \`kind\` (syntax, name, unit, type, geometry, io, timeout), \`hint\` and an \`excerpt\` of the line.
 - \`forma --list-std\` lists all built-in \`std/*.forma\` libraries.
 - \`forma convert model.scad\` converts an OpenSCAD model to Forma (\`--units mm|cm|inch\`, \`--json\`);
   the website's openscad.html page does the same and opens the result in the playground.
@@ -1256,30 +1269,44 @@ ${shell((() => {
 
   <h2 id="mcp">4. Or connect the built-in MCP server</h2>
   <p>Forma ships with a zero-dependency <strong>Model Context Protocol (MCP)</strong> server over stdio (<code>forma mcp</code>).
-  Once connected, your assistant can validate models, visually inspect PNG previews from any camera angle (with optional grid &amp; RGB axes),
-  export printable files, convert OpenSCAD, and generate live Playground share links automatically.</p>
+  Once connected, your assistant can validate models, find floating parts, collisions and holes that miss,
+  look at PNG previews from any angle (with plane sections and problem highlights),
+  export printable files, convert OpenSCAD, and generate live Playground share links automatically.
+  Every call runs in a warm worker thread with a time limit, so a model that never finishes cannot hang the assistant.</p>
 
   <h3>Quick setup</h3>
   <p><strong>Claude Code / terminal agents:</strong></p>
-${shell(`claude mcp add forma -- npx -y formacad mcp`)}
+${shell(`claude mcp add forma -- npx -y formacad mcp --root .`)}
   <p><strong>Claude Desktop, Cursor, Windsurf, Antigravity</strong> (or use <code>"servers"</code> in VS Code's <code>.vscode/mcp.json</code>):</p>
 ${shell(`{
   "mcpServers": {
     "forma": {
       "command": "npx",
-      "args": ["-y", "formacad", "mcp"]
+      "args": ["-y", "formacad", "mcp", "--root", "/path/to/models"]
     }
   }
 }`)}
-  <p class="muted">Optional: add <code>"--root", "/path/to/models"</code> to <code>args</code> to restrict disk reads and exports to a single folder.</p>
+  <p class="muted"><code>--root</code> limits every read and write to one folder, including <code>import</code>s, <code>Surface</code> images and fonts
+  (leave it out to allow any path). <code>--timeout 60</code> changes the 30-second limit per call.
+  On Windows, if <code>npx</code> is not found, use <code>"command": "cmd", "args": ["/c", "npx", "-y", "formacad", "mcp"]</code>.
+  Claude Desktop can also install the <code>formacad.mcpb</code> bundle from the GitHub release in one click.</p>
+
+  <h3>A good loop for the assistant</h3>
+  <ol>
+    <li><code>forma_reference</code> with <code>"overview"</code> (and a std library if one fits).</li>
+    <li>Write the model, then <code>forma_check</code> with <code>"inspect": true</code>. Fix errors by their <code>line</code>, <code>column</code> and <code>hint</code>, and every warning.</li>
+    <li><code>forma_preview</code> with <code>"highlight": true</code>; add <code>"section": {"axis": "z", "at": 5}</code> to look inside.</li>
+    <li><code>forma_export</code> and <code>forma_share_link</code> when it is clean.</li>
+  </ol>
+  <p>The server also offers this loop as the prompt <code>forma_design_part</code>.</p>
 
   <h3>Tools</h3>
   <div class="table-wrap"><table>
     <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><code>forma_check</code></td><td>Build and validate <code>.forma</code> code or a file; returns exact mm dimensions, bbox, volume, watertightness, params, and line/column errors</td></tr>
-      <tr><td><code>forma_preview</code></td><td>Render a PNG preview (<code>4view</code> or <code>iso</code>/<code>iso_back</code>/<code>front</code>/<code>back</code>/<code>left</code>/<code>right</code>/<code>top</code>/<code>bottom</code>, custom <code>camera</code>/<code>target</code>/<code>fov</code>/<code>zoom</code>, <code>grid</code>/<code>grid_step</code>, <code>axes</code>, <code>background</code>) plus JSON metrics</td></tr>
-      <tr><td><code>forma_export</code></td><td>Write <code>.stl</code>, <code>.3mf</code>, <code>.glb</code>, <code>.gltf</code>, <code>.svg</code>, <code>.dxf</code>, 1:1 <code>.pdf</code>, per-layer files, or animated PNG frames to disk</td></tr>
+      <tr><td><code>forma_check</code></td><td>Build and validate <code>.forma</code> code or a file; returns exact mm dimensions, bbox, volume, watertightness, params, and errors with <code>kind</code>, <code>line</code>, <code>column</code>, <code>hint</code> and <code>excerpt</code>. <code>inspect: true</code> adds bodies, floating parts, collisions, Union edge contacts, cutters that miss, overhang and build-plate contact</td></tr>
+      <tr><td><code>forma_preview</code></td><td>Render a PNG preview (<code>4view</code> or <code>iso</code>/<code>iso_back</code>/<code>front</code>/<code>back</code>/<code>left</code>/<code>right</code>/<code>top</code>/<code>bottom</code>, <code>camera: {eye, target, up, projection, fov, zoom}</code>, <code>section</code>, <code>highlight</code>, <code>dims</code>, <code>edges</code>, <code>ao</code>, <code>grid</code>, <code>axes</code>) plus the JSON report</td></tr>
+      <tr><td><code>forma_export</code></td><td>Write <code>.stl</code>, <code>.3mf</code>, <code>.glb</code>, <code>.gltf</code>, <code>.svg</code>, <code>.dxf</code>, 1:1 <code>.pdf</code>, a preview PNG (<code>preview_path</code>), per-layer files, or animated PNG frames to disk (<code>forma_preview</code> itself is read-only)</td></tr>
       <tr><td><code>forma_share_link</code></td><td>Encode a single- or multi-file project into a live Playground URL with interactive sliders</td></tr>
       <tr><td><code>forma_convert_scad</code></td><td>Convert OpenSCAD <code>.scad</code> code or a file into editable Forma code</td></tr>
       <tr><td><code>forma_reference</code></td><td>Fetch the language cheat sheet or any of the 8 built-in <code>std/*.forma</code> standard libraries</td></tr>

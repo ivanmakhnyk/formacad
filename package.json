@@ -16,6 +16,7 @@
     "forma"
   ],
   "homepage": "https://ivanmakhnyk.github.io/formacad/",
+  "mcpName": "io.github.ivanmakhnyk/formacad",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ivanmakhnyk/formacad.git"
@@ -47,10 +48,11 @@
   "scripts": {
     "build": "tsc -p . && node scripts/copy-assets.mjs",
     "build:vscode": "npm run build && tsc -p packages/vscode/tsconfig.json && node scripts/prepare-vscode.mjs",
-    "test": "npm run build && node tests/js/memory_host.test.mjs && node tests/run_tests.mjs",
+    "test": "npm run build && node tests/js/memory_host.test.mjs && node tests/js/mcp.test.mjs && node tests/run_tests.mjs",
     "test:robotics": "npm run build && node scripts/test-robotics-lib.mjs",
     "prepublishOnly": "npm test",
     "build:site": "npm run build && node scripts/build-site.mjs",
+    "build:mcpb": "npm run build && node scripts/build-mcpb.mjs",
     "serve": "node scripts/serve.mjs 8080"
   },
   "devDependencies": {

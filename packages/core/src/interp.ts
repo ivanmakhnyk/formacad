@@ -144,6 +144,14 @@ function checkSameKind(shapes: Shape[], what: string, pos: Pos | null): boolean 
   return kinds.size ? [...kinds][0] : false;
 }
 
+/** Unions (and component bodies) and Differences recorded while building, for build({ inspect: true }). */
+export interface InspectLog {
+  unions: { what: string; pos: Pos; children: Shape[] }[];
+  diffs: { pos: Pos; base: Shape; cutters: Shape[]; is2d: boolean }[];
+  skipped: number;
+}
+const INSPECT_LOG_LIMIT = 400;
+
 function combine(shapes: Shape[], what: string, pos: Pos | null): Shape {
   const active = shapes.filter((s) => s.layer.exportable || s.layer.overlay);
   if (!active.length) return new Shape([]);
@@ -242,6 +250,12 @@ export class Interp {
   paramMeta = new Map<string, ParamMeta>();
   log: LogEntry[] = [];
   exported: Shape | null = null;
+  /** Where each shape was written: the statement that produced it (the outermost one wins). */
+  srcPos = new WeakMap<Shape, Pos>();
+  /** The shapes written at the top level of the main file (set by run()). */
+  topShapes: Shape[] = [];
+  /** Set by build({ inspect: true }) to record every Union / component body and Difference for inspect. */
+  inspectLog: InspectLog | null = null;
   /** Shapes collected per layer for multi-layer preview and --layer export. */
   layerMeta = new Map<string, LayerValue>();
   layerEntries = new Map<string, Shape[]>();
@@ -291,6 +305,7 @@ export class Interp {
     }
     const top: Shape[] = [];
     for (const st of prog) this.exec(st, this.globals, top);
+    this.topShapes = top;
     let result: Shape;
     if (this.exported !== null) {
       result = this.exported;
@@ -447,7 +462,9 @@ export class Interp {
   private exec(st: Node, env: Env, collect: Shape[]): void {
     const kind: string = st[0], pos: Pos = st[1];
     if (kind === 'expr') {
+      const before = collect.length;
       flattenShapes(this.eval(st[2], env), collect);
+      for (let i = before; i < collect.length; i++) this.srcPos.set(collect[i], pos);
     } else if (kind === 'let') {
       env.define(st[2], this.eval(st[3], env), pos);
     } else if (kind === 'param' && this.moduleDepth) {
@@ -889,6 +906,7 @@ export class Interp {
     const shapes: Shape[] = [];
     this.runBlock(comp.body, env, shapes);
     if (!shapes.length) throw new FormaError(`component '${comp.name}' didn't create any shapes`, pos);
+    this.logUnion(comp.name, pos, shapes.filter((s) => s.layer.exportable || s.layer.overlay));
     return combine(shapes, comp.name, pos);
   }
 
@@ -1206,6 +1224,7 @@ export class Interp {
     const active = shapes.filter((s) => s.layer.exportable || s.layer.overlay);
     if (!active.length) return new Shape([]);
     const is2d = checkSameKind(active, 'Union', pos);
+    this.logUnion('Union', pos, active);
     const hasCustomExport = active.some((s) => s.layer.exportable && s.layer.name !== 'default');
     if (hasCustomExport) {
       for (const s of active) {
@@ -1218,12 +1237,21 @@ export class Interp {
     return new Shape(csgUnion(active.map((s) => s.world())), undefined, undefined, null, is2d);
   }
 
+  private logUnion(what: string, pos: Pos, children: Shape[]): void {
+    if (!this.inspectLog || children.length < 2) return;
+    if (this.inspectLog.unions.length < INSPECT_LOG_LIMIT) this.inspectLog.unions.push({ what, pos, children });
+    else this.inspectLog.skipped++;
+  }
+
   private bDifference(argv: Arg[], clo: Closure | null, pos: Pos): Value {
     const shapes = this.children('Difference', argv, clo, pos).filter((s) => s.layer.exportable || s.layer.overlay);
     if (!shapes.length) throw new FormaError('Difference needs at least one shape', pos);
     const is2d = checkSameKind(shapes, 'Difference', pos);
     const base = shapes[0].world();
     if (shapes.length === 1) return new Shape(base, undefined, undefined, null, is2d);
+    if (this.inspectLog && this.inspectLog.diffs.length < INSPECT_LOG_LIMIT) {
+      this.inspectLog.diffs.push({ pos, base: shapes[0], cutters: shapes.slice(1), is2d });
+    }
     const cutters = shapes.slice(1).map((s) => (is2d ? stretchZ(s.world()) : s.world()));
     return new Shape(csgSubtractMany(base, cutters), undefined, undefined, null, is2d);
   }

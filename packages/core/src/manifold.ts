@@ -49,6 +49,37 @@ export function isManifoldReady(): boolean {
   return wasm !== null;
 }
 
+/** The loaded Manifold module (null when WASM is unavailable), for analysis code such as inspect.ts. */
+export function manifoldApi(): ManifoldToplevel | null {
+  return wasm;
+}
+
+/**
+ * Cuts a closed mesh with a plane and keeps the half where dot(normal, p) >= offset.
+ * The cut face is a real, watertight cap; its triangles get `capColor`. Returns null if the mesh is not manifold.
+ */
+export function manifoldTrimByPlane(polys: Poly[], normal: Vec3, offset: number, capColor: string): Poly[] | null {
+  const m = polysToManifold(polys);
+  if (!m) return null;
+  let t: Manifold | null = null;
+  try {
+    t = m.trimByPlane(normal, offset);
+    const out = manifoldToPolys(t);
+    const tol = 1e-4 * Math.max(1, Math.abs(offset));
+    for (let i = 0; i < out.length; i++) {
+      const p = out[i];
+      const onPlane = p.v.every((v) => Math.abs(normal[0] * v[0] + normal[1] * v[1] + normal[2] * v[2] - offset) <= tol);
+      const facesOut = p.n[0] * normal[0] + p.n[1] * normal[1] + p.n[2] * normal[2] < -0.999;
+      if (onPlane && facesOut) out[i] = new Poly(p.v, capColor, p.n, p.w);
+    }
+    return out;
+  } catch {
+    return null;
+  } finally {
+    disposeAll(t ? [m, t] : [m]);
+  }
+}
+
 function getColorId(color: string | null): number {
   let id = colorToId.get(color);
   if (id === undefined) {
@@ -60,7 +91,7 @@ function getColorId(color: string | null): number {
 }
 
 /** Convert Forma Poly[] to a Manifold, preserving per-polygon colors via originalID runs. */
-function polysToManifold(polys: Poly[]): Manifold | null {
+export function polysToManifold(polys: Poly[]): Manifold | null {
   if (!wasm || !polys.length) return null;
 
   // Deduplicate vertices at float32 precision and group triangles by color.
@@ -146,7 +177,7 @@ function polysToManifold(polys: Poly[]): Manifold | null {
 }
 
 /** Convert a Manifold back to Forma Poly[], restoring per-triangle colors from runOriginalID. */
-function manifoldToPolys(m: Manifold): Poly[] {
+export function manifoldToPolys(m: Manifold): Poly[] {
   if (m.isEmpty()) return [];
   const mesh = m.getMesh();
   const vp = mesh.vertProperties;

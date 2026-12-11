@@ -4,7 +4,7 @@
 //   const result = build({ host: new MemoryHost({ '/main.forma': 'Sphere(r: 10mm)' }), file: '/main.forma' });
 //   if (result.ok) download(stlBytes(result.polys));
 
-import { FormaError } from './errors.js';
+import { errorExcerpt, errorHint, errorKind, ErrorKind, FormaError } from './errors.js';
 import { lex } from './lexer.js';
 import { Parser } from './parser.js';
 import { Interp, LogEntry, ParamMeta, AnimateMeta, AnimateLoop, AnimateEase } from './interp.js';
@@ -12,9 +12,11 @@ import { bboxOf, csgUnion, fixTJunctions, openEdges, Poly, pyRoundTo, QualityNam
 import { Host, readText } from './host.js';
 import { BUILTIN_LAYERS, LayerValue, show, Value } from './values.js';
 import { suggest } from './difflib.js';
+import { inspectModel, InspectReport, InspectVisuals } from './inspect.js';
 
 export { FormaError } from './errors.js';
-export type { Pos } from './errors.js';
+export type { Pos, ErrorKind } from './errors.js';
+export { errorKind, errorHint, errorExcerpt } from './errors.js';
 export { lex, Tok } from './lexer.js';
 export { Parser } from './parser.js';
 export { Interp, COLORS, SHAPE_METHODS } from './interp.js';
@@ -24,7 +26,9 @@ export { Poly, stlBytes, volume, openEdges, fixTJunctions, bboxOf, setQuality } 
 export { threeMfBytes } from './threemf.js';
 export { glbBytes, gltfBytes, gltfText } from './gltf.js';
 export { svgText, svgBytes, dxfText, dxfBytes, pdfText, pdfBytes } from './export2d.js';
-export { isManifoldReady } from './manifold.js';
+export { isManifoldReady, manifoldTrimByPlane } from './manifold.js';
+export { inspectModel } from './inspect.js';
+export type { InspectReport, InspectVisuals, InspectBody, InspectIntersection, InspectUnionIssue, InspectNoopDifference, InspectLayer } from './inspect.js';
 export { getStdSource, listStdModules } from './std.js';
 export type { Vec3, QualityName } from './geometry.js';
 export { MemoryHost, normalize, join, dirname, basename, relative, isAbsolute } from './host.js';
@@ -51,6 +55,8 @@ export interface BuildOptions {
   allow2d?: boolean;
   /** Export only the named layer (e.g. CLI --layer Lid). */
   layer?: string | null;
+  /** Also run the geometry checks (bodies, floating parts, collisions, Union contacts, missed cuts, overhangs). */
+  inspect?: boolean;
 }
 
 export interface LayerInfo {
@@ -67,7 +73,26 @@ export interface LayerMesh extends LayerInfo {
   polys: Poly[];
 }
 
-export interface BuildError { message: string; line: number | null; column: number | null; file: string | null }
+export interface BuildError {
+  message: string;
+  line: number | null;
+  column: number | null;
+  file: string | null;
+  /** syntax | name | unit | type | geometry | io | timeout | error */
+  kind?: ErrorKind;
+  /** The fix suggestion on its own, e.g. "did you mean 'Sphere'?" (also kept inside `message`). */
+  hint?: string | null;
+  /** The source line with a caret under the column. */
+  excerpt?: string | null;
+}
+
+/** Builds the structured error for a message at a position, reading the source line when it can. */
+export function makeBuildError(message: string, line: number | null, column: number | null, file: string | null,
+  sourceOf?: (file: string | null) => string | null): BuildError {
+  let src: string | null = null;
+  try { src = sourceOf ? sourceOf(file) : null; } catch { src = null; }
+  return { message, line, column, file, kind: errorKind(message), hint: errorHint(message), excerpt: errorExcerpt(src, line, column) };
+}
 
 export interface BuildReport {
   ok: boolean;
@@ -83,6 +108,7 @@ export interface BuildReport {
   log?: LogEntry[];
   seconds?: number;
   error?: BuildError;
+  inspect?: InspectReport;
 }
 
 export interface BuildResult {
@@ -93,6 +119,8 @@ export interface BuildResult {
   layers?: LayerMesh[];
   /** True if the built result is a flat 2D shape (only when allow2d is true). */
   is2d?: boolean;
+  /** With inspect: shapes and boxes that a preview can draw to show the problems. */
+  inspectVisuals?: InspectVisuals;
 }
 
 function parseOverride(host: Host, name: string, text: string): Value {
@@ -113,8 +141,14 @@ export function parseDefine(text: string): [string, string] {
 export function build(opts: BuildOptions): BuildResult {
   const t0 = Date.now();
   setQuality(opts.quality ?? 'normal');
+  let mainSource: string | null = opts.source ?? null;
+  const sourceOf = (file: string | null): string | null => {
+    if (file === null || file === opts.file) return mainSource;
+    return readText(opts.host, file);
+  };
   try {
     const source = opts.source ?? readText(opts.host, opts.file!);
+    mainSource = source;
     const overrides = new Map<string, Value>();
     const rawOverrides = new Map<string, string>();
     for (const [name, text] of Object.entries(opts.defines ?? {})) {
@@ -125,6 +159,7 @@ export function build(opts: BuildOptions): BuildResult {
       }
     }
     const interp = new Interp({ host: opts.host, path: opts.file, overrides, rawOverrides });
+    if (opts.inspect) interp.inspectLog = { unions: [], diffs: [], skipped: 0 };
     const shape = interp.run(new Parser(lex(source, opts.file)).program(), Boolean(opts.allow2d));
 
     // Assemble per-layer meshes (exportable custom layers + default + non-export/overlay layers)
@@ -188,10 +223,18 @@ export function build(opts: BuildOptions): BuildResult {
     const paramMeta: Record<string, ParamMeta> = {};
     for (const [k, m] of interp.paramMeta) paramMeta[k] = m;
     const layerInfos: LayerInfo[] = layers.map(({ polys: _p, ...info }) => info);
+    let inspected: { report: InspectReport; visuals: InspectVisuals } | null = null;
+    if (opts.inspect) {
+      inspected = inspectModel({
+        polys, is2d: shape.is2d, log: interp.inspectLog, top: opts.layer ? [] : interp.topShapes, srcPos: interp.srcPos,
+        mainFile: opts.file, layers,
+      });
+    }
     return {
       polys,
       layers,
       is2d: shape.is2d,
+      ...(inspected ? { inspectVisuals: inspected.visuals } : {}),
       report: {
         ok: true,
         size_mm: [0, 1, 2].map((k) => pyRoundTo(bb[1][k] - bb[0][k], 3)) as [number, number, number],
@@ -208,14 +251,15 @@ export function build(opts: BuildOptions): BuildResult {
         ...(interp.paramMeta.size ? { param_meta: paramMeta } : {}),
         log: interp.log,
         seconds: pyRoundTo((Date.now() - t0) / 1000, 2),
+        ...(inspected ? { inspect: inspected.report } : {}),
       },
     };
   } catch (e) {
     if (e instanceof FormaError) {
-      return { polys: null, report: { ok: false, error: { message: e.msg, line: e.line, column: e.col, file: e.file } } };
+      return { polys: null, report: { ok: false, error: makeBuildError(e.msg, e.line, e.col, e.file, sourceOf) } };
     }
     if (e instanceof RangeError && /call stack/i.test(e.message)) {
-      return { polys: null, report: { ok: false, error: { message: 'the model is nested too deeply (endless recursion?)', line: null, column: null, file: null } } };
+      return { polys: null, report: { ok: false, error: makeBuildError('the model is nested too deeply (endless recursion?)', null, null, null) } };
     }
     throw e;
   } finally {

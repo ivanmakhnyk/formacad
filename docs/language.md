@@ -20,10 +20,12 @@ forma gear.forma --animate frames/ --frames 36         # render numbered PNG fra
 forma cup.forma -D height=120mm                        # override a param
 forma model.forma --watch                              # rebuild on file save
 forma model.forma --check --json                       # check only, JSON report
+forma model.forma --check --inspect                    # + floating parts, collisions, missed cuts, overhang
+forma model.forma --preview cut.png --preview-section z=5 --preview-edges   # cut view with a solid cut face
 forma model.forma --quality fine                       # draft | normal | fine
 forma --list-std                                       # list built-in std/*.forma libraries
 forma convert model.scad --units mm                    # convert OpenSCAD → Forma
-forma mcp                                              # run built-in MCP stdio server for AI assistants
+forma mcp --root .                                     # MCP stdio server for AI assistants (files limited to .)
 ```
 
 ## The language in 2 minutes
@@ -326,8 +328,37 @@ model.forma:2:5: error: unknown name 'Spher' (did you mean 'Sphere'?)
         ^
 ```
 
-With `--json` the same error comes as `{"ok": false, "error": {"message", "line", "column"}}`,
-so an AI assistant can read it and fix the code by itself.
+With `--json` the same error comes as `{"ok": false, "error": {"message", "line", "column", "kind", "hint", "excerpt"}}`,
+so an AI assistant can read it and fix the code by itself. `kind` is one of `syntax`, `name`, `unit`, `type`,
+`geometry`, `io`, `timeout`; `hint` is the suggestion on its own (it stays inside `message` too); `excerpt` is
+the source line with a caret.
+
+## Checking a model for printing (inspect)
+
+`forma model.forma --check --inspect` (or `--inspect --json`, or the MCP tool `forma_check` with `inspect: true`)
+adds checks that "watertight" does not cover:
+
+```
+  bodies:    2   overhang: 0%   plate contact: 900 mm²
+  warning:   1 of 2 bodies do not reach the build plate (they float) — connect them or move them down
+```
+
+- `bodies`: the separate solids, each with volume, bounding box, `on_plate` and the line it most likely comes from.
+- `floating`: bodies that do not reach the lowest Z, with the gap to the nearest other body.
+- `intersections`: separate shapes that overlap. Shapes on different export layers always count; shapes in the
+  same layer count only when the overlap is deeper than 1 mm. Overlap **inside** a `Union { }` or a component
+  is normal CSG practice and is never reported.
+- `union_issues`: inside a `Union` or a component, parts that only touch along an edge or at a point
+  (`touch_only`; a shared face is fine), parts that hang in the air (`gap`), exact `duplicate`s and `buried` parts.
+- `noop_differences`: every `Difference` cutter is checked on its own against the original base; a cutter that
+  removes nothing (a hole that misses the wall) is listed with its line.
+- `overhang_area_mm2` / `overhang_pct` (faces more than 45° from vertical, `-0.99 ≤ nz < -0.707`) and
+  `bridge_area_mm2` (flat ceilings, `nz < -0.99`) do not overlap; `plate_contact_mm2` is what rests on the
+  plate, with a warning when a part stands on an edge or a point.
+
+Preview flags that help to see these problems: `--preview-highlight` (floating bodies red, collision boxes
+orange, missed cutters magenta), `--preview-section z=5` (a plane cut with a solid red-orange cut face),
+`--preview-edges`, `--preview-ao` and `--preview-dims`.
 
 ## Converting OpenSCAD models
 

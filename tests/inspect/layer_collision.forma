@@ -1,0 +1,4 @@
+// inspect fixture: the lid (its own export layer) sinks 2 mm into the body
+let lid = Layer("Lid", color: .blue)
+Box(width: 40mm, depth: 30mm, height: 20mm)
+Box(width: 40mm, depth: 30mm, height: 4mm).at(z: 18mm).layer(lid)
