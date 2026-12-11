@@ -1,6 +1,6 @@
 {
   "name": "formacad",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "Apache-2.0",
   "type": "module",
   "description": "Forma — a Swift-style language for 3D-printable models (TypeScript + Manifold WASM)",

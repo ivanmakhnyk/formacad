@@ -5,13 +5,13 @@
   "description": "Write, check, preview and export 3D-printable models in the Forma language (STL, 3MF).",
   "websiteUrl": "https://ivanmakhnyk.github.io/formacad/ai.html#mcp",
   "repository": { "url": "https://github.com/ivanmakhnyk/formacad", "source": "github" },
-  "version": "0.2.0",
+  "version": "0.3.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "formacad",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "transport": { "type": "stdio" },
       "packageArguments": [
         { "type": "positional", "value": "mcp" },

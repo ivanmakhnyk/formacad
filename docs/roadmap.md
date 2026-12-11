@@ -24,7 +24,7 @@ Status as of December 2026. Update this file when a feature lands.
 - **VSCode Marketplace / Open VSX publishing**: automate releases for `packages/vscode` so users can install with one click.
 - **Packages** *(staged)*: Phase 1 — GitHub/URL or npm-backed packages with a lockfile (`import "gears@1.2" as G`); Phase 2 — dedicated registry if adoption warrants it. Today built-in `std/` and local files work.
 - **OpenSCAD converter**: `.scad` → Forma is done (`forma convert`, the website's OpenSCAD page, including function literals, `chr`/`ord`, native type checks, DXF import, and `$t` animation). Next: `surface()` conversion, imported meshes in zips, BOSL2 dynamic `$`-scoping/attachments, and optional Forma → `.scad` export.
-- **AI ergonomics**: keep `llms.txt` complete and add more annotated examples. Next for MCP: publish to the official MCP Registry (`server.json` is ready), attach `formacad.mcpb` to GitHub releases, register the server from the VSCode extension, and a param sweep in `forma_check` that inspects every combination of param ranges.
+- **AI ergonomics**: keep `llms.txt` complete and add more annotated examples. Releases (`v*` tags) publish npm, attach `formacad-<version>.mcpb` to the GitHub release and publish `server.json` to the official MCP Registry. Next for MCP: register the server from the VSCode extension, and a param sweep in `forma_check` that inspects every combination of param ranges.
 
 ## Long-term ideas
 

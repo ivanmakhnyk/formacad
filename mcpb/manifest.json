@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "formacad",
   "display_name": "Forma CAD",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Write, check and preview 3D-printable models in Forma, then export STL or 3MF.",
   "long_description": "Forma is a small, Swift-style language for 3D-printable models with real units, named parameters and clear errors. This extension lets Claude build Forma models, find floating parts, collisions and holes that miss, look at PNG previews with plane sections and problem highlights, export STL, 3MF, GLB, SVG, DXF or PDF, convert OpenSCAD, and make live Playground links.",
   "author": { "name": "Ivan Makhnyk", "url": "https://github.com/ivanmakhnyk" },
