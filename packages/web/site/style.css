@@ -195,13 +195,22 @@ th { color: var(--ink-2); font-weight: 600; background: var(--surface-2); }
 .hero h1 em { display: block; font-style: normal; color: var(--accent); }
 .hero .lead { margin: 0; }
 .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
-.hero-video { display: grid; justify-items: end; gap: 8px; }
+.hero-video { position: relative; }
 .hero-video video { display: block; width: 100%; height: auto; border-radius: 14px; background: var(--surface); }
-.hero-video-toggle[hidden] { display: none; }
-.live-editor .live-editor-intro { padding-top: 20px; padding-bottom: 16px; }
-.live-editor .live-editor-intro p { margin-bottom: 0; }
+.hero-video-toggle {
+  position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center;
+  width: 36px; height: 36px; padding: 0; border: 1px solid #ffffff40; border-radius: 8px;
+  background: #101e1de6; color: #fff; cursor: pointer;
+}
+.hero-video-toggle:hover { background: #101e1d; }
+.hero-video-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hero-video-toggle svg { width: 18px; height: 18px; fill: currentColor; }
+.hero-video-toggle[hidden], .hero-video-toggle .hero-video-pause,
+.hero-video-toggle.is-playing .hero-video-play { display: none; }
+.hero-video-toggle.is-playing .hero-video-pause { display: block; }
+.section.live-editor { padding-top: 20px; }
 .hero-demo {
-  width: 100%; height: 520px; border-block: 1px solid var(--border); overflow: hidden;
+  width: 100%; height: 520px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
   box-shadow: var(--shadow); background: var(--surface);
 }
 .hero-demo iframe { width: 100%; height: 100%; border: 0; display: block; }

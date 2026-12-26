@@ -374,13 +374,21 @@ page({
       aria-label="Forma code creates a cylinder, subtracts a smaller cylinder, and resizes the resulting tube">
       <source src="media/forma-demo.mp4" type="video/mp4">
     </video>
-    <button class="btn hero-video-toggle" type="button" aria-controls="forma-demo" hidden>Play demo</button>
+    <button class="hero-video-toggle" type="button" aria-controls="forma-demo" aria-label="Play demo" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="hero-video-play" d="M8 5v14l11-7z"/>
+        <path class="hero-video-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/>
+      </svg>
+    </button>
   </div>
   <script>
     {
       const video = document.getElementById('forma-demo');
       const toggle = document.querySelector('.hero-video-toggle');
-      const syncButton = () => { toggle.textContent = video.paused ? 'Play demo' : 'Pause demo'; };
+      const syncButton = () => {
+        toggle.setAttribute('aria-label', video.paused ? 'Play demo' : 'Pause demo');
+        toggle.classList.toggle('is-playing', !video.paused);
+      };
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
         video.autoplay = false;
         video.pause();
@@ -397,11 +405,9 @@ page({
   </script>
 </section>
 
-<section class="live-editor" aria-labelledby="live-editor-title">
-  <div class="section live-editor-intro">
-    <h2 id="live-editor-title">Try the live editor</h2>
-    <p class="muted">Edit the snowman example directly on this page.</p>
-  </div>
+<section class="section live-editor" aria-labelledby="live-editor-title">
+  <h2 id="live-editor-title">Try the live editor</h2>
+  <p class="muted">Edit the snowman example directly on this page.</p>
   <div class="hero-demo"><iframe src="play.html?embed=1&amp;example=snowman" title="Live Forma editor" loading="lazy"></iframe></div>
 </section>
 
