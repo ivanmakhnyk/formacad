@@ -108,6 +108,7 @@ function errorText(name, source) {
 // ---- static assets, engine and examples ----------------------------------------------------------
 
 write('style.css', read('packages/web/site/style.css'));
+copyDir('packages/web/site/media', 'media');
 write('favicon.svg', FAVICON);
 write('.nojekyll', '');
 copyDir('build/core/src', 'js/core/src', (n) => n.endsWith('.js'));
@@ -356,14 +357,50 @@ page({
   description: 'Forma is a Swift-style language for 3D-printable models: readable for people, easy for AI to write. Try it in your browser.',
   body: `<main>
 <section class="hero">
-  <div>
-    <h1>3D models as code <em>anyone can read</em></h1>
-    <p class="lead">Forma is a small, Swift-style language for 3D printing. Describe a part in a few lines —
-    with real units, named parameters and clear errors — and get an STL or 3MF ready for your slicer.</p>
+  <div class="hero-intro">
+    <div>
+      <h1>3D models as code <em>anyone can read</em></h1>
+      <p class="lead">Write a part in Forma and export STL or 3MF for your slicer.</p>
+    </div>
     <div class="hero-actions">
       <a class="btn primary big" href="play.html">Open the playground</a>
       <a class="btn big" href="docs.html">Read the docs</a>
+      <a class="btn big" href="gallery.html">Examples</a>
     </div>
+  </div>
+  <div class="hero-video">
+    <video id="forma-demo" width="1280" height="448" autoplay muted loop playsinline
+      poster="media/forma-demo.jpg"
+      aria-label="Forma code creates a cylinder, subtracts a smaller cylinder, and resizes the resulting tube">
+      <source src="media/forma-demo.mp4" type="video/mp4">
+    </video>
+    <button class="btn hero-video-toggle" type="button" aria-controls="forma-demo" hidden>Play demo</button>
+  </div>
+  <script>
+    {
+      const video = document.getElementById('forma-demo');
+      const toggle = document.querySelector('.hero-video-toggle');
+      const syncButton = () => { toggle.textContent = video.paused ? 'Play demo' : 'Pause demo'; };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        video.autoplay = false;
+        video.pause();
+      }
+      video.addEventListener('play', syncButton);
+      video.addEventListener('pause', syncButton);
+      toggle.addEventListener('click', () => {
+        if (video.paused) video.play().catch(syncButton);
+        else video.pause();
+      });
+      syncButton();
+      toggle.hidden = false;
+    }
+  </script>
+</section>
+
+<section class="live-editor" aria-labelledby="live-editor-title">
+  <div class="section live-editor-intro">
+    <h2 id="live-editor-title">Try the live editor</h2>
+    <p class="muted">Edit the snowman example directly on this page.</p>
   </div>
   <div class="hero-demo"><iframe src="play.html?embed=1&amp;example=snowman" title="Live Forma editor" loading="lazy"></iframe></div>
 </section>
