@@ -1,5 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" fill="#e8661c"/>
-  <path d="M16 2 29 9.5 16 17 3 9.5z" fill="#fff" opacity=".35"/>
-  <path d="M16 17v13L3 22.5v-13z" fill="#000" opacity=".12"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="forma-top" x2=".8" y2="1">
+      <stop stop-color="#ff5200"/>
+      <stop offset="1" stop-color="#ff7900"/>
+    </linearGradient>
+    <linearGradient id="forma-fold" x1=".2" y1=".35" x2=".53" y2=".7">
+      <stop stop-color="#a92a00"/>
+      <stop offset="1" stop-color="#f45100"/>
+    </linearGradient>
+    <linearGradient id="forma-side" x2=".85" y2=".85">
+      <stop stop-color="#ff6900"/>
+      <stop offset="1" stop-color="#eb4500"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#forma-fold)" d="M92 76 162 34Q189 44 175 62Q170 69 158 75L113 99Q104 104 102 111V93Q102 82 92 76Z"/>
+  <path fill="url(#forma-top)" d="M19 48Q21 42 32 36L85 6Q99-2 114 6L168 36Q184 44 178 57Q180 42 161 51L111 78Q100 84 89 78Z"/>
+  <path fill="url(#forma-side)" d="M16 53 84 85Q96 91 96 107V196Q90 196 82 191L25 158Q12 150 12 135V71Q12 59 16 53Z"/>
+  <path fill="url(#forma-top)" d="M102 196V127Q102 112 116 105L166 79Q182 71 187 62V136Q187 151 174 159L116 192Q109 196 102 196Z"/>
 </svg>

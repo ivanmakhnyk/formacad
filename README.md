@@ -1,4 +1,4 @@
-# Forma
+# <img src="packages/vscode/media/forma-icon.svg" width="48" height="48" alt=""> Forma
 
 A Swift-style language for 3D models: a model is code that is easy for people to read and for AI to write.
 The output is an STL file, ready for 3D printing.
