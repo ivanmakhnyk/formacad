@@ -7,7 +7,7 @@
 import { errorExcerpt, errorHint, errorKind, ErrorKind, FormaError } from './errors.js';
 import { lex } from './lexer.js';
 import { Parser } from './parser.js';
-import { Interp, LogEntry, ParamMeta, AnimateMeta, AnimateLoop, AnimateEase } from './interp.js';
+import { Interp, LogEntry, ParamDomain, ParamMeta, AnimateMeta, AnimateLoop, AnimateEase } from './interp.js';
 import { bboxOf, csgUnion, fixTJunctions, openEdges, Poly, pyRoundTo, QualityName, setQuality, triangleCount, volume } from './geometry.js';
 import { Host, readText } from './host.js';
 import { BUILTIN_LAYERS, LayerValue, show, Value } from './values.js';
@@ -29,6 +29,8 @@ export { svgText, svgBytes, dxfText, dxfBytes, pdfText, pdfBytes } from './expor
 export { isManifoldReady, manifoldTrimByPlane } from './manifold.js';
 export { inspectModel } from './inspect.js';
 export type { InspectReport, InspectVisuals, InspectBody, InspectIntersection, InspectUnionIssue, InspectNoopDifference, InspectLayer } from './inspect.js';
+export { sweepParams, DEFAULT_SWEEP_BUILDS, MAX_SWEEP_BUILDS } from './sweep.js';
+export type { SweepOptions, SweepProblem, SweepReport } from './sweep.js';
 export { getStdSource, listStdModules } from './std.js';
 export type { Vec3, QualityName } from './geometry.js';
 export { MemoryHost, normalize, join, dirname, basename, relative, isAbsolute } from './host.js';
@@ -50,6 +52,8 @@ export interface BuildOptions {
   source?: string;
   /** Param overrides as written on the command line: { height: "120mm" }. */
   defines?: Record<string, string>;
+  /** Param overrides that are already Forma values (the param sweep uses them to avoid rounding). `defines` win. */
+  values?: Map<string, Value>;
   quality?: QualityName;
   /** Allow flat 2D results (e.g. when exporting to SVG or DXF). */
   allow2d?: boolean;
@@ -121,6 +125,8 @@ export interface BuildResult {
   is2d?: boolean;
   /** With inspect: shapes and boxes that a preview can draw to show the problems. */
   inspectVisuals?: InspectVisuals;
+  /** The exact values that each ranged, choice or true/false param accepts (when ok). */
+  paramDomains?: Map<string, ParamDomain>;
 }
 
 function parseOverride(host: Host, name: string, text: string): Value {
@@ -149,7 +155,7 @@ export function build(opts: BuildOptions): BuildResult {
   try {
     const source = opts.source ?? readText(opts.host, opts.file!);
     mainSource = source;
-    const overrides = new Map<string, Value>();
+    const overrides = new Map<string, Value>(opts.values);
     const rawOverrides = new Map<string, string>();
     for (const [name, text] of Object.entries(opts.defines ?? {})) {
       try {
@@ -234,6 +240,7 @@ export function build(opts: BuildOptions): BuildResult {
       polys,
       layers,
       is2d: shape.is2d,
+      paramDomains: interp.paramDomains,
       ...(inspected ? { inspectVisuals: inspected.visuals } : {}),
       report: {
         ok: true,

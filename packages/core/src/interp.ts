@@ -238,6 +238,11 @@ export interface ParamMeta {
   animate?: AnimateMeta;
 }
 
+/** The exact values that a param accepts, for the param sweep (ParamMeta holds rounded text for the UI). */
+export type ParamDomain =
+  | { kind: 'range'; value: Q; min: Q; max: Q; step: Q | null }
+  | { kind: 'options'; value: Value; options: Value[] };
+
 export class Interp {
   host: Host;
   overrides: Map<string, Value>;
@@ -248,6 +253,8 @@ export class Interp {
   callEnv: Env | null = null;
   params = new Map<string, Value>();
   paramMeta = new Map<string, ParamMeta>();
+  /** Params with a range, a list of choices, or a true/false value. */
+  paramDomains = new Map<string, ParamDomain>();
   log: LogEntry[] = [];
   exported: Shape | null = null;
   /** Where each shape was written: the statement that produced it (the outermost one wins). */
@@ -499,12 +506,14 @@ export class Interp {
             throw new FormaError(`param '${name}' min (${show(lo)}) must be less than max (${show(hi)})`, pos);
           }
           let stepStr: string | undefined;
+          let stepQ: Q | null = null;
           if (constraint.step) {
             const stVal = this.eval(constraint.step, env);
             if (!(stVal instanceof Q) || stVal.dim !== val.dim || stVal.v <= 0) {
               throw new FormaError(`param '${name}' step must be a positive ${typename(val)}`, pos);
             }
             stepStr = show(stVal);
+            stepQ = stVal;
           }
           if (val.v < lo.v || val.v > hi.v) {
             throw new FormaError(`param '${name}' = ${show(val)} is outside ${show(lo)}...${show(hi)}`, pos);
@@ -559,6 +568,7 @@ export class Interp {
           if (stepStr) meta.step = stepStr;
           if (animateMeta) meta.animate = animateMeta;
           this.paramMeta.set(name, meta);
+          this.paramDomains.set(name, { kind: 'range', value: val, min: lo, max: hi, step: stepQ });
         } else if (constraint.kind === 'options') {
           const opts = this.eval(constraint.expr, env);
           if (!isList(opts) || opts.length === 0) {
@@ -572,7 +582,10 @@ export class Interp {
             throw new FormaError(`param '${name}' = ${show(val)} must be one of: ${opts.map(show).join(', ')}`, pos);
           }
           this.paramMeta.set(name, { options: opts.map(show) });
+          this.paramDomains.set(name, { kind: 'options', value: val, options: opts });
         }
+      } else if (typeof val === 'boolean') {
+        this.paramDomains.set(name, { kind: 'options', value: val, options: [false, true] });
       }
       if (typeof defVal === 'string' || typeof val === 'string') {
         const existing = this.paramMeta.get(name) ?? {};

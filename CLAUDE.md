@@ -40,7 +40,7 @@ node build/cli/src/forma.js examples/snowman.forma --json
 node build/cli/src/forma.js examples/snowman.forma --preview s.png
 ```
 
-CLI options: `-o out.stl|3mf|glb|gltf|svg|dxf|pdf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--preview-view VIEW`, `--preview-camera X,Y,Z`, `--preview-target X,Y,Z`, `--preview-grid`, `--preview-grid-step MM`, `--preview-axes`, `--preview-bg HEX`, `--preview-section A=MM`, `--preview-edges`, `--preview-ao`, `--preview-dims`, `--preview-highlight`, `--inspect`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`, plus subcommands `forma convert model.scad` and `forma mcp [--root DIR] [--timeout SECONDS]`.
+CLI options: `-o out.stl|3mf|glb|gltf|svg|dxf|pdf`, `-D name=value`, `--quality draft|normal|fine`, `--layer NAME`, `--export-layers DIR`, `--preview PNG`, `--preview-size WxH`, `--preview-view VIEW`, `--preview-camera X,Y,Z`, `--preview-target X,Y,Z`, `--preview-grid`, `--preview-grid-step MM`, `--preview-axes`, `--preview-bg HEX`, `--preview-section A=MM`, `--preview-edges`, `--preview-ao`, `--preview-dims`, `--preview-highlight`, `--inspect`, `--sweep`, `--sweep-max N`, `--animate DIR`, `--frames N`, `--watch`, `--list-std`, `--check`, `--json`, `--version`, plus subcommands `forma convert model.scad` and `forma mcp [--root DIR] [--timeout SECONDS]`.
 
 ## Where things are
 
@@ -54,6 +54,7 @@ packages/core/src/
   geometry.ts bevel.ts   mesh utilities, T-junction repair, watertight check, fillets/chamfers, STL
   modeling.ts            high-level 3D ops: .shell(wall:, open:), Loft, and .sweep(path:)
   inspect.ts             build({inspect}) checks: bodies, floating, collisions, Union contacts, missed cutters, overhang
+  sweep.ts               sweepParams(): builds + inspects combinations of param ranges, groups what breaks
   ttf.ts                 TrueType font parser (bundled Roboto Regular/Bold + custom .ttf)
   surface.ts             PNG/DAT heightmap decoder and watertight Surface mesh builder
   threemf.ts gltf.ts     3MF (with colours) and static glTF 2.0 / binary GLB exporters

@@ -6,8 +6,8 @@
 //   node forma.js convert model.scad [-o out.forma] [--units mm|cm|inch] [--segments keep|quality] [--json]
 
 import {
-  build, BuildReport, dxfBytes, FormaError, glbBytes, gltfBytes, Host, LayerMesh, listStdModules,
-  InspectVisuals, parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, Vec3, VERSION,
+  build, BuildReport, DEFAULT_SWEEP_BUILDS, dxfBytes, FormaError, glbBytes, gltfBytes, Host, LayerMesh, listStdModules, MAX_SWEEP_BUILDS,
+  InspectVisuals, parseDefine, pdfBytes, Poly, relative, sampleAnimatedFrame, stlBytes, svgBytes, sweepParams, SweepReport, threeMfBytes, Vec3, VERSION,
 } from '../../core/src/index.js';
 import { PREVIEW_PRESETS, PreviewOptions, PreviewPreset, renderPreviewPng } from './preview.js';
 import { runMcpServer } from './mcp.js';
@@ -72,6 +72,9 @@ options:
   --preview-highlight    mark inspect problems: floating bodies red, collision / missed-cut boxes
   --inspect              geometry checks: bodies, floating parts, collisions, Union edge contacts,
                          Difference cutters that miss, overhang and build-plate contact
+  --sweep                build combinations of the param ranges with the --inspect checks and show the values
+                         that break the model (exit code 1 when a combination does not build)
+  --sweep-max N          most combinations to build with --sweep (default: ${DEFAULT_SWEEP_BUILDS})
   --animate DIR          render animated params as numbered PNG frames into DIR/frame_000.png...
   --frames N             override frame count for --animate (2..600)
   -w, --watch            rebuild automatically when the source file changes
@@ -130,14 +133,34 @@ interface CliOpts {
   check: boolean;
   json: boolean;
   inspect: boolean;
+  /** --sweep: how many param combinations to build; null = no sweep. */
+  sweepMax: number | null;
   /** --preview-highlight: draw inspect problems in the preview. */
   previewHighlight: boolean;
   defines: string[];
 }
 
+function printSweep(s: SweepReport): void {
+  const left = s.combinations - s.tested;
+  proc.stdout.write(`  sweep:     ${s.tested} of ${s.combinations} combinations tested, ${s.with_errors} with errors, ${s.with_warnings} with warnings (${s.seconds.toFixed(1)}s)\n`);
+  if (s.note) proc.stdout.write(`             ${s.note}\n`);
+  for (const [name, values] of Object.entries(s.params)) proc.stdout.write(`             ${name}: ${values.join(', ')}\n`);
+  for (const p of s.problems) {
+    const at = p.line ? `${p.file ? p.file + ':' : ''}${p.line}:${p.column}: ` : '';
+    proc.stdout.write(`  ${(p.severity + ':').padEnd(11)}${at}${p.message}\n`);
+    const when = Object.entries(p.when).map(([k, v]) => `${k} = ${v}`).join(' and ');
+    const first = Object.entries(p.examples[0]).map(([k, v]) => `-D ${k}=${/^[\w.+-]+$/.test(v) ? v : JSON.stringify(v)}`).join(' ');
+    proc.stdout.write(`             in ${p.count} of ${s.tested}${when ? `, seen at ${when}` : ''}; ${first ? `e.g. ${first}` : 'also with the default values'}\n`);
+  }
+  if (s.more_problems) proc.stdout.write(`             … and ${s.more_problems} more problems\n`);
+  if (left > 0) proc.stdout.write('             raise --sweep-max to test the rest, or hold some params with -D\n');
+  else if (!s.exhaustive) proc.stdout.write('             values between these were not tested; hold some params with -D or raise --sweep-max for finer steps\n');
+}
+
 function runOnce(opts: CliOpts): number {
-  const { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect, previewHighlight } = opts;
+  const { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect, previewHighlight, sweepMax } = opts;
   const report: BuildReport & { file: string; output?: string | null; outputs?: string[]; frames?: string[]; preview?: string | null } = { ok: false, file };
+  let sweep: SweepReport | undefined;
   const abs = toSlash(nodePath.resolve(file));
   const outExt = (output ?? '.stl').toLowerCase();
   const is2dExport = !check && (outExt.endsWith('.svg') || outExt.endsWith('.dxf') || outExt.endsWith('.pdf'));
@@ -154,7 +177,20 @@ function runOnce(opts: CliOpts): number {
     if (!diskHost.isFile(abs)) {
       report.error = { message: `[Errno 2] No such file or directory: '${file}'`, line: null, column: null, file: null };
     } else {
-      const result = build({ host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport, layer, inspect: inspect || previewHighlight });
+      const buildOpts = { host: diskHost, file: abs, defines: defs, quality: quality as any, allow2d: is2dExport, layer, inspect: inspect || previewHighlight };
+      let result;
+      if (sweepMax === null) result = build(buildOpts);
+      else {
+        const live = proc.stderr.isTTY && !json;
+        const swept = sweepParams(buildOpts, {
+          maxBuilds: sweepMax,
+          onProgress: live ? (done, planned) => proc.stderr.write(`\r  sweep: ${done} of ${planned}`) : undefined,
+        });
+        if (live) proc.stderr.write('\r\x1b[K');
+        sweep = swept.sweep;
+        for (const p of sweep?.problems ?? []) if (p.file) p.file = relative(toSlash(proc.cwd()), p.file);
+        result = swept;
+      }
       Object.assign(report, result.report);
       highlight = previewHighlight ? (result.inspectVisuals ?? null) : null;
       polys = result.polys;
@@ -227,12 +263,14 @@ function runOnce(opts: CliOpts): number {
         ...(report.param_meta ? { param_meta: report.param_meta } : {}),
         log: report.log, seconds: report.seconds,
         ...(inspect && report.inspect ? { inspect: report.inspect } : {}),
+        ...(sweep ? { sweep } : {}),
       };
+      const code = sweep && !sweep.ok ? 1 : 0;
       if (exportedFiles.length) ordered.outputs = exportedFiles;
       if (frameFiles.length) ordered.frames = frameFiles;
       if (json) {
         proc.stdout.write(JSON.stringify(ordered, null, 2) + '\n');
-        return 0;
+        return code;
       }
       for (const entry of report.log!) proc.stdout.write(`[${entry.kind ?? 'print'} line ${entry.line}] ${entry.text}\n`);
       const [sx, sy, sz] = report.size_mm!;
@@ -257,13 +295,14 @@ function runOnce(opts: CliOpts): number {
         for (const x of ins.noop_differences) proc.stdout.write(`             cutter ${x.cutter} of the Difference at ${x.source} removes nothing\n`);
         for (const x of ins.floating) proc.stdout.write(`             body ${x.body}${x.source ? ' (' + x.source + ')' : ''} floats${x.gap_to_nearest_mm !== null ? ` ${x.gap_to_nearest_mm} mm from the rest` : ''}\n`);
       }
+      if (sweep) printSweep(sweep);
       if (out) proc.stdout.write('  wrote:     ' + out + '\n');
       for (const p of exportedFiles) proc.stdout.write('  wrote:     ' + p + '\n');
       if (frameFiles.length) {
         proc.stdout.write(`  frames:    ${frameFiles.length} PNGs in ${animateDir} (${nodePath.basename(frameFiles[0])} … ${nodePath.basename(frameFiles[frameFiles.length - 1])})\n`);
       }
       if (previewOut) proc.stdout.write('  preview:   ' + previewOut + '\n');
-      return 0;
+      return code;
     }
   }
 
@@ -408,7 +447,8 @@ function main(argv: string[]): number {
   let frames: number | null = null;
   let previewW = 800, previewH = 600;
   const previewOpts: PreviewOptions = {};
-  let check = false, json = false, watch = false, listStd = false, inspect = false, previewHighlight = false;
+  let check = false, json = false, watch = false, listStd = false, inspect = false, previewHighlight = false, sweep = false;
+  let sweepMax = DEFAULT_SWEEP_BUILDS;
   const defines: string[] = [];
   const parseVec3Arg = (flag: string, raw: string): Vec3 => {
     const parts = raw.split(',').map((s) => Number(s.trim()));
@@ -487,6 +527,13 @@ function main(argv: string[]): number {
       previewOpts.section = { axis: m[1].toLowerCase() as 'x' | 'y' | 'z', at: Number(m[2]), keep: (m[3]?.toLowerCase() as 'below' | 'above' | undefined) };
     }
     else if (a === '--inspect') inspect = true;
+    else if (a === '--sweep') sweep = true;
+    else if (a === '--sweep-max') {
+      const n = Number(value());
+      if (!Number.isInteger(n) || n < 1 || n > MAX_SWEEP_BUILDS) fail(`argument --sweep-max: expected a whole number from 1 to ${MAX_SWEEP_BUILDS}`);
+      sweep = true;
+      sweepMax = n;
+    }
     else if (a === '-w' || a === '--watch') watch = true;
     else if (a === '--check') check = true;
     else if (a === '--json') json = true;
@@ -507,7 +554,7 @@ function main(argv: string[]): number {
     fail(`argument --quality: invalid choice: '${quality}' (choose from 'draft', 'normal', 'fine')`);
   }
 
-  const opts: CliOpts = { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect, previewHighlight };
+  const opts: CliOpts = { file, output, preview, previewW, previewH, previewOpts, layer, exportLayersDir, animateDir, frames, quality, check, json, defines, inspect, previewHighlight, sweepMax: sweep ? sweepMax : null };
   const code = runOnce(opts);
   if (watch) {
     const watchDir = nodePath.dirname(nodePath.resolve(file));

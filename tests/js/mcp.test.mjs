@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { build, MemoryHost } from '../../build/core/src/index.js';
+import { build, MemoryHost, sweepParams } from '../../build/core/src/index.js';
 import { renderPreviewPng } from '../../build/cli/src/preview.js';
 import { TOOLS } from '../../build/cli/src/mcp_tools.js';
 import { negotiateProtocolVersion, SUPPORTED_PROTOCOL_VERSIONS } from '../../build/cli/src/mcp.js';
@@ -122,6 +122,53 @@ const reddish = (r, g, b) => r > 120 && r > g * 1.6 && r > b * 1.8;
     flagged.length === 0, flagged.join(', '));
 }
 
+// ---------------------------------------------------------------- param sweep
+
+{
+  const sweepSource = (source, sweep, defines) => sweepParams({ host: new MemoryHost({ '/m.forma': source }, '/'), file: '/m.forma', source, defines }, sweep).sweep;
+  const plate = fs.readFileSync(path.join(ROOT, 'tests/inspect/sweep_plate.forma'), 'utf8');
+
+  const all = sweepSource(plate, { maxBuilds: 1000 });
+  const tooWide = all.problems.find((p) => p.message.includes('wider than the plate'));
+  check('sweep: every combination of ranges, choices and booleans; strings keep their default',
+    all.tested === 4 * 7 * 3 * 2 * 2 && all.combinations === all.tested && all.exhaustive && !all.stopped
+      && Object.keys(all.params).join() === 'width,hole,shift,style,lip', JSON.stringify(all.params));
+  check('sweep: an assert that fails is an error with its place, the values and an example',
+    !all.ok && tooWide?.severity === 'error' && tooWide.line === 9 && tooWide.count === 12 && !tooWide.at_default
+      && JSON.stringify(tooWide.when) === '{"width":"30mm","hole":"35mm"}'
+      && JSON.stringify(tooWide.examples[0]) === '{"width":"30mm","hole":"35mm"}', JSON.stringify(tooWide));
+  const split = all.problems.find((p) => p.kind === 'separate_bodies');
+  const missed = all.problems.filter((p) => p.kind === 'missed_cut');
+  check('sweep: a hole that cuts the plate in two, and a hole that misses it, are warnings',
+    split?.severity === 'warning' && split.when.hole === '20mm...35mm' && split.when.shift === '0mm'
+      && missed.length === 2 && missed.some((p) => p.when.shift === '40mm...80mm' && p.when.style === '.round'), JSON.stringify([split, missed]));
+
+  const few = sweepSource(plate, { maxBuilds: 10 });
+  check('sweep: the limit holds, and combinations with one changed param come first',
+    few.tested === 10 && few.stopped === 'limit' && !few.exhaustive
+      && few.problems.every((p) => p.examples.every((e) => Object.keys(e).length <= 2)), JSON.stringify(few));
+  const held = sweepSource(plate, { maxBuilds: 1000 }, { width: '60mm', shift: '0mm' });
+  check('sweep: params set with defines are held', held.ok && held.tested === 7 * 2 * 2 && !('width' in held.params), JSON.stringify(held.params));
+
+  const timed = sweepSource(plate, { budgetMs: 0 });
+  check('sweep: a used-up time budget still reports the default build', timed.tested === 1 && timed.stopped === 'time', JSON.stringify(timed));
+
+  const steps = sweepSource('param a = 2mm in 1.6mm...2.5mm, step: 0.2mm\nparam n = 2 in 1...3\nBox(size: a * n)');
+  check('sweep: steps have no float noise, max is included off-step, whole-number ranges go by 1',
+    steps.params.a.join() === '1.6mm,1.8mm,2mm,2.2mm,2.4mm,2.5mm' && steps.params.n.join() === '1,2,3' && steps.exhaustive, JSON.stringify(steps.params));
+  const third = sweepSource('param a = 1mm in (1mm / 3)...(5mm / 3)\nBox(size: a)');
+  check('sweep: range ends that are not round are tested exactly, not as rounded text', third.ok && !third.exhaustive, JSON.stringify(third.problems));
+
+  const always = sweepSource('param s = 5mm in 4mm...6mm, step: 1mm\nBox(size: 10mm)\nBox(size: s).at(z: 20mm)');
+  check('sweep: a problem of the default model is marked at_default and has no "when"',
+    always.ok && always.problems[0].kind === 'floating' && always.problems[0].at_default && always.problems[0].count === 3
+      && Object.keys(always.problems[0].when).length === 0, JSON.stringify(always.problems));
+  const none = sweepSource('param w = 5mm\nBox(size: w)');
+  check('sweep: a model without ranges says there is nothing to sweep', none.tested === 1 && none.ok && /nothing to sweep/.test(none.note), JSON.stringify(none));
+  const broken = sweepParams({ host: new MemoryHost({}, '/'), file: '/m.forma', source: 'Sphre(r: 1mm)' });
+  check('sweep: a model that fails by default returns that error', broken.report.error?.kind === 'name' && !broken.sweep);
+}
+
 // ---------------------------------------------------------------- errors
 
 {
@@ -235,6 +282,18 @@ const withTimeout = (promise, ms, label) => Promise.race([promise, new Promise((
       bad.result.isError === true && be.kind === 'name' && be.line === 2 && be.column === 1 && be.file === 'main.forma'
         && be.hint === "did you mean 'Sphere'?" && be.excerpt.startsWith('2 | Sphre'), JSON.stringify(be));
 
+    const swept = await s.tool('forma_check', { source: 'param h = 5mm in 0mm...10mm, step: 5mm\nassert(h > 0mm, "too flat")\nBox(size: h)', sweep: true });
+    const sw = swept.result.structuredContent;
+    check('mcp: forma_check sweep reports the values that break the model',
+      !swept.result.isError && sw.ok === true && sw.sweep.ok === false && sw.sweep.tested === 3 && sw.sweep.problems[0].when.h === '0mm'
+        && sw.sweep.problems[0].file === 'main.forma' && !('inspect' in sw), JSON.stringify(sw).slice(0, 600));
+    const badSweep = await s.tool('forma_check', { source: 'Box(size: 5mm)', sweep: 'yes' });
+    check('mcp: a wrong sweep value is explained', badSweep.result.isError && /sweep must be true or a whole number/.test(badSweep.result.structuredContent.error.message));
+    // about 60 ms a build × 1000 is far over the 1.5 s limit of this server
+    const longSweep = await s.tool('forma_check', { source: 'param n = 100 in 1...1000\nBox(size: 50mm)\nfor i in 0..<150 { Sphere(r: 1mm).at(x: 1mm * i, z: 50mm + 0.001mm * n) }', sweep: 1000 });
+    check('mcp: a long sweep stops before the time limit and returns what it has',
+      longSweep.result.structuredContent.sweep?.stopped === 'time', JSON.stringify(longSweep.result.structuredContent).slice(0, 400));
+
     const esc = await s.tool('forma_check', { file: 'main.forma' });
     check('mcp: --root also covers imports', esc.result.isError === true && /outside the allowed MCP workspace root/.test(esc.result.structuredContent.error.message),
       JSON.stringify(esc.result.structuredContent));
@@ -320,6 +379,13 @@ const withTimeout = (promise, ms, label) => Promise.race([promise, new Promise((
   const r = spawnSync(process.execPath, [CLI, 'tests/inspect/missed_hole.forma', '--check', '--inspect', '--json'], { cwd: ROOT, encoding: 'utf8' });
   const j = JSON.parse(r.stdout);
   check('cli: --inspect adds the inspect report to --json', j.ok && j.inspect?.noop_differences?.length === 1, r.stdout.slice(0, 300));
+
+  const sweep = (...args) => spawnSync(process.execPath, [CLI, 'tests/inspect/sweep_plate.forma', '--check', ...args], { cwd: ROOT, encoding: 'utf8' });
+  const bad = sweep('--sweep-max', '1000');
+  check('cli: --sweep prints the breaking values and exits with 1',
+    bad.status === 1 && bad.stdout.includes('seen at width = 30mm and hole = 35mm; e.g. -D width=30mm -D hole=35mm'), bad.stdout.slice(0, 1500));
+  const good = sweep('--sweep', '--json', '-D', 'width=60mm', '-D', 'shift=0mm');
+  check('cli: --sweep --json, params held with -D, exit code 0 without errors', good.status === 0 && JSON.parse(good.stdout).sweep.ok === true, good.stdout.slice(0, 300));
 }
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

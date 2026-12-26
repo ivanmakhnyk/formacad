@@ -41,6 +41,7 @@ forma examples/keychain.forma -o keychain.svg               # → 2D SVG (or .dx
 forma examples/raspberry_pi_case.forma --export-layers out/ # → one file per layer
 forma examples/snowman.forma --preview snowman.png          # → 4-view PNG preview
 forma examples/pencil_cup.forma -D height=120mm --json      # → JSON report
+forma examples/pencil_cup.forma --check --sweep             # → try param combinations, show which break
 forma --list-std                                            # → list built-in std/*.forma libraries
 forma convert model.scad --units mm                         # → OpenSCAD model converted to model.forma
 ```

@@ -1073,6 +1073,7 @@ forma cup.forma -D height=120mm --watch              # rebuild on file save
 forma --list-std                                     # list built-in std/*.forma libraries
 forma convert box.scad --units mm                    # OpenSCAD → box.forma
 forma model.forma --check --inspect                  # floating parts, collisions, missed cuts, overhang
+forma cup.forma --check --sweep                      # try param combinations, show which break
 forma box.forma --preview cut.png --preview-section z=5 --preview-edges
 forma mcp --root .                                   # run MCP server over stdio for AI assistants`)}
 
@@ -1101,6 +1102,7 @@ forma mcp --root .                                   # run MCP server over stdio
       <tr><td><code>--preview-edges</code> / <code>--preview-ao</code> / <code>--preview-dims</code></td><td>Draw sharp edges and silhouettes, shade cavities, print the size in mm</td></tr>
       <tr><td><code>--preview-highlight</code></td><td>Mark <code>--inspect</code> problems: floating bodies red, collision boxes orange, cutters that miss magenta</td></tr>
       <tr><td><code>--inspect</code></td><td>Geometry checks for printing: bodies, floating parts, collisions, Union edge contacts, Difference cutters that miss, overhang, build-plate contact</td></tr>
+      <tr><td><code>--sweep</code> / <code>--sweep-max N</code></td><td>Build combinations of the param ranges, choices and booleans (up to 200, or N) with the <code>--inspect</code> checks and show the values that break the model; exit code 1 when a combination does not build</td></tr>
       <tr><td><code>--animate DIR</code></td><td>Render animated <code>.animate()</code> params as numbered PNG frames (<code>DIR/frame_000.png</code>…)</td></tr>
       <tr><td><code>--frames N</code></td><td>Override frame count for <code>--animate</code> (2..600)</td></tr>
       <tr><td><code>forma mcp [--root DIR] [--timeout S]</code></td><td>Start the built-in Model Context Protocol (MCP) stdio server for AI assistants (<a href="ai.html#mcp">setup →</a>)</td></tr>
@@ -1237,9 +1239,12 @@ How to check a model (install with \`npm install -g formacad\` or run via \`npx 
   \`intersections\` (separate shapes or layers that collide; overlap inside a Union is fine and not reported),
   \`union_issues\` (parts that only touch at an edge, or hang in the air), \`noop_differences\` (a cutter that removes
   nothing), \`overhang_pct\`, \`bridge_area_mm2\`, \`plate_contact_mm2\` and plain-language \`warnings\`. Fix every warning.
+- \`forma model.forma --check --sweep --json\` (MCP: \`forma_check\` with \`sweep: true\`) builds combinations of the param ranges,
+  choices and booleans and adds a \`sweep\` block: each of its \`problems\` has a \`message\`, the values in \`when\` it was seen,
+  and \`examples\` to pass as \`-D\`. Fix the model or narrow the ranges until \`sweep.ok\` is true. Use \`-D\` to hold a param.
 - \`forma model.forma --preview out.png\` renders a 4-view PNG (3D, Front, Right, Top)
   for visual inspection; add \`--preview-edges --preview-highlight\`, or \`--preview-section z=5\` to see walls and holes inside.
-- MCP: \`forma mcp --root .\` serves the tools \`forma_check\` (with \`inspect\`), \`forma_preview\` (\`section\`, \`highlight\`,
+- MCP: \`forma mcp --root .\` serves the tools \`forma_check\` (with \`inspect\` and \`sweep\`), \`forma_preview\` (\`section\`, \`highlight\`,
   \`dims\`), \`forma_export\`, \`forma_share_link\`, \`forma_convert_scad\`, \`forma_reference\`.
 - Errors have \`kind\` (syntax, name, unit, type, geometry, io, timeout), \`hint\` and an \`excerpt\` of the line.
 - \`forma --list-std\` lists all built-in \`std/*.forma\` libraries.
@@ -1338,6 +1343,7 @@ ${shell(`{
   <ol>
     <li><code>forma_reference</code> with <code>"overview"</code> (and a std library if one fits).</li>
     <li>Write the model, then <code>forma_check</code> with <code>"inspect": true</code>. Fix errors by their <code>line</code>, <code>column</code> and <code>hint</code>, and every warning.</li>
+    <li>Give the params ranges and run <code>forma_check</code> with <code>"sweep": true</code> to find the values that break the part.</li>
     <li><code>forma_preview</code> with <code>"highlight": true</code>; add <code>"section": {"axis": "z", "at": 5}</code> to look inside.</li>
     <li><code>forma_export</code> and <code>forma_share_link</code> when it is clean.</li>
   </ol>
@@ -1347,7 +1353,7 @@ ${shell(`{
   <div class="table-wrap"><table>
     <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><code>forma_check</code></td><td>Build and validate <code>.forma</code> code or a file; returns exact mm dimensions, bbox, volume, watertightness, params, and errors with <code>kind</code>, <code>line</code>, <code>column</code>, <code>hint</code> and <code>excerpt</code>. <code>inspect: true</code> adds bodies, floating parts, collisions, Union edge contacts, cutters that miss, overhang and build-plate contact</td></tr>
+      <tr><td><code>forma_check</code></td><td>Build and validate <code>.forma</code> code or a file; returns exact mm dimensions, bbox, volume, watertightness, params, and errors with <code>kind</code>, <code>line</code>, <code>column</code>, <code>hint</code> and <code>excerpt</code>. <code>inspect: true</code> adds bodies, floating parts, collisions, Union edge contacts, cutters that miss, overhang and build-plate contact. <code>sweep: true</code> (or a number of builds) tries combinations of the param ranges and lists the values that break the model</td></tr>
       <tr><td><code>forma_preview</code></td><td>Render a PNG preview (<code>4view</code> or <code>iso</code>/<code>iso_back</code>/<code>front</code>/<code>back</code>/<code>left</code>/<code>right</code>/<code>top</code>/<code>bottom</code>, <code>camera: {eye, target, up, projection, fov, zoom}</code>, <code>section</code>, <code>highlight</code>, <code>dims</code>, <code>edges</code>, <code>ao</code>, <code>grid</code>, <code>axes</code>) plus the JSON report</td></tr>
       <tr><td><code>forma_export</code></td><td>Write <code>.stl</code>, <code>.3mf</code>, <code>.glb</code>, <code>.gltf</code>, <code>.svg</code>, <code>.dxf</code>, 1:1 <code>.pdf</code>, a preview PNG (<code>preview_path</code>), per-layer files, or animated PNG frames to disk (<code>forma_preview</code> itself is read-only)</td></tr>
       <tr><td><code>forma_share_link</code></td><td>Encode a single- or multi-file project into a live Playground URL with interactive sliders</td></tr>

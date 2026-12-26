@@ -1,0 +1,17 @@
+// A plate with a hole: a wide hole cuts through the edge, a hole far from the middle misses the plate.
+param width = 40mm in 30mm...60mm, step: 10mm
+param hole  = 10mm in 5mm...35mm, step: 5mm
+param shift = 0mm in 0mm...80mm, step: 40mm
+param style = .round in [.round, .square]
+param lip   = true
+param name  = "plate"
+
+assert(hole <= width, "the \(hole) hole is wider than the plate")
+Difference {
+  Union {
+    Box(width: width, depth: 20mm, height: 4mm)
+    if lip { Box(width: width, depth: 2mm, height: 8mm).at(y: 9mm) }
+  }
+  if style == .round { Cylinder(d: hole, h: 20mm, center: true).at(x: shift) }
+  else { Box(size: hole).at(x: shift, z: -5mm) }
+}
