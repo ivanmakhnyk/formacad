@@ -21,6 +21,7 @@ forma cup.forma -D height=120mm                        # override a param
 forma model.forma --watch                              # rebuild on file save
 forma model.forma --check --json                       # check only, JSON report
 forma model.forma --check --inspect                    # + floating parts, collisions, missed cuts, overhang
+forma model.forma --check --sweep                      # try combinations of the param ranges, show which break
 forma model.forma --preview cut.png --preview-section z=5 --preview-edges   # cut view with a solid cut face
 forma model.forma --quality fine                       # draft | normal | fine
 forma --list-std                                       # list built-in std/*.forma libraries
@@ -359,6 +360,29 @@ adds checks that "watertight" does not cover:
 Preview flags that help to see these problems: `--preview-highlight` (floating bodies red, collision boxes
 orange, missed cutters magenta), `--preview-section z=5` (a plane cut with a solid red-orange cut face),
 `--preview-edges`, `--preview-ao` and `--preview-dims`.
+
+### Checking every param combination (sweep)
+
+A part that is fine with its default sizes can break at others. `forma model.forma --check --sweep` (or `--sweep --json`,
+or the MCP tool `forma_check` with `sweep: true`) builds the model with combinations of its params, runs the inspect
+checks on each one, and shows the values that break it:
+
+```
+  sweep:     336 of 336 combinations tested, 14 with errors, 266 with warnings (0.9s)
+  error:     plate.forma:9:1: assertion failed: the 35mm hole is wider than the plate
+             in 12 of 336, seen at width = 30mm and hole = 35mm; e.g. -D width=30mm -D hole=35mm
+```
+
+- Swept params: ranges (`in 1mm...4mm, step: 0.5mm`), choices (`in [.round, .hex]`) and `true`/`false`. Other params keep
+  their default. A param set with `-D` (MCP: `defines`) keeps that value, which makes the sweep smaller.
+- At most 200 combinations are built (`--sweep-max N`; MCP: `sweep: N`). When there are more, each range gets the default,
+  the ends and evenly spaced steps in between. Combinations that change the fewest params come first.
+- `exhaustive` is `true` only when every allowed value was tested in every combination. `stopped` says why some
+  combinations were left out: `limit`, or `time` (the MCP server ends the sweep before its `--timeout`).
+- An `error` is a combination that does not build or gives an open mesh; `sweep.ok` is then `false` and the CLI exits
+  with code 1. A `warning` is an inspect finding, plus `separate_bodies`: the model falls into more pieces than by default.
+- `when` lists the tested values at which a problem was seen, `examples` has up to 3 combinations to try, and
+  `at_default` marks problems that the default model has too.
 
 ## Converting OpenSCAD models
 

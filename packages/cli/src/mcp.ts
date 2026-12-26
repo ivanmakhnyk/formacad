@@ -54,7 +54,7 @@ class BuildWorker {
   }
 
   private spawn(): void {
-    const w = new Worker(new URL('./mcp_worker.js', import.meta.url), { workerData: { rootDir: this.opts.rootDir } });
+    const w = new Worker(new URL('./mcp_worker.js', import.meta.url), { workerData: { rootDir: this.opts.rootDir, timeoutMs: this.opts.timeoutMs } });
     w.on('message', (m: any) => this.onMessage(w, m));
     w.on('error', (e: any) => this.onCrash(w, `the build worker crashed: ${e?.message ?? e}`));
     w.on('exit', (code: number) => { if (w === this.worker && code !== 0) this.onCrash(w, `the build worker stopped (exit code ${code})`); });

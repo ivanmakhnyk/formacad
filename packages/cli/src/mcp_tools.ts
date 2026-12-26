@@ -2,9 +2,9 @@
 // Runs inside the MCP build worker (mcp_worker.ts); the stdio protocol lives in mcp.ts.
 
 import {
-  build, BuildError, BuildResult, convertScad, dxfBytes, FormaError, getStdSource, glbBytes, gltfBytes,
-  Host, listStdModules, makeBuildError, MemoryHost, pdfBytes, Poly, QualityName,
-  sampleAnimatedFrame, stlBytes, svgBytes, threeMfBytes, Vec3,
+  build, BuildError, BuildOptions, BuildResult, convertScad, dxfBytes, FormaError, getStdSource, glbBytes, gltfBytes,
+  Host, listStdModules, makeBuildError, MAX_SWEEP_BUILDS, MemoryHost, pdfBytes, Poly, QualityName,
+  sampleAnimatedFrame, stlBytes, svgBytes, sweepParams, threeMfBytes, Vec3,
 } from '../../core/src/index.js';
 import { PREVIEW_PRESETS, PreviewOptions, PreviewPreset, renderPreviewPng } from './preview.js';
 
@@ -50,10 +50,10 @@ export const TOOLS = [
   {
     name: 'forma_check',
     title: 'Check a Forma model',
-    description: 'Build a model: size, bbox, volume, watertight, params, layers, or an error {message, kind, hint, line, column, excerpt}. inspect adds bodies, floating parts, collisions, Union edge contacts, cutters that miss, overhang, plate contact and warnings.',
+    description: 'Build a model: size, bbox, volume, watertight, params, layers, or an error {message, kind, hint, line, column, excerpt}. inspect adds bodies, floating parts, collisions, Union edge contacts, cutters that miss, overhang, plate contact and warnings. sweep inspects combinations of param ranges and lists the values that break the model.',
     inputSchema: {
       type: 'object',
-      properties: { ...SRC, inspect: { type: 'boolean' }, allow2d: { type: 'boolean' } },
+      properties: { ...SRC, inspect: { type: 'boolean' }, sweep: { type: ['boolean', 'integer'], description: 'number = max builds (200)' }, allow2d: { type: 'boolean' } },
     },
     outputSchema: OK_OUT,
     annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
@@ -166,8 +166,9 @@ export function promptMessages(name: string, args: Record<string, string>): { ro
         + '1. Read forma_reference topic "overview" (and a std library if one fits).\n'
         + '2. Write the model with named params and real units.\n'
         + '3. Run forma_check with inspect: true. Fix every error (use its line, column and hint) and every warning: floating bodies, collisions, Union parts that only touch at an edge, Difference cutters that miss, too little build-plate contact.\n'
-        + '4. Look at forma_preview (highlight: true; add a section to see walls and holes inside).\n'
-        + '5. When it is clean, export with forma_export and give me a forma_share_link.',
+        + '4. Give the params ranges and run forma_check with sweep: true; fix the model or narrow the ranges until no combination breaks.\n'
+        + '5. Look at forma_preview (highlight: true; add a section to see walls and holes inside).\n'
+        + '6. When it is clean, export with forma_export and give me a forma_share_link.',
     },
   }];
 }
@@ -177,6 +178,8 @@ export function promptMessages(name: string, args: Record<string, string>): { ro
 export interface ToolContext {
   /** The workspace root: every file the server reads or writes must be inside it (null = anywhere). */
   rootDir: string | null;
+  /** A tool call is stopped after this long; a param sweep ends earlier by itself, to report what it has. */
+  timeoutMs?: number;
 }
 
 /** The real path of `p`: symlinks resolved for the part that exists; a not-yet-created tail is kept as written. */
@@ -239,20 +242,21 @@ function displayPath(file: string | null, rootDir: string | null): string | null
   return rel && !rel.startsWith('..') ? rel : toSlash(file);
 }
 
-function buildFromArgs(args: Record<string, any>, ctx: ToolContext, defaultQuality: QualityName, allow2d: boolean, inspect = false) {
+function buildFromArgs<R extends BuildResult = BuildResult>(args: Record<string, any>, ctx: ToolContext, defaultQuality: QualityName, allow2d: boolean, inspect = false,
+  run: (opts: BuildOptions) => R = build as (opts: BuildOptions) => R): R {
   const quality = (args.quality ?? defaultQuality) as QualityName;
   if (!['draft', 'normal', 'fine'].includes(quality)) throw new FormaError(`quality must be draft, normal or fine, not '${args.quality}'`);
   const defines = (args.defines && typeof args.defines === 'object') ? args.defines as Record<string, string> : undefined;
   const layer = typeof args.layer === 'string' ? args.layer : null;
-  let res: BuildResult;
+  let res: R;
   if (typeof args.source === 'string') {
     const host = new MemoryHost({ '/main.forma': args.source }, '/');
-    res = build({ host, file: '/main.forma', source: args.source, defines, quality, allow2d, layer, inspect });
+    res = run({ host, file: '/main.forma', source: args.source, defines, quality, allow2d, layer, inspect });
   } else if (typeof args.file === 'string') {
     const abs = resolveSafePath(args.file, ctx.rootDir);
     const disk = makeDiskHost(ctx.rootDir);
     if (!disk.isFile(abs)) throw new FormaError(`file not found: '${args.file}'`);
-    res = build({ host: disk, file: toSlash(abs), defines, quality, allow2d, layer, inspect });
+    res = run({ host: disk, file: toSlash(abs), defines, quality, allow2d, layer, inspect });
   } else {
     throw new FormaError('provide either "source" (inline .forma code) or "file" (path to a .forma file)');
   }
@@ -352,6 +356,18 @@ export function handleToolCall(name: string, args: Record<string, any>, ctx: Too
   try {
     args = args && typeof args === 'object' ? args : {};
     if (name === 'forma_check') {
+      if (args.sweep) {
+        if (args.sweep !== true && !(Number.isInteger(args.sweep) && args.sweep >= 1 && args.sweep <= MAX_SWEEP_BUILDS)) {
+          throw new FormaError(`sweep must be true or a whole number of builds from 1 to ${MAX_SWEEP_BUILDS}`);
+        }
+        const res = buildFromArgs(args, ctx, 'normal', Boolean(args.allow2d), true, (o) => sweepParams(o, {
+          maxBuilds: args.sweep === true ? undefined : args.sweep,
+          budgetMs: ctx.timeoutMs ? ctx.timeoutMs * 0.7 : undefined,
+        }));
+        for (const p of res.sweep?.problems ?? []) if (p.file) p.file = displayPath(p.file, ctx.rootDir) ?? p.file;
+        const { inspect, ...report } = res.report;
+        return jsonResult({ ...report, ...(args.inspect && inspect ? { inspect } : {}), ...(res.sweep ? { sweep: res.sweep } : {}) }, !report.ok);
+      }
       const res = buildFromArgs(args, ctx, 'normal', Boolean(args.allow2d), Boolean(args.inspect));
       return jsonResult(res.report as any, !res.report.ok);
     }

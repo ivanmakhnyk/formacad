@@ -30,7 +30,7 @@
     }
   },
   "tools": [
-    { "name": "forma_check", "description": "Build a model; report size, volume, watertightness, errors with line and hint, and optional print checks." },
+    { "name": "forma_check", "description": "Build a model; report size, volume, watertightness, errors with line and hint, optional print checks, and the param values that break it." },
     { "name": "forma_preview", "description": "Render a PNG preview with views, plane sections and problem highlights." },
     { "name": "forma_export", "description": "Write STL, 3MF, GLB, glTF, SVG, DXF or PDF files, per-layer files or animation frames." },
     { "name": "forma_share_link", "description": "Make a Forma Playground link with a live 3D view." },
